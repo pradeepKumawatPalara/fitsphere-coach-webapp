@@ -1,9 +1,9 @@
-# ADR-021 · The calendar lives inside each client (not a top-level tab)
+# CW-ADR-021 · The calendar lives inside each client (not a top-level tab)
 
 | | |
 |---|---|
 | **Status** | 🟡 Proposed (needs confirmation with the product owner; not yet accepted) |
-| **Log entry** | D-21 in `docs/DECISIONS.md` |
+| **Log entry** | CW-D-21 in `docs/DECISIONS.md` |
 | **Date** | Nov 2026 |
 | **Owner / approver** | Business owner / product owner *(approval pending)* |
 | **Scope** | Navigation structure and where calendar data is loaded |
@@ -51,7 +51,7 @@ Scores are 1–5 per criterion (5 = best) using the framework weights. **Securit
 
 ## Related decisions
 
-ADR-009, ADR-018 (design), ADR-019 (scope), ADR-020.
+CW-ADR-009, CW-ADR-018 (design), CW-ADR-019 (scope), CW-ADR-020.
 
 ## Open points
 

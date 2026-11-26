@@ -1,9 +1,11 @@
-# ADR-005 · Multi-tenancy by `gym_id`, enforced in the API and by row-level security
+# CW-ADR-005 · Multi-tenancy by `gym_id`, enforced in the API and by row-level security
+
+> **Superseded by [CW-ADR-025](CW-ADR-025-coach-schema-tenancy-and-assignment.md).** Gyms are a new table in a `coach` schema, and row-level security on the existing tables does not protect against API bugs. Kept for history; do not follow.
 
 | | |
 |---|---|
-| **Status** | ✅ Accepted (decision made by the business owner; recorded retroactively as an ADR) |
-| **Log entry** | D-05 in `docs/DECISIONS.md` |
+| **Status** | ⛔ Superseded by CW-ADR-025 (was ✅ Accepted; recorded retroactively) |
+| **Log entry** | CW-D-05 in `docs/DECISIONS.md` |
 | **Date** | Nov 2026 |
 | **Owner / approver** | Business owner *(name and approval date to be filled in)* |
 | **Scope** | Data isolation between gyms, for the API and the database |
@@ -11,7 +13,7 @@
 
 ## Context
 
-Many gyms share one API and one database (ADR-001, ADR-003). A coach in gym A must never read or change gym B's data. Broken access control (OWASP A01) is the top risk for this app.
+Many gyms share one API and one database (CW-ADR-001, CW-ADR-003). A coach in gym A must never read or change gym B's data. Broken access control (OWASP A01) is the top risk for this app.
 
 **Requirements and constraints**
 - Isolation must hold even if one layer has a bug.
@@ -59,7 +61,7 @@ Scores are 1–5 per criterion (5 = best) using the framework weights. **Securit
 
 ## Related decisions
 
-ADR-001, ADR-003, ADR-004 (API-only access), ADR-014 (backend standards), ADR-020 (roles), ADR-022 (auth).
+CW-ADR-001, CW-ADR-003, CW-ADR-004 (API-only access), CW-ADR-014 (backend standards), CW-ADR-020 (roles), CW-ADR-022 (auth).
 
 ## Open points
 

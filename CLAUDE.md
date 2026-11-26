@@ -46,19 +46,19 @@ If this file and a best-practice doc conflict, follow this file and flag the con
 
 **Testing standard:** `docs/STANDARD_IT_TESTING_RULES.md` is the project's testing and release standard. Its rules have IDs (e.g. `GOV-004`, `REQ-009`, `PLAN-012`, `GOV-016`); cite the rule ID when you apply one. It is long (~2,000 lines), so don't load it all — use the table of contents and read only the sections relevant to the task. Risk tier for this app: high (stores personal data and cloud tokens). Never delete, skip or weaken a test to make it pass; release sign-off is a business decision on recorded evidence, not on Claude's assurance.
 
-**Decisions:** follow every ✅ Accepted decision in `docs/DECISIONS.md`. Treat 🟡 Proposed and ❓ Open decisions (e.g. D-20 roles, D-21 calendar placement, D-22 auth provider) as unconfirmed — ask before building on them. A change that conflicts with an Accepted decision must cite its ID and be approved first. Never mark your own proposals Accepted; record new or changed decisions as 🟡 Proposed using the template in that file.
+**Decisions:** follow every ✅ Accepted decision in `docs/DECISIONS.md`. Treat 🟡 Proposed and ❓ Open decisions (e.g. CW-D-20 roles, CW-D-21 calendar placement, CW-D-22 auth provider) as unconfirmed — ask before building on them. A change that conflicts with an Accepted decision must cite its ID and be approved first. Never mark your own proposals Accepted; record new or changed decisions as 🟡 Proposed using the template in that file.
 
 ## ADR template
 
-Each decision has a file `docs/adr/ADR-NNN-short-name.md` (ADR-NNN matches D-NN in `docs/DECISIONS.md`). For a new or changed decision, copy the structure of an existing ADR (e.g. `docs/adr/ADR-001-shared-nodejs-api.md`), write it as 🟡 Proposed, add a row to the Summary table in `docs/DECISIONS.md`, and never mark it Accepted yourself. Don't edit an Accepted ADR: add a new one and mark the old one ⛔ Superseded.
+Each decision has a file `docs/adr/CW-ADR-NNN-short-name.md` (CW-ADR-NNN matches CW-D-NN in `docs/DECISIONS.md`). The `CW-` (Coach Web) prefix keeps our IDs apart from the Android repo's own `D-NN` and `ADR-00NN`. For a new or changed decision, copy the structure of an existing ADR (e.g. `docs/adr/CW-ADR-001-shared-nodejs-api.md`), write it as 🟡 Proposed, add a row to the Summary table in `docs/DECISIONS.md`, and never mark it Accepted yourself. Don't edit an Accepted ADR: add a new one and mark the old one ⛔ Superseded.
 
 ```markdown
-# ADR-NNN · Title
+# CW-ADR-NNN · Title
 
 | | |
 |---|---|
-| **Status** | 🟡 Proposed | ✅ Accepted | ❓ Open | ⛔ Superseded by ADR-NNN |
-| **Log entry** | D-NN in `docs/DECISIONS.md` |
+| **Status** | 🟡 Proposed | ✅ Accepted | ❓ Open | ⛔ Superseded by CW-ADR-NNN |
+| **Log entry** | CW-D-NN in `docs/DECISIONS.md` |
 | **Date** | |
 | **Owner / approver** | Business owner (name and approval date) |
 | **Scope** | |
@@ -152,6 +152,17 @@ Each feature folder holds its components, hooks, Zod schemas and tests together.
 7. **Client autonomy:** respect the flag from the API — when off, don't offer client-logged workouts.
 8. **Media:** images go to upload endpoints; exercise videos are external links (YouTube/Vimeo). Show thumbnails, not raw files.
 9. Optimistic updates for calendar move/copy/delete, with rollback and an undo toast.
+
+## Hosting and deploy (Hostinger)
+
+- The app is static: `npm run build` → upload `dist/` to the Hostinger subdomain (e.g. `coach.appbaytech.com`). No Node server runs on Hostinger.
+- Keep `public/.htaccess` so it's copied into `dist/`. It must:
+  - rewrite every path that isn't a real file to `/index.html` (TanStack Router deep links);
+  - cache `/assets/*` for 1 year (`immutable`); never cache `index.html`;
+  - enable compression and set security headers (CSP allowing the API, R2 and Cloudflare Images domains; HSTS; nosniff; Referrer-Policy).
+- Deploy only through GitHub Actions; FTP/SSH credentials live in GitHub secrets, never in any file.
+- Config per environment via `VITE_` variables at build time (`VITE_API_BASE_URL`, `VITE_R2_PUBLIC_URL`).
+- Never put uploads, logs or runtime files on Hostinger.
 
 ## Code style
 

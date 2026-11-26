@@ -1,9 +1,9 @@
-# ADR-007 · Hosting and CI/CD: Hostinger (web), Google Cloud Run (API), GitHub Actions
+# CW-ADR-007 · Hosting and CI/CD: Hostinger (web), Google Cloud Run (API), GitHub Actions
 
 | | |
 |---|---|
 | **Status** | ✅ Accepted (decision made by the business owner; recorded retroactively as an ADR) |
-| **Log entry** | D-07 in `docs/DECISIONS.md` |
+| **Log entry** | CW-D-07 in `docs/DECISIONS.md` |
 | **Date** | Nov 2026 |
 | **Owner / approver** | Business owner *(name and approval date to be filled in)* |
 | **Scope** | Where the web app and API run, where secrets live, how releases are built and deployed |
@@ -11,7 +11,7 @@
 
 ## Context
 
-ADR-006 produces static files; ADR-001 keeps the existing Node.js API on Google Cloud. We need minimum or zero hosting cost while handling the expected traffic, with safe handling of secrets and a repeatable release process.
+CW-ADR-006 produces static files; CW-ADR-001 keeps the existing Node.js API on Google Cloud. We need minimum or zero hosting cost while handling the expected traffic, with safe handling of secrets and a repeatable release process.
 
 ## Options considered
 
@@ -53,15 +53,19 @@ Scores are 1–5 per criterion (5 = best) using the framework weights. **Securit
 - SPA fallback rule (all routes to `index.html`) must be configured on Hostinger.
 - Deploy credentials (SFTP/SSH) live in GitHub encrypted secrets, never in the repo; separate staging and production targets.
 - Keep the last few build artefacts so rollback is a re-deploy of a previous build (build, release and run stay separate stages).
-- Google Cloud budget alerts from day one (ADR-017).
+- Google Cloud budget alerts from day one (CW-ADR-017).
 - Run an automated smoke test after each deployment.
 
 ## Related decisions
 
-ADR-001, ADR-006, ADR-014, ADR-015, ADR-017.
+CW-ADR-001, CW-ADR-006, CW-ADR-014, CW-ADR-015, CW-ADR-017.
 
 ## Open points
 
 - **Can Hostinger send the required security headers** (CSP, HSTS, X-Content-Type-Options, frame-ancestors) and long-cache headers? If not, this decision should be revisited in favour of option B.
 - Staging environment: a second subdomain on Hostinger, and a separate Cloud Run service and Supabase project.
 - Confirm Hostinger's uptime commitment is acceptable for the business.
+
+## Amendment (Nov 2026, note only)
+
+The open point about security headers is answered: the Hostinger plan details, the subdomain and a `public/.htaccess` (SPA fallback, caching, compression, security headers) were added to the decision log and `CLAUDE.md`. Still to confirm: the API region (the Android API runs in Singapore, the notes propose Mumbai for the coach API; place it near the database), and the environment variable name for the public image domain (`VITE_MEDIA_PUBLIC_URL` in `.env.example`, `VITE_R2_PUBLIC_URL` in `CLAUDE.md`). A second Cloud Run service now exists for the coach API (CW-ADR-023). The decision is unchanged.

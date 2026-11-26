@@ -1,9 +1,9 @@
-# ADR-006 · Frontend: React + Vite + TypeScript, static build ("Stack 1")
+# CW-ADR-006 · Frontend: React + Vite + TypeScript, static build ("Stack 1")
 
 | | |
 |---|---|
 | **Status** | ✅ Accepted (decision made by the business owner; recorded retroactively as an ADR) |
-| **Log entry** | D-06 in `docs/DECISIONS.md` |
+| **Log entry** | CW-D-06 in `docs/DECISIONS.md` |
 | **Date** | Nov 2026 |
 | **Owner / approver** | Business owner *(name and approval date to be filled in)* |
 | **Scope** | Foundation of the Coach web app frontend |
@@ -49,14 +49,14 @@ Notes: per the decision log, Stack 2 needs a Hostinger Business or Cloud plan to
 ## Consequences
 
 - Use route-level code splitting and lazy loading to protect LCP and INP (Core Web Vitals targets in `docs/best-practices/03-design-guide-and-ui-design.md`).
-- Single-page routing needs a fallback rule to `index.html` on the host (ADR-007).
-- Only public `VITE_` variables are baked into the build; no secrets (ADR-004).
-- TypeScript `strict: true`; ESLint and Prettier enforced in CI (ADR-015).
+- Single-page routing needs a fallback rule to `index.html` on the host (CW-ADR-007).
+- Only public `VITE_` variables are baked into the build; no secrets (CW-ADR-004).
+- TypeScript `strict: true`; ESLint and Prettier enforced in CI (CW-ADR-015).
 - Pin the Node.js LTS version (`.nvmrc`, `engines`).
 
 ## Related decisions
 
-ADR-004, ADR-007 (hosting), ADR-008 (UI), ADR-010 (data layer), ADR-015 (testing).
+CW-ADR-004, CW-ADR-007 (hosting), CW-ADR-008 (UI), CW-ADR-010 (data layer), CW-ADR-015 (testing).
 
 ## Open points
 

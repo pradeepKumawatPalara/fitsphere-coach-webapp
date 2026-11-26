@@ -1,9 +1,9 @@
-# ADR-020 · Roles: Admin and Coach
+# CW-ADR-020 · Roles: Admin and Coach
 
 | | |
 |---|---|
 | **Status** | 🟡 Proposed (needs confirmation; not yet accepted by the business owner) |
-| **Log entry** | D-20 in `docs/DECISIONS.md` |
+| **Log entry** | CW-D-20 in `docs/DECISIONS.md` |
 | **Date** | Nov 2026 |
 | **Owner / approver** | Business owner *(approval pending)* |
 | **Scope** | Who can see and do what in the Coach web app |
@@ -11,7 +11,7 @@
 
 ## Context
 
-The Dashboard question from review: "Do we have any roles?" The requirements say at minimum **Admin** (gym owner or manager, sees the whole gym, manages coaches and roles) and **Coach** (manages their own clients, calendars and programs). The Dashboard shows an admin the whole gym and a coach only their own clients. Permissions must be enforced on the server through one policy module (ADR-005).
+The Dashboard question from review: "Do we have any roles?" The requirements say at minimum **Admin** (gym owner or manager, sees the whole gym, manages coaches and roles) and **Coach** (manages their own clients, calendars and programs). The Dashboard shows an admin the whole gym and a coach only their own clients. Permissions must be enforced on the server through one policy module (CW-ADR-005).
 
 ## Options considered
 
@@ -38,7 +38,7 @@ Design so a third role can be added later as a policy change, not a rewrite: sto
 ## Why
 
 - Smallest model that covers the stated needs; easy to test (every action × both roles, cross-gym always denied).
-- The assistant-coach role is already out of MVP scope (ADR-019).
+- The assistant-coach role is already out of MVP scope (CW-ADR-019).
 
 ## Rejected
 
@@ -47,13 +47,13 @@ Design so a third role can be added later as a policy change, not a rewrite: sto
 
 ## Consequences
 
-- Hide UI the role cannot use, but the API is the real check (ADR-004).
+- Hide UI the role cannot use, but the API is the real check (CW-ADR-004).
 - Every role × action × resource combination needs a unit test, and every endpoint a cross-gym test.
 - Admin-only actions (add coach, change roles, export all) are written to the audit log.
 
 ## Related decisions
 
-ADR-004, ADR-005, ADR-012, ADR-019, ADR-022.
+CW-ADR-004, CW-ADR-005, CW-ADR-012, CW-ADR-019, CW-ADR-022.
 
 ## Open points (need a product owner answer)
 

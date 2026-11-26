@@ -1,9 +1,11 @@
-# ADR-002 · Separate repository for the Coach web app
+# CW-ADR-002 · Separate repository for the Coach web app
+
+> **Superseded by [CW-ADR-023](CW-ADR-023-coach-api-in-this-repo.md).** This repository now holds the coach API as well as the web app. Kept for history; do not follow.
 
 | | |
 |---|---|
-| **Status** | ✅ Accepted (decision made by the business owner; recorded retroactively as an ADR) |
-| **Log entry** | D-02 in `docs/DECISIONS.md` |
+| **Status** | ⛔ Superseded by CW-ADR-023 (was ✅ Accepted; recorded retroactively) |
+| **Log entry** | CW-D-02 in `docs/DECISIONS.md` |
 | **Date** | Nov 2026 |
 | **Owner / approver** | Business owner *(name and approval date to be filled in)* |
 | **Scope** | Source-code organisation, CI/CD and access for the Coach web app |
@@ -11,13 +13,13 @@
 
 ## Context
 
-ADR-001 keeps one shared Node.js API for both apps. We now need to decide where the Coach web app's code lives. Today there is one repository for the Android app, and the API's deploy pipeline is currently tied to it.
+CW-ADR-001 keeps one shared Node.js API for both apps. We now need to decide where the Coach web app's code lives. Today there is one repository for the Android app, and the API's deploy pipeline is currently tied to it.
 
 **Requirements and constraints**
 - The web app uses a different stack (React, Vite, TypeScript) and release cycle from the Android app.
-- It needs its own `CLAUDE.md`, CI pipeline and test setup (ADR-015, ADR-016).
+- It needs its own `CLAUDE.md`, CI pipeline and test setup (CW-ADR-015, CW-ADR-016).
 - Clear ownership and access control; secrets must not be shared between unrelated codebases.
-- The web app depends on the API only through its published contract (OpenAPI), not through shared source code (ADR-004).
+- The web app depends on the API only through its published contract (OpenAPI), not through shared source code (CW-ADR-004).
 
 ## Options considered
 
@@ -38,7 +40,7 @@ Scores are 1–5 per criterion (5 = best) using the framework weights. **Securit
 Notes on the scores:
 - **A** scores 3 on integration because the web app and API are in different repos; the contract must be kept in sync (see Consequences).
 - **B** mixes two unrelated stacks, pipelines and instruction files; access to web code would also expose Android code.
-- **C** scores best on integration but conflicts with ADR-001, which plans to move the API into its own repo (`fitsphere-api`), and ties two release cycles together.
+- **C** scores best on integration but conflicts with CW-ADR-001, which plans to move the API into its own repo (`fitsphere-api`), and ties two release cycles together.
 
 ## Decision
 
@@ -54,18 +56,18 @@ Notes on the scores:
 ## Rejected
 
 - **B. Inside the Android app repo:** mixes unrelated stacks and pipelines, slows both teams and widens access.
-- **C. One repo for web app + API:** couples release cycles and contradicts the planned move of the API to its own repo (ADR-001).
+- **C. One repo for web app + API:** couples release cycles and contradicts the planned move of the API to its own repo (CW-ADR-001).
 
 ## Consequences
 
 - The web app's typed API client is generated from the API's OpenAPI spec (`npm run gen:api`); it is never hand-written.
 - API changes that affect the web app need a coordination step across two repos; contract tests (see `docs/best-practices/02-testing-and-unit-testing.md`) should catch breaking changes.
 - The repo needs its own branch protection, CI (lint, typecheck, test, build) and secrets handling.
-- No Supabase secret or service key is ever stored in this repo (ADR-004).
+- No Supabase secret or service key is ever stored in this repo (CW-ADR-004).
 
 ## Related decisions
 
-ADR-001 (shared API), ADR-004 (API-only access), ADR-006 (frontend stack), ADR-007 (hosting and CI/CD), ADR-015 (testing).
+CW-ADR-001 (shared API), CW-ADR-004 (API-only access), CW-ADR-006 (frontend stack), CW-ADR-007 (hosting and CI/CD), CW-ADR-015 (testing).
 
 ## Open points
 

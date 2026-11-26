@@ -25,7 +25,7 @@ Give gym admins and coaches in India one web app to plan workouts, nutrition and
 | Coach | Trainer in a gym | Yes: own clients, calendars and programs |
 | Client | Gym member | No: Android app only |
 
-Open: whether an Assistant-coach role is needed (ADR-020, proposed).
+Open: whether an Assistant-coach role is needed (CW-ADR-020, proposed).
 
 ## 3. First features (build order)
 
@@ -33,7 +33,7 @@ Build one feature at a time. Acceptance criteria for the first four are drafted 
 
 | # | Feature | Status of criteria |
 |---|---|---|
-| F-01 | Sign in and sign out | Drafted (blocked on ADR-022) |
+| F-01 | Sign in and sign out | Drafted (blocked on CW-ADR-022) |
 | F-02 | Gym isolation and role access (applies to every feature) | Drafted |
 | F-03 | Client list: search, sort, filter, paging, streak | Drafted (streak rules to confirm) |
 | F-04 | CSV export of clients | Drafted (field list to confirm) |
@@ -45,7 +45,7 @@ Build one feature at a time. Acceptance criteria for the first four are drafted 
 | F-10 | Coaches: add coach, assign role | To write |
 | F-11 | Notifications | To write |
 
-Out of MVP scope: see ADR-019 and requirements section 8.
+Out of MVP scope: see CW-ADR-019 and requirements section 8.
 
 ## 4. Owners and responsibilities (GOV-004, GOV-014)
 
@@ -99,9 +99,9 @@ Agreed by the business owner before a feature is ready for development (REQ-009)
 
 1. Fill in the names in section 4.
 2. Confirm the risk tier in section 5, including any legal obligations for personal data of users in India.
-3. Close ADR-022 (auth provider), then review ADR-020 and ADR-021.
+3. Close CW-ADR-022 (auth provider), then review CW-ADR-020 and CW-ADR-021.
 4. Answer the requirement open questions that block F-03 to F-05 (streak rules, "Needs attention" rules, CSV fields).
-5. Requirements doc section 9.2 still lists Supabase Storage for images; ADR-013 changed this to Cloudflare R2. Update the requirements doc to match.
+5. Requirements doc section 9.2 still lists Supabase Storage for images; CW-ADR-013 changed this to Cloudflare R2. Update the requirements doc to match.
 
 ## 8. Sign-off
 

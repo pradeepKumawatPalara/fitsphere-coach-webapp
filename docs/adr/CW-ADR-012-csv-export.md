@@ -1,9 +1,9 @@
-# ADR-012 · CSV export: browser for selected rows, server for full export
+# CW-ADR-012 · CSV export: browser for selected rows, server for full export
 
 | | |
 |---|---|
 | **Status** | ✅ Accepted (decision made by the business owner; recorded retroactively as an ADR) |
-| **Log entry** | D-12 in `docs/DECISIONS.md` |
+| **Log entry** | CW-D-12 in `docs/DECISIONS.md` |
 | **Date** | Nov 2026 |
 | **Owner / approver** | Business owner *(name and approval date to be filled in)* |
 | **Scope** | Export of client data to CSV from the Clients list |
@@ -55,7 +55,7 @@ Scores are 1–5 per criterion (5 = best) using the framework weights. **Securit
 
 ## Related decisions
 
-ADR-004, ADR-005, ADR-011, ADR-014, ADR-020.
+CW-ADR-004, CW-ADR-005, CW-ADR-011, CW-ADR-014, CW-ADR-020.
 
 ## Open points
 

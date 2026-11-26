@@ -1,9 +1,9 @@
-# ADR-017 · Cost plan: free tiers while building, Supabase Pro at go-live
+# CW-ADR-017 · Cost plan: free tiers while building, Supabase Pro at go-live
 
 | | |
 |---|---|
 | **Status** | ✅ Accepted (decision made by the business owner; recorded retroactively as an ADR) |
-| **Log entry** | D-17 in `docs/DECISIONS.md` |
+| **Log entry** | CW-D-17 in `docs/DECISIONS.md` |
 | **Date** | Nov 2026 |
 | **Owner / approver** | Business owner *(name and approval date to be filled in)* |
 | **Scope** | Service plans and spending controls |
@@ -11,7 +11,7 @@
 
 ## Context
 
-The stack (ADR-003, ADR-007, ADR-013) is chosen to cost little. We need a plan for what is free while building, what is paid at go-live, and how to avoid surprise bills. Figures below come from the decision log and must be re-verified against current vendor pricing before go-live.
+The stack (CW-ADR-003, CW-ADR-007, CW-ADR-013) is chosen to cost little. We need a plan for what is free while building, what is paid at go-live, and how to avoid surprise bills. Figures below come from the decision log and must be re-verified against current vendor pricing before go-live.
 
 ## Options considered
 
@@ -57,15 +57,19 @@ Google Cloud budget alerts are set up from day one.
 
 - Upgrade Supabase to Pro before the first real client uses the web app.
 - Budget alerts on Google Cloud (and usage alerts on Cloudflare and Supabase) from day one.
-- Keep image widths few and cache well to stay within transformation limits (ADR-013).
-- Claude Code usage has its own cost; check `/usage` and set limits for unattended runs (ADR-016).
+- Keep image widths few and cache well to stay within transformation limits (CW-ADR-013).
+- Claude Code usage has its own cost; check `/usage` and set limits for unattended runs (CW-ADR-016).
 
 ## Related decisions
 
-ADR-003, ADR-007, ADR-013, ADR-016.
+CW-ADR-003, CW-ADR-007, CW-ADR-013, CW-ADR-016.
 
 ## Open points
 
 - The monthly budget ceiling, set by the business owner.
 - Re-verify all prices and free-tier limits at go-live; confirm what backups and point-in-time recovery the chosen Supabase plan includes.
 - Define what triggers a plan change (for example, egress or database size thresholds).
+
+## Amendment (Nov 2026, note only)
+
+From the Android repository: Supabase Pro is **not approved for phase 1** under its budget rule (paid items need owner sign-off), and its Supabase egress already reached 11 GB in a month against a 4 GB trigger for review. Expect the Supabase Pro decision to be needed earlier than go-live, and ask the owner for sign-off. The coach API adds a second Cloud Run service (CW-ADR-023), which should stay within the free tier at pilot volumes; budget alerts cover both. The decision is unchanged.

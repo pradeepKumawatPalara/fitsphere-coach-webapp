@@ -1,9 +1,9 @@
-# ADR-009 · Calendar: FullCalendar Standard + dnd-kit
+# CW-ADR-009 · Calendar: FullCalendar Standard + dnd-kit
 
 | | |
 |---|---|
 | **Status** | ✅ Accepted (decision made by the business owner; recorded retroactively as an ADR) |
-| **Log entry** | D-09 in `docs/DECISIONS.md` |
+| **Log entry** | CW-D-09 in `docs/DECISIONS.md` |
 | **Date** | Nov 2026 |
 | **Owner / approver** | Business owner *(name and approval date to be filled in)* |
 | **Scope** | Client calendar views and drag-and-drop in the workout builder |
@@ -56,7 +56,7 @@ Scores are 1–5 per criterion (5 = best) using the framework weights. **Securit
 
 ## Related decisions
 
-ADR-008, ADR-010, ADR-021 (calendar inside each client).
+CW-ADR-008, CW-ADR-010, CW-ADR-021 (calendar inside each client).
 
 ## Open points
 

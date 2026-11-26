@@ -1,9 +1,9 @@
-# ADR-015 · Testing and quality tooling
+# CW-ADR-015 · Testing and quality tooling
 
 | | |
 |---|---|
 | **Status** | ✅ Accepted (decision made by the business owner; recorded retroactively as an ADR) |
-| **Log entry** | D-15 in `docs/DECISIONS.md` |
+| **Log entry** | CW-D-15 in `docs/DECISIONS.md` |
 | **Date** | Nov 2026 |
 | **Owner / approver** | Business owner *(name and approval date to be filled in)* |
 | **Scope** | Test tools and automated quality gates for the web app and the API |
@@ -60,7 +60,7 @@ Scores are 1–5 per criterion (5 = best) using the framework weights. **Securit
 
 ## Related decisions
 
-ADR-005, ADR-010, ADR-014, ADR-016.
+CW-ADR-005, CW-ADR-010, CW-ADR-014, CW-ADR-016.
 
 ## Open points
 

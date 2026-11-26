@@ -1,9 +1,9 @@
-# ADR-008 · UI: Tailwind CSS v4 + shadcn/ui + Lucide + shadcn Charts
+# CW-ADR-008 · UI: Tailwind CSS v4 + shadcn/ui + Lucide + shadcn Charts
 
 | | |
 |---|---|
 | **Status** | ✅ Accepted (decision made by the business owner; recorded retroactively as an ADR) |
-| **Log entry** | D-08 in `docs/DECISIONS.md` |
+| **Log entry** | CW-D-08 in `docs/DECISIONS.md` |
 | **Date** | Nov 2026 |
 | **Owner / approver** | Business owner *(name and approval date to be filled in)* |
 | **Scope** | Styling, component library, icons and charts for the Coach web app |
@@ -56,7 +56,7 @@ Notes: B scores lower on integration because it brings its own styling system, w
 
 ## Related decisions
 
-ADR-006, ADR-009 (calendar theming), ADR-018 (designs).
+CW-ADR-006, CW-ADR-009 (calendar theming), CW-ADR-018 (designs).
 
 ## Open points
 

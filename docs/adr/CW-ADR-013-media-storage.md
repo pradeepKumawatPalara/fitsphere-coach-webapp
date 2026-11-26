@@ -1,9 +1,9 @@
-# ADR-013 · Media storage: images on Cloudflare R2 (+ Cloudflare Images), videos as external links
+# CW-ADR-013 · Media storage: images on Cloudflare R2 (+ Cloudflare Images), videos as external links
 
 | | |
 |---|---|
 | **Status** | ✅ Accepted (updated Nov 2026; decision made by the business owner; recorded retroactively as an ADR) |
-| **Log entry** | D-13 in `docs/DECISIONS.md` |
+| **Log entry** | CW-D-13 in `docs/DECISIONS.md` |
 | **Supersedes** | Earlier decision to use Supabase Storage (it had no separate ADR) |
 | **Date** | Nov 2026 |
 | **Owner / approver** | Business owner *(name and approval date to be filled in)* |
@@ -12,7 +12,7 @@
 
 ## Context
 
-The app stores exercise thumbnails, coach and client uploads in calendar threads and profile photos, and shows exercise demo videos. Image traffic from coaches and clients can grow the bill, and egress was identified as the main Supabase cost risk (ADR-017).
+The app stores exercise thumbnails, coach and client uploads in calendar threads and profile photos, and shows exercise demo videos. Image traffic from coaches and clients can grow the bill, and egress was identified as the main Supabase cost risk (CW-ADR-017).
 
 ## Options considered
 
@@ -68,7 +68,7 @@ Object keys are prefixed `gyms/{gym_id}/clients/{client_id}/…`.
 
 ## Related decisions
 
-ADR-003, ADR-004, ADR-005, ADR-007, ADR-017.
+CW-ADR-003, CW-ADR-004, CW-ADR-005, CW-ADR-007, CW-ADR-017.
 
 ## Open points
 

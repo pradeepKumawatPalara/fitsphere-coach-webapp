@@ -1,9 +1,9 @@
-# ADR-019 · MVP scope and what is left out
+# CW-ADR-019 · MVP scope and what is left out
 
 | | |
 |---|---|
 | **Status** | ✅ Accepted (decision made by the business owner; recorded retroactively as an ADR) |
-| **Log entry** | D-19 in `docs/DECISIONS.md` |
+| **Log entry** | CW-D-19 in `docs/DECISIONS.md` |
 | **Date** | Nov 2026 |
 | **Owner / approver** | Business owner *(name and approval date to be filled in)* |
 | **Scope** | Features in and out of the first release |
@@ -32,7 +32,7 @@ A fixed MVP scope limits cost and risk and keeps the architecture simple. Scope 
 ## Why
 
 - Delivers the full coach workflow without payments, realtime chat or wearable integrations.
-- Keeps compliance, hosting and testing effort within budget (ADR-017).
+- Keeps compliance, hosting and testing effort within budget (CW-ADR-017).
 
 ## Rejected
 
@@ -44,11 +44,11 @@ A fixed MVP scope limits cost and risk and keeps the architecture simple. Scope 
 - Claude does not build out-of-scope features unless asked (stated in `CLAUDE.md`).
 - No chat means no realtime messaging infrastructure for now; workout message threads and notifications are in scope.
 - Adding scope later needs a new entry in `docs/DECISIONS.md` and an ADR if it changes the architecture.
-- The assistant-coach role is out of scope; the roles decision is ADR-020.
+- The assistant-coach role is out of scope; the roles decision is CW-ADR-020.
 
 ## Related decisions
 
-ADR-016, ADR-017, ADR-018, ADR-020, ADR-021.
+CW-ADR-016, CW-ADR-017, CW-ADR-018, CW-ADR-020, CW-ADR-021.
 
 ## Open points
 

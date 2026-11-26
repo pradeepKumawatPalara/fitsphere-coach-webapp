@@ -1,9 +1,9 @@
-# ADR-010 · Frontend data layer: TanStack Router / Query / Table + React Hook Form + Zod
+# CW-ADR-010 · Frontend data layer: TanStack Router / Query / Table + React Hook Form + Zod
 
 | | |
 |---|---|
 | **Status** | ✅ Accepted (decision made by the business owner; recorded retroactively as an ADR) |
-| **Log entry** | D-10 in `docs/DECISIONS.md` |
+| **Log entry** | CW-D-10 in `docs/DECISIONS.md` |
 | **Date** | Nov 2026 |
 | **Owner / approver** | Business owner *(name and approval date to be filled in)* |
 | **Scope** | Routing, server state, tables and forms in the web app |
@@ -11,7 +11,7 @@
 
 ## Context
 
-The app is data-heavy: lists, a calendar, forms and bulk actions, all backed by an API (ADR-004). We want type safety from the API to the UI, cached server data (fewer API calls, lower Supabase egress), and one pattern for forms and tables.
+The app is data-heavy: lists, a calendar, forms and bulk actions, all backed by an API (CW-ADR-004). We want type safety from the API to the UI, cached server data (fewer API calls, lower Supabase egress), and one pattern for forms and tables.
 
 ## Options considered
 
@@ -53,7 +53,7 @@ Scores are 1–5 per criterion (5 = best) using the framework weights. **Securit
 
 ## Related decisions
 
-ADR-004, ADR-006, ADR-011, ADR-014 (Zod and OpenAPI on the backend).
+CW-ADR-004, CW-ADR-006, CW-ADR-011, CW-ADR-014 (Zod and OpenAPI on the backend).
 
 ## Open points
 

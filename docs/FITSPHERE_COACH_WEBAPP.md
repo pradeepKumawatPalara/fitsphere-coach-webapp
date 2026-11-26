@@ -183,7 +183,7 @@ Build-up: **Exercise → Workout → Program → Training**.
 
 | Layer | Tool | Cost |
 |---|---|---|
-| Web app | **Hostinger** (existing plan, subdomain) | $0 extra |
+| Web app | **Hostinger** (existing plan on `appbaytech.com`, server in India, unlimited bandwidth); subdomain e.g. `coach.appbaytech.com`; deployed by GitHub Actions over FTP/SSH; `.htaccess` for SPA routing, caching and security headers | $0 extra |
 | API | **Google Cloud Run** | Free tier |
 | Database | **Supabase** | Free while building → Pro (~$25/month) at go-live |
 | Code and CI/CD | **GitHub + GitHub Actions** (lint → typecheck → test → deploy) | $0 |

@@ -1,9 +1,11 @@
-# ADR-001 · One shared Node.js API for the web app and the Android app
+# CW-ADR-001 · One shared Node.js API for the web app and the Android app
+
+> **Superseded by [CW-ADR-023](CW-ADR-023-coach-api-in-this-repo.md).** The Android repository shows the existing API has no coach routes or gym concept, and the owner chose to keep the coach API in this repository. Kept for history; do not follow.
 
 | | |
 |---|---|
-| **Status** | ✅ Accepted (decision made by the business owner; recorded retroactively as an ADR) |
-| **Log entry** | D-01 in `docs/DECISIONS.md` |
+| **Status** | ⛔ Superseded by CW-ADR-023 (was ✅ Accepted; recorded retroactively) |
+| **Log entry** | CW-D-01 in `docs/DECISIONS.md` |
 | **Date** | Nov 2026 |
 | **Owner / approver** | Business owner *(name and approval date to be filled in)* |
 | **Scope** | Backend architecture; affects both the Coach web app and the Android client app |
@@ -54,14 +56,14 @@ Scores are 1–5 per criterion (5 = best) using the framework weights. **Securit
 
 - Changes to the API must stay backward-compatible for installed Android builds.
 - Plan to move the backend out of the Android repo into its own repo (`fitsphere-api`) with care, because its deploy pipeline is tied to the current repo.
-- The web app's typed client is generated from the API's OpenAPI spec (see ADR-002).
-- Every endpoint needs a cross-gym test (see ADR-005).
+- The web app's typed client is generated from the API's OpenAPI spec (see CW-ADR-002).
+- Every endpoint needs a cross-gym test (see CW-ADR-005).
 
 ## Related decisions
 
-ADR-002 (separate web repo), ADR-004 (API-only access), ADR-005 (multi-tenancy), ADR-014 (backend standards).
+CW-ADR-002 (separate web repo), CW-ADR-004 (API-only access), CW-ADR-005 (multi-tenancy), CW-ADR-014 (backend standards).
 
 ## Open points
 
 - Confirm with the tech lead that the existing backend is sound enough to extend (this is the assumption behind rejecting option C).
-- Confirm whether the Android app's current auth provider constrains ADR-022.
+- Confirm whether the Android app's current auth provider constrains CW-ADR-022.

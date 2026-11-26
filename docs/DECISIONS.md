@@ -12,33 +12,38 @@ Related docs: `CLAUDE.md` (rules for Claude Code), `docs/FITSPHERE_COACH_WEBAPP.
 
 | # | Decision | Status | Date |
 |---|---|---|---|
-| [D-01](adr/ADR-001-shared-nodejs-api.md) | One shared Node.js API for the web app and the Android app | ✅ Accepted | Nov 2026 |
-| [D-02](adr/ADR-002-separate-web-repo.md) | Separate repo for the coach web app | ✅ Accepted | Nov 2026 |
-| [D-03](adr/ADR-003-supabase-postgres-database.md) | Supabase Postgres as the database; reuse existing tables | ✅ Accepted | Nov 2026 |
-| [D-04](adr/ADR-004-web-app-talks-only-to-api.md) | Web app talks only to the API, never directly to Supabase | ✅ Accepted | Nov 2026 |
-| [D-05](adr/ADR-005-multi-tenancy-gym-id.md) | Multi-tenancy by `gym_id`, enforced in the API and by RLS | ✅ Accepted | Nov 2026 |
-| [D-06](adr/ADR-006-frontend-react-vite-typescript.md) | Frontend: React + Vite + TypeScript (static) — "Stack 1" | ✅ Accepted | Nov 2026 |
-| [D-07](adr/ADR-007-hosting-and-cicd.md) | Hosting: Hostinger (web) + Google Cloud Run (API) | ✅ Accepted | Nov 2026 |
-| [D-08](adr/ADR-008-ui-tailwind-shadcn.md) | UI: Tailwind CSS v4 + shadcn/ui + Lucide + shadcn Charts | ✅ Accepted | Nov 2026 |
-| [D-09](adr/ADR-009-calendar-fullcalendar-dndkit.md) | Calendar: FullCalendar Standard + dnd-kit | ✅ Accepted | Nov 2026 |
-| [D-10](adr/ADR-010-frontend-data-layer.md) | Data layer: TanStack Router / Query / Table + React Hook Form + Zod | ✅ Accepted | Nov 2026 |
-| [D-11](adr/ADR-011-server-side-tables.md) | Tables: server-side sort/filter/paging in Supabase, shown with TanStack Table | ✅ Accepted | Nov 2026 |
-| [D-12](adr/ADR-012-csv-export.md) | CSV export: browser for selected rows, server for full export | ✅ Accepted | Nov 2026 |
-| [D-13](adr/ADR-013-media-storage.md) | Media: images on Cloudflare R2 (+ Cloudflare Images for resizing), exercise videos as external links | ✅ Accepted (updated) | Nov 2026 |
-| [D-14](adr/ADR-014-backend-standards.md) | Backend standards: TypeScript, Zod, OpenAPI, Supabase CLI migrations | ✅ Accepted | Nov 2026 |
-| [D-15](adr/ADR-015-testing-and-quality.md) | Testing and quality tooling | ✅ Accepted | Nov 2026 |
-| [D-16](adr/ADR-016-ai-assisted-development-claude-code.md) | AI-assisted development with Claude Code | ✅ Accepted | Nov 2026 |
-| [D-17](adr/ADR-017-cost-plan.md) | Cost plan: free tiers while building, Supabase Pro at go-live | ✅ Accepted | Nov 2026 |
-| [D-18](adr/ADR-018-designs-as-claude-artifacts.md) | Designs delivered as Claude artifacts (not Canva) | ✅ Accepted | Nov 2026 |
-| [D-19](adr/ADR-019-mvp-scope.md) | MVP scope and what's left out | ✅ Accepted | Nov 2026 |
-| [D-20](adr/ADR-020-roles-admin-and-coach.md) | Roles: Admin and Coach | 🟡 Proposed | Nov 2026 |
-| [D-21](adr/ADR-021-calendar-inside-each-client.md) | Calendar lives inside each client (not a top-level tab) | 🟡 Proposed | Nov 2026 |
-| [D-22](adr/ADR-022-auth-provider.md) | Auth provider: Supabase Auth, same as the Android app | 🟡 Proposed | Nov 2026 |
+| [CW-D-01](adr/CW-ADR-001-shared-nodejs-api.md) | One shared Node.js API for the web app and the Android app | ⛔ Superseded by CW-D-23 | Nov 2026 |
+| [CW-D-02](adr/CW-ADR-002-separate-web-repo.md) | Separate repo for the coach web app | ⛔ Superseded by CW-D-23 | Nov 2026 |
+| [CW-D-03](adr/CW-ADR-003-supabase-postgres-database.md) | Supabase Postgres as the database; reuse existing tables | ✅ Accepted | Nov 2026 |
+| [CW-D-04](adr/CW-ADR-004-web-app-talks-only-to-api.md) | Web app talks only to the API, never directly to Supabase | ✅ Accepted | Nov 2026 |
+| [CW-D-05](adr/CW-ADR-005-multi-tenancy-gym-id.md) | Multi-tenancy by `gym_id`, enforced in the API and by RLS | ⛔ Superseded by CW-D-25 | Nov 2026 |
+| [CW-D-06](adr/CW-ADR-006-frontend-react-vite-typescript.md) | Frontend: React + Vite + TypeScript (static) — "Stack 1" | ✅ Accepted | Nov 2026 |
+| [CW-D-07](adr/CW-ADR-007-hosting-and-cicd.md) | Hosting: Hostinger (web) + Google Cloud Run (API) | ✅ Accepted | Nov 2026 |
+| [CW-D-08](adr/CW-ADR-008-ui-tailwind-shadcn.md) | UI: Tailwind CSS v4 + shadcn/ui + Lucide + shadcn Charts | ✅ Accepted | Nov 2026 |
+| [CW-D-09](adr/CW-ADR-009-calendar-fullcalendar-dndkit.md) | Calendar: FullCalendar Standard + dnd-kit | ✅ Accepted | Nov 2026 |
+| [CW-D-10](adr/CW-ADR-010-frontend-data-layer.md) | Data layer: TanStack Router / Query / Table + React Hook Form + Zod | ✅ Accepted | Nov 2026 |
+| [CW-D-11](adr/CW-ADR-011-server-side-tables.md) | Tables: server-side sort/filter/paging in Supabase, shown with TanStack Table | ✅ Accepted | Nov 2026 |
+| [CW-D-12](adr/CW-ADR-012-csv-export.md) | CSV export: browser for selected rows, server for full export | ✅ Accepted | Nov 2026 |
+| [CW-D-13](adr/CW-ADR-013-media-storage.md) | Media: images on Cloudflare R2 (+ Cloudflare Images for resizing), exercise videos as external links | ✅ Accepted (updated) | Nov 2026 |
+| [CW-D-14](adr/CW-ADR-014-backend-standards.md) | Backend standards: TypeScript, Zod, OpenAPI, Supabase CLI migrations | ⛔ Superseded by CW-D-24 | Nov 2026 |
+| [CW-D-15](adr/CW-ADR-015-testing-and-quality.md) | Testing and quality tooling | ✅ Accepted | Nov 2026 |
+| [CW-D-16](adr/CW-ADR-016-ai-assisted-development-claude-code.md) | AI-assisted development with Claude Code | ✅ Accepted | Nov 2026 |
+| [CW-D-17](adr/CW-ADR-017-cost-plan.md) | Cost plan: free tiers while building, Supabase Pro at go-live | ✅ Accepted | Nov 2026 |
+| [CW-D-18](adr/CW-ADR-018-designs-as-claude-artifacts.md) | Designs delivered as Claude artifacts (not Canva) | ✅ Accepted | Nov 2026 |
+| [CW-D-19](adr/CW-ADR-019-mvp-scope.md) | MVP scope and what's left out | ✅ Accepted | Nov 2026 |
+| [CW-D-20](adr/CW-ADR-020-roles-admin-and-coach.md) | Roles: Admin and Coach | 🟡 Proposed | Nov 2026 |
+| [CW-D-21](adr/CW-ADR-021-calendar-inside-each-client.md) | Calendar lives inside each client (not a top-level tab) | 🟡 Proposed | Nov 2026 |
+| [CW-D-22](adr/CW-ADR-022-auth-provider.md) | Auth provider: Supabase Auth, same as the Android app | 🟡 Proposed | Nov 2026 |
+| [CW-D-23](adr/CW-ADR-023-coach-api-in-this-repo.md) | Coach API as a separate service in this repo; existing API stays in the Android repo | 🟡 Proposed | Nov 2026 |
+| [CW-D-24](adr/CW-ADR-024-coach-api-standards.md) | Coach API standards: Fastify 5, TypeScript, Zod → OpenAPI, plain-SQL migrations | 🟡 Proposed | Nov 2026 |
+| [CW-D-25](adr/CW-ADR-025-coach-schema-tenancy-and-assignment.md) | Coach schema, gym tenancy (RLS under a restricted role) and own client-assignment table | 🟡 Proposed | Nov 2026 |
+| [CW-D-26](adr/CW-ADR-026-exercise-history-search.md) | Exercise history search and metrics: API-side close/exact match, three result tabs | 🟡 Proposed | Nov 2026 |
+| [CW-D-27](adr/CW-ADR-027-media-presigned-links.md) | Media: private bucket and presigned links, same flow as the client app (proposes to supersede CW-D-13) | 🟡 Proposed | Nov 2026 |
 
 ---
 
-## D-01 · One shared Node.js API for both apps
-**Status:** ✅ Accepted
+## CW-D-01 · One shared Node.js API for both apps
+**Status:** ⛔ Superseded by CW-D-23 (see [CW-ADR-023](adr/CW-ADR-023-coach-api-in-this-repo.md))
 
 **Context:** The Android client app already has a Node.js API hosted on Google Cloud. The coach web app works on the same data: a coach assigns a workout, the client logs it; autonomy, streaks and "Needs attention" depend on both sides.
 
@@ -54,8 +59,8 @@ Related docs: `CLAUDE.md` (rules for Claude Code), `docs/FITSPHERE_COACH_WEBAPP.
 
 ---
 
-## D-02 · Separate repo for the coach web app
-**Status:** ✅ Accepted
+## CW-D-02 · Separate repo for the coach web app
+**Status:** ⛔ Superseded by CW-D-23 (see [CW-ADR-023](adr/CW-ADR-023-coach-api-in-this-repo.md))
 
 **Decision:** New repo for the web app (e.g. `fitsphere-coach-web`). The API stays in its own repo.
 
@@ -65,18 +70,18 @@ Related docs: `CLAUDE.md` (rules for Claude Code), `docs/FITSPHERE_COACH_WEBAPP.
 
 ---
 
-## D-03 · Supabase Postgres as the database
+## CW-D-03 · Supabase Postgres as the database
 **Status:** ✅ Accepted
 
 **Decision:** Keep using Supabase Postgres. Reuse the existing tables (`workout`, `nutrients`, `exercise`); create new tables (gyms, coaches, programs, calendar activities, notifications, etc.) in the same Supabase account.
 
 **Why:** Already in use by the Android app; one source of truth.
 
-**Consequences:** All schema changes go through versioned migrations (see D-14).
+**Consequences:** All schema changes go through versioned migrations (see CW-D-14).
 
 ---
 
-## D-04 · Web app talks only to the API
+## CW-D-04 · Web app talks only to the API
 **Status:** ✅ Accepted
 
 **Decision:** The browser calls the Node.js API only. It never queries Supabase directly. The Supabase secret key lives only in the API.
@@ -87,8 +92,8 @@ Related docs: `CLAUDE.md` (rules for Claude Code), `docs/FITSPHERE_COACH_WEBAPP.
 
 ---
 
-## D-05 · Multi-tenancy by `gym_id`
-**Status:** ✅ Accepted
+## CW-D-05 · Multi-tenancy by `gym_id`
+**Status:** ⛔ Superseded by CW-D-25 (see [CW-ADR-025](adr/CW-ADR-025-coach-schema-tenancy-and-assignment.md))
 
 **Decision:** Every table holding gym data has a `gym_id`. The API takes `gym_id` from the logged-in user (never from the request), checks permissions in one policy module (role × action × resource), and Supabase **Row Level Security** acts as a second line of defence.
 
@@ -96,7 +101,7 @@ Related docs: `CLAUDE.md` (rules for Claude Code), `docs/FITSPHERE_COACH_WEBAPP.
 
 ---
 
-## D-06 · Frontend: React + Vite + TypeScript (Stack 1)
+## CW-D-06 · Frontend: React + Vite + TypeScript (Stack 1)
 **Status:** ✅ Accepted
 
 **Options compared:**
@@ -116,7 +121,7 @@ Related docs: `CLAUDE.md` (rules for Claude Code), `docs/FITSPHERE_COACH_WEBAPP.
 
 ---
 
-## D-07 · Hosting
+## CW-D-07 · Hosting
 **Status:** ✅ Accepted
 
 **Decision:**
@@ -127,9 +132,31 @@ Related docs: `CLAUDE.md` (rules for Claude Code), `docs/FITSPHERE_COACH_WEBAPP.
 
 **Why:** Minimum or zero hosting cost while handling the expected traffic.
 
+**Hostinger plan (existing, domain `appbaytech.com`):**
+
+| Resource | Plan | What it means for the web app |
+|---|---|---|
+| Disk space | 100 GB | Build output is a few MB — plenty |
+| RAM / CPU | 1024 MB / 1 core | Only matters for PHP/server code; static files barely use it |
+| Inodes (file count) | 400,000 | Build output is a few dozen files — fine. User images go to R2 (CW-D-13) |
+| Websites | 100 | Coach app fits as one subdomain |
+| Max processes / PHP workers | 80 / 40 | Not used (no PHP, no server) |
+| Bandwidth | Unlimited | No traffic limit for static files |
+| Server location | Asia (India) | Low latency for Indian gyms |
+| Backups | Singapore | Not critical — code is in GitHub, data in Supabase/R2 |
+
+**Hosting setup:**
+- Subdomain: `coach.appbaytech.com` (proposed), free SSL, force HTTPS.
+- Upload the Vite `dist/` folder to the subdomain's folder under `public_html`.
+- `.htaccess`: SPA fallback to `index.html`, 1-year cache for `/assets/*`, no cache for `index.html`, compression, security headers.
+- Deploy from GitHub Actions over FTP/FTPS (or SSH if available); credentials in GitHub secrets only.
+- Run the Cloud Run API in `asia-south1` (Mumbai) so web, API and users are all in India.
+
+**Not on Hostinger:** the Node.js API (Cloud Run) and user images (Cloudflare R2).
+
 ---
 
-## D-08 · UI: Tailwind CSS + shadcn/ui
+## CW-D-08 · UI: Tailwind CSS + shadcn/ui
 **Status:** ✅ Accepted
 
 **Decision:** Tailwind CSS v4 (CSS-first `@theme` tokens) for styling; shadcn/ui (on Radix) for components; Lucide icons; shadcn Charts (Recharts) for the dashboard.
@@ -140,7 +167,7 @@ Related docs: `CLAUDE.md` (rules for Claude Code), `docs/FITSPHERE_COACH_WEBAPP.
 
 ---
 
-## D-09 · Calendar: FullCalendar Standard + dnd-kit
+## CW-D-09 · Calendar: FullCalendar Standard + dnd-kit
 **Status:** ✅ Accepted
 
 **Decision:**
@@ -154,7 +181,7 @@ Related docs: `CLAUDE.md` (rules for Claude Code), `docs/FITSPHERE_COACH_WEBAPP.
 
 ---
 
-## D-10 · Frontend data layer
+## CW-D-10 · Frontend data layer
 **Status:** ✅ Accepted
 
 **Decision:** TanStack Router (routing), TanStack Query (server data and caching), TanStack Table (tables), React Hook Form + Zod (forms), typed API client generated from OpenAPI.
@@ -163,7 +190,7 @@ Related docs: `CLAUDE.md` (rules for Claude Code), `docs/FITSPHERE_COACH_WEBAPP.
 
 ---
 
-## D-11 · Tables: Supabase does the work, TanStack Table shows it
+## CW-D-11 · Tables: Supabase does the work, TanStack Table shows it
 **Status:** ✅ Accepted
 
 **Decision:** Sorting, filtering and pagination run in Supabase via the API (e.g. 25 rows per page). TanStack Table runs in server-side mode (`manualSorting`, `manualFiltering`, `manualPagination`) and handles display and bulk select.
@@ -172,14 +199,14 @@ Related docs: `CLAUDE.md` (rules for Claude Code), `docs/FITSPHERE_COACH_WEBAPP.
 
 ---
 
-## D-12 · CSV export
+## CW-D-12 · CSV export
 **Status:** ✅ Accepted
 
 **Decision:** Coach chooses the fields. Selected rows or the current page are exported in the browser; "export all clients" is generated by the API and streamed back (background job for big gyms, rate-limited).
 
 ---
 
-## D-13 · Media storage
+## CW-D-13 · Media storage
 **Status:** ✅ Accepted
 
 **Decision (updated Nov 2026):**
@@ -223,8 +250,8 @@ Object keys are prefixed by gym: `gyms/{gym_id}/clients/{client_id}/…` so file
 
 ---
 
-## D-14 · Backend standards
-**Status:** ✅ Accepted
+## CW-D-14 · Backend standards
+**Status:** ⛔ Superseded by CW-D-24 (see [CW-ADR-024](adr/CW-ADR-024-coach-api-standards.md))
 
 **Decision:**
 - Node.js LTS (pinned in `.nvmrc` and `engines`); TypeScript strict, converting existing JS file by file.
@@ -237,21 +264,21 @@ Object keys are prefixed by gym: `gyms/{gym_id}/clients/{client_id}/…` so file
 
 ---
 
-## D-15 · Testing and quality
+## CW-D-15 · Testing and quality
 **Status:** ✅ Accepted
 
 **Decision:** Vitest + React Testing Library + MSW (frontend), Vitest + Supertest against local Supabase (API), Playwright (E2E), axe (accessibility, WCAG 2.2 AA), ESLint with `no-deprecated` + Prettier, all run in GitHub Actions.
 
 ---
 
-## D-16 · AI-assisted development with Claude Code
+## CW-D-16 · AI-assisted development with Claude Code
 **Status:** ✅ Accepted
 
 **Decision:** Build with Claude Code. One `CLAUDE.md` per repo. Context7 MCP for current library docs (to avoid deprecated APIs). Stop hook runs typecheck + lint + tests. AI-written code is reviewed like any human change.
 
 ---
 
-## D-17 · Cost plan
+## CW-D-17 · Cost plan
 **Status:** ✅ Accepted
 
 | Service | While building | At go-live |
@@ -266,14 +293,14 @@ Google Cloud budget alerts are set up from day one.
 
 ---
 
-## D-18 · Designs as Claude artifacts
+## CW-D-18 · Designs as Claude artifacts
 **Status:** ✅ Accepted
 
 **Decision:** UI/UX designs are shared as Claude artifact links, not Canva. Current design: [FitSphere Coach — Web](https://claude.ai/artifact/S1BBcDkWgLnqPnNPLjfqsH?sk=8sowdQAFUHY3z5iDAv7WuA#page-dcb81aee8d83).
 
 ---
 
-## D-19 · MVP scope
+## CW-D-19 · MVP scope
 **Status:** ✅ Accepted
 
 **In:** Dashboard (Needs attention), Clients (list, streaks, summary, services, autonomy, CSV export, audit trail), client calendar (actions, supersets, threads, media, Lifestyle view, trainings), Programs (incl. prebuilt, bulk assign), Coaches, Notifications.
@@ -282,7 +309,7 @@ Google Cloud budget alerts are set up from day one.
 
 ---
 
-## D-20 · Roles: Admin and Coach
+## CW-D-20 · Roles: Admin and Coach
 **Status:** 🟡 Proposed
 
 **Proposal:** Two roles for MVP. **Admin** sees the whole gym and manages coaches; **Coach** sees only their own clients. Dashboard content follows the role.
@@ -291,7 +318,7 @@ Google Cloud budget alerts are set up from day one.
 
 ---
 
-## D-21 · Calendar inside each client
+## CW-D-21 · Calendar inside each client
 **Status:** 🟡 Proposed
 
 **Context:** An early scope note listed tabs as Dashboard, Clients, Calendar, Programs. The requirements doc lists Dashboard, Clients, Coaches, Programs, with the calendar inside each client.
@@ -302,12 +329,63 @@ Google Cloud budget alerts are set up from day one.
 
 ---
 
-## D-22 · Auth provider
-**Status:** 🟡 Proposed (Supabase Auth confirmed as the Android app's provider; see [ADR-022](adr/ADR-022-auth-provider.md))
+## CW-D-22 · Auth provider
+**Status:** 🟡 Proposed (Supabase Auth confirmed as the Android app's provider; see [CW-ADR-022](adr/CW-ADR-022-auth-provider.md))
 
 **Proposal:** Supabase Auth, the same provider as the Android app. Options considered: Firebase Auth via Supabase third-party auth, another managed provider (custom auth rejected).
 
 **Rule regardless of choice:** the API verifies the JWT on every request and loads the user's `gym_id` and role.
+
+---
+
+## CW-D-23 · Coach API as a separate service in this repository
+**Status:** 🟡 Proposed (see [CW-ADR-023](adr/CW-ADR-023-coach-api-in-this-repo.md))
+
+**Context:** The existing FitSphere API (Android repo) has no coach routes or gym concept; the owner directed that coach API code live in this repo and the existing API stay where it is.
+
+**Decision:** `apps/web` and `apps/api` in this repo; two services share one Supabase database; the coach API writes only to the `coach` schema and reads `app`.
+
+**Rejected:** Extending the existing API in the Android repo; moving the whole API to a new repo.
+
+---
+
+## CW-D-24 · Coach API standards
+**Status:** 🟡 Proposed (see [CW-ADR-024](adr/CW-ADR-024-coach-api-standards.md))
+
+**Decision:** Fastify 5 + strict TypeScript on Node 24; every route declares its access rule; Zod validation with OpenAPI generated from it; plain-SQL migrations with our own runner (not the Supabase CLI); `pg` through the transaction pooler.
+
+---
+
+## CW-D-25 · Coach schema, gym tenancy and client assignment
+**Status:** 🟡 Proposed (see [CW-ADR-025](adr/CW-ADR-025-coach-schema-tenancy-and-assignment.md))
+
+**Decision:** New `coach` schema with `gyms`, `gym_members` (admin or coach) and our own `client_assignments` (one active coach per client); `gym_id` on every gym table; API checks plus RLS under a restricted database role; Admin and Coach roles stay in `coach`, `app.user_roles` unchanged.
+
+---
+
+## CW-D-26 · Exercise history search and metrics
+**Status:** 🟡 Proposed (see [CW-ADR-026](adr/CW-ADR-026-exercise-history-search.md))
+
+**Context:** Design screen 02c adds a History icon on each calendar exercise. It opens a search over everything the client has logged, with close match by default ("Dumble" finds every dumbbell exercise), an Exact match switch, and Exercise history / Workouts / Metrics tabs. It is not in the MVP list (CW-D-19).
+
+**Proposal:** Search and metrics run in the coach API, not the browser: Postgres `pg_trgm` plus a small synonym table for close match, case-insensitive full-name compare for exact match, paged results per tab, metrics (best set, Epley estimated 1-rep max, sessions, top-weight change) computed on the server. Scoped to one client inside the caller's gym and role; search text is never logged.
+
+**Rejected:** Browser-side matching (downloads whole histories, breaks pagination); an external search service (copies client health data to a third party).
+
+**To confirm** with the business owner: that this is in MVP scope, the Epley formula, the synonym list, units for non-kg exercises, history range, and read access to `app` workout data (CW-ADR-025 open point).
+
+---
+
+## CW-D-27 · Media: presigned links, same flow as the client app
+**Status:** 🟡 Proposed (see [CW-ADR-027](adr/CW-ADR-027-media-presigned-links.md)); CW-D-13 stays ✅ Accepted until this is approved
+
+**Context:** The Android app uploads photos with presigned R2 links from the API (private bucket, 1 MB per file, 5-minute read links). CW-D-13 also assumes a public bucket and Cloudflare Images for the web app.
+
+**Proposal:** The web app uses the same flow for all user media: API signs PUT and GET links, the browser talks to R2 only through them, R2 keys stay on the server, and the web app needs no media domain setting.
+
+**Rejected:** CW-D-13 as written (two delivery paths); R2 keys in the browser; streaming every photo through the API.
+
+**To confirm** with the business owner: exercise thumbnails (read links or a small public bucket), Cloudflare Images, the upload size limit for calendar attachments.
 
 ---
 

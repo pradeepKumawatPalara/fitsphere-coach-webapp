@@ -1,9 +1,9 @@
-# ADR-018 · UI/UX designs delivered as Claude artifacts (not Canva)
+# CW-ADR-018 · UI/UX designs delivered as Claude artifacts (not Canva)
 
 | | |
 |---|---|
 | **Status** | ✅ Accepted (decision made by the business owner; recorded retroactively as an ADR) |
-| **Log entry** | D-18 in `docs/DECISIONS.md` |
+| **Log entry** | CW-D-18 in `docs/DECISIONS.md` |
 | **Date** | Nov 2026 |
 | **Owner / approver** | Business owner *(name and approval date to be filled in)* |
 | **Scope** | How UI/UX designs are produced, shared and handed to development |
@@ -54,10 +54,10 @@ Scores are 1–5 per criterion (5 = best) using the framework weights. **Securit
 
 ## Related decisions
 
-ADR-008 (UI stack), ADR-019 (scope), ADR-021 (calendar placement).
+CW-ADR-008 (UI stack), CW-ADR-019 (scope), CW-ADR-021 (calendar placement).
 
 ## Open points
 
-- Confirm the artifact's navigation matches ADR-021 (Dashboard, Clients, Coaches, Programs, with the calendar inside each client).
+- Confirm the artifact's navigation matches CW-ADR-021 (Dashboard, Clients, Coaches, Programs, with the calendar inside each client).
 - Who owns the artifact and who may edit it.
 - Revisit if the design grows beyond what an artifact manages comfortably (then consider Figma).

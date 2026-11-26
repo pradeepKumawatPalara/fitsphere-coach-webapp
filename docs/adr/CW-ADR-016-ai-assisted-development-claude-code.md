@@ -1,9 +1,9 @@
-# ADR-016 · AI-assisted development with Claude Code
+# CW-ADR-016 · AI-assisted development with Claude Code
 
 | | |
 |---|---|
 | **Status** | ✅ Accepted (decision made by the business owner; recorded retroactively as an ADR) |
-| **Log entry** | D-16 in `docs/DECISIONS.md` |
+| **Log entry** | CW-D-16 in `docs/DECISIONS.md` |
 | **Date** | Nov 2026 |
 | **Owner / approver** | Business owner *(name and approval date to be filled in)* |
 | **Scope** | How the team uses Claude Code to build the web app |
@@ -59,7 +59,7 @@ Scores are 1–5 per criterion (5 = best) using the framework weights. **Securit
 
 ## Related decisions
 
-ADR-015, ADR-017 (usage cost).
+CW-ADR-015, CW-ADR-017 (usage cost).
 
 ## Open points
 

@@ -39,6 +39,7 @@ Related docs: `CLAUDE.md` (rules for Claude Code), `docs/FITSPHERE_COACH_WEBAPP.
 | [CW-D-25](adr/CW-ADR-025-coach-schema-tenancy-and-assignment.md) | Coach schema, gym tenancy (RLS under a restricted role) and own client-assignment table | 🟡 Proposed | Nov 2026 |
 | [CW-D-26](adr/CW-ADR-026-exercise-history-search.md) | Exercise history search and metrics: API-side close/exact match, three result tabs | 🟡 Proposed | Nov 2026 |
 | [CW-D-27](adr/CW-ADR-027-media-presigned-links.md) | Media: private bucket and presigned links, same flow as the client app (proposes to supersede CW-D-13) | 🟡 Proposed | Nov 2026 |
+| [CW-D-28](adr/CW-ADR-028-own-client-link-and-read-views.md) | Own client link in schema coach, shared user identity, read-only views over app | 🟡 Proposed | Nov 2026 |
 
 ---
 
@@ -386,6 +387,19 @@ Google Cloud budget alerts are set up from day one.
 **Rejected:** CW-D-13 as written (two delivery paths); R2 keys in the browser; streaming every photo through the API.
 
 **To confirm** with the business owner: exercise thumbnails (read links or a small public bucket), Cloudflare Images, the upload size limit for calendar attachments.
+
+---
+
+## CW-D-28 · Own client link and read-only views
+**Status:** 🟡 Proposed (see [CW-ADR-028](adr/CW-ADR-028-own-client-link-and-read-views.md))
+
+**Context:** The client app repo has `app.links`, `user_roles` and an "access only through an accepted link" rule; its D-90 gives the coach app its own schema. The sprint plan (D02.1, C-D7) keeps the client link in schema `coach`.
+
+**Proposal:** Everyone, coaches included, is an `app.users` row; `coach.gym_members` holds role and gym; `coach.client_links` is created only when the client accepts an invitation; the coach API reads `app` data through `coach_read` views; gym isolation by row level security (CW-ADR-025).
+
+**Rejected:** Reusing `app.links` (one coach per client, no gym); coaches outside `app.users`.
+
+**To confirm** with the business owner: head coach access to trainee data, how coach targets and plans reach the phone, how the coach API reaches `app` in production.
 
 ---
 

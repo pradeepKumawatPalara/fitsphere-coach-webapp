@@ -20,5 +20,6 @@ export default defineConfig({
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
     css: false,
+    exclude: ['api/**', 'node_modules/**', 'dist/**'],
   },
 })

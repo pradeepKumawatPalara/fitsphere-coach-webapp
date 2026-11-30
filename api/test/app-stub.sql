@@ -5,12 +5,22 @@ create schema app;
 
 create table app.users (
   id uuid primary key default gen_random_uuid(),
-  email text not null unique
+  auth_subject text unique,
+  email text not null unique,
+  onboarded_at timestamptz,
+  age_confirmed_at timestamptz not null default now(),
+  age_confirmation_text_version text not null default '2026-10-27'
 );
 create table app.profiles (
   user_id uuid primary key references app.users (id) on delete cascade,
   name text, date_of_birth date, sex text, height_mm integer, phone text,
-  address_line1 text, address_line2 text, city text, state text, pin_code text, photo_media_id uuid
+  address_line1 text, address_line2 text, city text, state text, pin_code text, photo_media_id uuid,
+  set_at timestamptz not null default now()
+);
+create table app.user_roles (
+  user_id uuid not null references app.users (id) on delete cascade,
+  role text not null check (role in ('personal', 'coach', 'head_coach')),
+  primary key (user_id, role)
 );
 create table app.workouts (
   user_id uuid not null references app.users (id) on delete cascade, id uuid not null,
@@ -27,7 +37,8 @@ create table app.meals (
 create table app.weigh_ins (
   id uuid primary key default gen_random_uuid(), user_id uuid not null references app.users (id) on delete cascade,
   day date not null, weight_grams integer not null, source text not null default 'manual',
-  recorded_at timestamptz not null default now()
+  recorded_at timestamptz not null default now(),
+  unique (user_id, day)
 );
 create table app.measurements (
   id uuid primary key default gen_random_uuid(), user_id uuid not null references app.users (id) on delete cascade,
@@ -37,7 +48,8 @@ create table app.measurements (
 create table app.step_counts (
   id uuid primary key default gen_random_uuid(), user_id uuid not null references app.users (id) on delete cascade,
   day date not null, steps integer not null, source text not null default 'manual',
-  recorded_at timestamptz not null default now()
+  recorded_at timestamptz not null default now(),
+  unique (user_id, day)
 );
 create table app.sleep_logs (
   id uuid primary key default gen_random_uuid(), user_id uuid not null references app.users (id) on delete cascade,
@@ -51,7 +63,8 @@ create table app.water_logs (
 create table app.targets (
   id uuid primary key default gen_random_uuid(), user_id uuid not null references app.users (id) on delete cascade,
   kind text not null, day date not null, value integer not null,
-  set_by_user_id uuid references app.users (id) on delete set null, set_at timestamptz not null default now()
+  set_by_user_id uuid references app.users (id) on delete set null, set_at timestamptz not null default now(),
+  unique (user_id, kind, day)
 );
 create table app.exercises (
   code text primary key, name text not null, exercise_group text not null, log_type text not null,

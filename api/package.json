@@ -6,13 +6,29 @@
   "scripts": {
     "migrate": "node --env-file=.env scripts/migrate.mjs",
     "migrate:status": "node --env-file=.env scripts/migrate.mjs status",
-    "test": "vitest run"
+    "test": "vitest run",
+    "dev": "node --env-file=.env --watch src/server.ts",
+    "start": "node src/server.ts",
+    "typecheck": "tsc",
+    "erd": "node scripts/erd.mjs",
+    "seed": "node --env-file=.env scripts/run-sql.mjs seed/dummy-data.sql",
+    "seed:remove": "node --env-file=.env scripts/run-sql.mjs seed/remove-dummy-data.sql"
   },
   "dependencies": {
-    "pg": "^8.23.1"
+    "@aws-sdk/client-s3": "^3.1178.0",
+    "@aws-sdk/s3-request-presigner": "^3.1178.0",
+    "@fastify/cors": "^11.4.3",
+    "@fastify/rate-limit": "^11.3.0",
+    "fastify": "^5.12.8",
+    "jose": "^6.2.18",
+    "pg": "^8.23.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.0",
+    "@types/node": "^26.6.11",
+    "@types/pg": "^8.23.1",
+    "typescript": "~6.0",
     "vitest": "^5.1.2"
   }
 }

@@ -67,6 +67,32 @@ describe('integrity', () => {
     expect((await one('select count(*)::int as n from coach.client_links where client_user_id = $1', [client])).n).toBe(0)
   })
 
+  it('makes every foreign key to a user either cascade or an authorship link set to null', async () => {
+    const rows = (
+      await db.query(`
+        select c.relname as table_name, a.attname as column_name, con.confdeltype as rule
+        from pg_constraint con
+        join pg_class c on c.oid = con.conrelid
+        join pg_namespace n on n.oid = c.relnamespace and n.nspname = 'coach'
+        join pg_class rc on rc.oid = con.confrelid
+        join pg_namespace rn on rn.oid = rc.relnamespace and rn.nspname = 'app' and rc.relname = 'users'
+        join pg_attribute a on a.attrelid = con.conrelid and a.attnum = any (con.conkey)
+        where con.contype = 'f'`)
+    ).rows
+    // Columns that only name who wrote or did something: the row outlives that person's account.
+    const authorship = [
+      'activity_attachments.uploaded_by_user_id', 'activity_comments.author_user_id', 'audit_log.actor_user_id',
+      'calendar_activities.created_by_user_id', 'client_links.ended_by_user_id', 'client_plans.created_by_user_id',
+      'diet_plans.set_by_user_id', 'exercises.owner_user_id', 'invitations.accepted_user_id', 'invitations.coach_user_id',
+      'invitations.invited_by_user_id', 'lifestyle_targets.created_by_user_id', 'programs.owner_user_id',
+      'trainings.assigned_by_user_id', 'workout_templates.owner_user_id',
+    ]
+    expect(rows.length).toBeGreaterThan(20)
+    for (const r of rows) expect(['c', 'n'], `${r.table_name}.${r.column_name}`).toContain(r.rule)
+    const setNull = rows.filter((r) => r.rule === 'n').map((r) => `${r.table_name}.${r.column_name}`).sort()
+    expect(setNull).toEqual([...authorship].sort())
+  })
+
   it('allows only one head coach per gym', async () => {
     const gym = await newGym()
     const a = await newUser('head-a@example.test')

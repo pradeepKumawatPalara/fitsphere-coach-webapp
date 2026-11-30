@@ -1,0 +1,138 @@
+import cors from '@fastify/cors'
+import rateLimit from '@fastify/rate-limit'
+import Fastify, { LogController, type FastifyInstance } from 'fastify'
+import { ZodError } from 'zod'
+import { findAccount, findMemberships, type Account, type Membership, type Role } from './accounts.ts'
+import type { Auth, Identity } from './auth.ts'
+import type { Db } from './db.ts'
+import type { EmailSender } from './email.ts'
+import { ApiError, ERRORS, type ErrorCode } from './errors.ts'
+import type { ObjectStorage } from './storage.ts'
+import { registerAccountRoutes } from './routes/account.ts'
+import { registerInvitationRoutes } from './routes/invitations.ts'
+import { registerMeRoutes } from './routes/me.ts'
+import { registerSettingsRoutes } from './routes/settings.ts'
+import { registerSummaryRoutes } from './routes/summary.ts'
+import { registerCoachRoutes } from './routes/coaches.ts'
+import { registerTeamRoutes } from './routes/team.ts'
+
+// How far a request must get before the handler runs. A route that says nothing gets 'member'
+// (fail closed): only routes that opt in are open.
+export type Access = 'public' | 'signedIn' | 'account' | 'member'
+
+declare module 'fastify' {
+  interface FastifyContextConfig {
+    access?: Access
+    /** With access 'member': the roles allowed in. Empty or missing means any member. */
+    roles?: Role[]
+  }
+  interface FastifyRequest {
+    identity?: Identity
+    account?: Account
+    membership?: Membership
+  }
+}
+
+export type Deps = {
+  auth: Auth
+  db: Db
+  config: { corsOrigin: string; clientApiUrl: string; logLevel?: string }
+  fetch?: typeof fetch
+  /** Sends invitation emails. Without it the head coach is given the link to share. */
+  email?: EmailSender | null
+  /** Signed links for coach photos. Without it, photo upload answers "not set up". */
+  storage?: ObjectStorage | null
+  /** Tests read the log from here, to prove it holds no token or personal data. */
+  logStream?: NodeJS.WritableStream
+}
+
+function bearerToken(header: string | undefined): string {
+  const match = /^Bearer\s+(\S+)$/i.exec(header ?? '')
+  if (!match?.[1]) throw new ApiError('AUTH_REQUIRED')
+  return match[1]
+}
+
+export async function buildApp(deps: Deps): Promise<FastifyInstance> {
+  const app = Fastify({
+    // Requests are logged once, below, without headers, query or body: no tokens, no personal data.
+    logger: {
+      level: deps.config.logLevel ?? 'info',
+      redact: ['req.headers.authorization', 'req.headers.cookie'],
+      ...(deps.logStream ? { stream: deps.logStream } : {}),
+    },
+    logController: new LogController({ disableRequestLogging: true }),
+    trustProxy: true,
+    bodyLimit: 64 * 1024,
+  })
+
+  await app.register(cors, {
+    origin: deps.config.corsOrigin,
+    methods: ['GET', 'POST', 'PATCH', 'DELETE'],
+    allowedHeaders: ['authorization', 'content-type'],
+  })
+  await app.register(rateLimit, {
+    global: true,
+    max: 120,
+    timeWindow: '1 minute',
+    errorResponseBuilder: () => new ApiError('RATE_LIMITED'),
+  })
+
+  app.addHook('onRequest', async (request) => {
+    const config = request.routeOptions.config
+    const access = config.access ?? 'member'
+    if (access === 'public') return
+
+    request.identity = await deps.auth.verify(bearerToken(request.headers.authorization))
+    if (access === 'signedIn') return
+
+    const account = await findAccount(deps.db, request.identity.subject)
+    if (!account) throw new ApiError('ACCOUNT_SETUP_REQUIRED')
+    request.account = account
+    if (access === 'account') return
+
+    const memberships = await findMemberships(deps.db, account.id)
+    const membership = memberships.find((m) => m.status === 'active')
+    if (!membership) throw new ApiError('NO_TEAM')
+    if (config.roles && config.roles.length > 0 && !config.roles.includes(membership.role)) {
+      throw new ApiError('FORBIDDEN')
+    }
+    request.membership = membership
+  })
+
+  app.addHook('onResponse', (request, reply, done) => {
+    request.log.info(
+      { method: request.method, route: request.routeOptions.url, status: reply.statusCode, ms: Math.round(reply.elapsedTime) },
+      'request',
+    )
+    done()
+  })
+
+  app.setErrorHandler((error, request, reply) => {
+    let code: ErrorCode = 'INTERNAL'
+    if (error instanceof ApiError) code = error.code
+    else if (error instanceof ZodError) code = 'VALIDATION_FAILED'
+    else if (typeof error === 'object' && error !== null && 'statusCode' in error) {
+      const status = (error as { statusCode?: number }).statusCode
+      if (status === 400 || status === 413 || status === 415) code = 'VALIDATION_FAILED'
+      else if (status === 404) code = 'NOT_FOUND'
+    }
+    // Log the kind of failure only: an error message from the database can contain values.
+    if (code === 'INTERNAL') request.log.error({ errorName: error instanceof Error ? error.name : 'unknown' }, 'unhandled error')
+    void reply.status(ERRORS[code].status).send({ error: { code, message: ERRORS[code].message } })
+  })
+
+  app.setNotFoundHandler((_request, reply) => {
+    void reply.status(404).send({ error: { code: 'NOT_FOUND', message: ERRORS.NOT_FOUND.message } })
+  })
+
+  app.get('/health', { config: { access: 'public' } }, () => ({ status: 'ok' }))
+  registerMeRoutes(app, deps)
+  registerAccountRoutes(app, deps)
+  registerTeamRoutes(app, deps)
+  registerCoachRoutes(app, deps)
+  registerInvitationRoutes(app, deps)
+  registerSettingsRoutes(app, deps)
+  registerSummaryRoutes(app, deps)
+
+  return app
+}

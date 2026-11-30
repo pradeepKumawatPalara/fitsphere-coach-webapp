@@ -152,6 +152,7 @@ Each feature folder holds its components, hooks, Zod schemas and tests together.
 7. **Client autonomy:** respect the flag from the API — when off, don't offer client-logged workouts.
 8. **Media:** images go to upload endpoints; exercise videos are external links (YouTube/Vimeo). Show thumbnails, not raw files.
 9. Optimistic updates for calendar move/copy/delete, with rollback and an undo toast.
+10. **Invitation emails are NOT sent for now (no sending domain yet).** The API code for Resend exists (`api/src/email.ts`, `api/src/routes/invitations.ts`), but `RESEND_API_KEY` and `EMAIL_FROM` stay empty, so no email goes out. The API then returns the invite link and the head coach copies and shares it by hand. Don't set up, test or depend on email delivery, and don't add other emails, until the business owner confirms a verified domain. Sign-up and reset emails are Supabase Auth's and unaffected.
 
 ## Hosting and deploy (Hostinger)
 
@@ -174,6 +175,14 @@ Each feature folder holds its components, hooks, Zod schemas and tests together.
 - Keep components small; move logic into hooks (`useClientList`, `useMoveActivity`).
 - Every screen handles **loading** (Skeleton), **empty** and **error** states.
 - Dates: store/send ISO strings in UTC; display in the gym's timezone (default `Asia/Kolkata`).
+
+## Responsive design (desktop and tablet)
+
+- Every screen and the whole web app must work on **all desktop and tablet screen sizes** (about 768px wide and up, including large monitors).
+- **The design stays the same at every size.** Same layout, same components, same order; do not redesign, hide, or restructure a screen because the window is narrower or wider. Use fluid widths, `minmax()`/`fr` grids, wrapping and `rem` sizes so the same design simply fits; where a table is too wide, scroll it inside its card.
+- Don't add breakpoints that switch to a different layout (for example stacking a split view, or swapping the sidebar for a menu) unless the business owner approves it.
+- Check each new screen at about 768, 1024, 1280 and 1440+ px wide (and at 100% zoom) before calling it done. The root font size is 14px (`src/styles/index.css`); size things in `rem`, not fixed `px`.
+- Phone-size layouts are not in scope for this web app.
 
 ## Accessibility (WCAG 2.2 AA)
 

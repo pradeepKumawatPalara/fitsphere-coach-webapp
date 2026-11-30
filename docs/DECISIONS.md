@@ -40,6 +40,7 @@ Related docs: `CLAUDE.md` (rules for Claude Code), `docs/FITSPHERE_COACH_WEBAPP.
 | [CW-D-26](adr/CW-ADR-026-exercise-history-search.md) | Exercise history search and metrics: API-side close/exact match, three result tabs | 🟡 Proposed | Nov 2026 |
 | [CW-D-27](adr/CW-ADR-027-media-presigned-links.md) | Media: private bucket and presigned links, same flow as the client app (proposes to supersede CW-D-13) | 🟡 Proposed | Nov 2026 |
 | [CW-D-28](adr/CW-ADR-028-own-client-link-and-read-views.md) | Own client link in schema coach, shared user identity, read-only views over app | 🟡 Proposed | Nov 2026 |
+| [CW-D-29](adr/CW-ADR-029-compliance-streak-touchpoint-formulas.md) | Compliance %, streak, touchpoint and next-due formulas (task D04.1), drafted for owner approval | 🟡 Proposed | Nov 2026 |
 
 ---
 
@@ -400,6 +401,19 @@ Google Cloud budget alerts are set up from day one.
 **Rejected:** Reusing `app.links` (one coach per client, no gym); coaches outside `app.users`.
 
 **To confirm** with the business owner: head coach access to trainee data, how coach targets and plans reach the phone, how the coach API reaches `app` in production.
+
+---
+
+## CW-D-29 · Compliance, streak, touchpoint and next-due formulas
+**Status:** 🟡 Proposed (see [CW-ADR-029](adr/CW-ADR-029-compliance-streak-touchpoint-formulas.md))
+
+**Context:** Task D04.1 refers to formulas "in spec", but no document defines them, and the acceptance criteria list the streak rules as TBC.
+
+**Proposal:** Training % = done ÷ (done + missed) over 7/30/90 days, today excluded until done; nutrition % = share of days on track (a meal logged, calories within ±15 % of target, protein at least 85 % of target); streak = consecutive days with no missed or due workout, rest days and days with nothing planned count; touchpoints = every coach action on the client's calendar this week (bursts by one coach on one client within 10 minutes count once; head coach actions count) against the gym's weekly goal; status set by the client app, and a planned workout the client did not mark becomes **due** from the next day (never auto-missed; owner's decision, 27 Nov 2026); next due = the earliest planned workout or meal from today. Computed on request in one pure module. No plan means no number, never 0 %.
+
+**Rejected:** counting today as missed; auto-marking a workout missed after 6 hours or at the end of the day (replaced by "due"); stored numbers updated by jobs (revisit if lists are slow).
+
+**To confirm** with the business owner: the nine open points at the end of the ADR.
 
 ---
 

@@ -1,19 +1,24 @@
-import type { QueryClient } from '@tanstack/react-query'
 import { Outlet, createRootRouteWithContext } from '@tanstack/react-router'
 
-import { AppShell } from '@/components/app-shell'
 import { ErrorState } from '@/components/page-states'
-
-type RouterContext = { queryClient: QueryClient }
+import { Toaster } from '@/components/ui/sonner'
+import type { RouterContext } from '@/router-context'
 
 export const Route = createRootRouteWithContext<RouterContext>()({
   component: () => (
-    <AppShell>
+    <>
       <Outlet />
-    </AppShell>
+      <Toaster />
+    </>
   ),
   errorComponent: ({ error }) => (
-    <ErrorState>{error instanceof Error ? error.message : 'Please try again.'}</ErrorState>
+    <main className="mx-auto max-w-lg p-8">
+      <ErrorState>{error instanceof Error ? 'Please reload the page.' : 'Please try again.'}</ErrorState>
+    </main>
   ),
-  notFoundComponent: () => <ErrorState title="Page not found">Check the address or use the menu.</ErrorState>,
+  notFoundComponent: () => (
+    <main className="mx-auto max-w-lg p-8">
+      <ErrorState title="Page not found">Check the address or go back to log in.</ErrorState>
+    </main>
+  ),
 })

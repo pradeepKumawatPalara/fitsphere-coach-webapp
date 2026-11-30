@@ -28,6 +28,45 @@
   --color-destructive: var(--destructive);
   --color-success: var(--success);
   --color-success-soft: var(--success-soft);
+  --color-field: var(--field);
+  --color-accent-text: var(--accent-text);
+  --color-brand-panel: var(--brand-panel);
+  --color-brand-panel-foreground: var(--brand-panel-foreground);
+  --color-brand-panel-muted: var(--brand-panel-muted);
+  --color-brand-panel-soft: var(--brand-panel-soft);
+  --color-brand-panel-row: var(--brand-panel-row);
+  --color-brand-panel-line: var(--brand-panel-line);
+  --color-brand-panel-accent: var(--brand-panel-accent);
+  --color-brand-panel-accent-soft: var(--brand-panel-accent-soft);
+  --color-brand-panel-bad: var(--brand-panel-bad);
+  --color-brand-panel-bad-soft: var(--brand-panel-bad-soft);
+  --color-tile-purple: var(--tile-purple);
+  --color-tile-blue: var(--tile-blue);
+  --color-tile-green: var(--tile-green);
+  --color-track: var(--track);
+  --color-metric-training: var(--metric-training);
+  --color-metric-nutrition: var(--metric-nutrition);
+  --color-metric-touchpoints: var(--metric-touchpoints);
+  --color-metric-checkins: var(--metric-checkins);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-text: var(--danger-text);
+  --color-av-blue: var(--av-blue);
+  --color-av-blue-ink: var(--av-blue-ink);
+  --color-av-cyan: var(--av-cyan);
+  --color-av-cyan-ink: var(--av-cyan-ink);
+  --color-av-pink: var(--av-pink);
+  --color-av-pink-ink: var(--av-pink-ink);
+  --color-av-green: var(--av-green);
+  --color-av-green-ink: var(--av-green-ink);
+  --color-av-purple: var(--av-purple);
+  --color-av-purple-ink: var(--av-purple-ink);
+  --color-av-orange: var(--av-orange);
+  --color-av-orange-ink: var(--av-orange-ink);
+  --color-dot-blue: var(--dot-blue);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-subtle: var(--sidebar-subtle);
+  --color-action: var(--action);
+  --color-action-foreground: var(--action-foreground);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
@@ -70,6 +109,47 @@
   --destructive: #c2410c;
   --success: #1e7a43;
   --success-soft: #e3f3e8;
+  /* Sign-in screen: input-toggle / chip background, orange link text, and the always-dark brand panel. */
+  --field: #efefec;
+  --accent-text: #c2410c;
+  --brand-panel: #111111;
+  --brand-panel-foreground: #f5f5f3;
+  --brand-panel-muted: #c9c9c5;
+  --brand-panel-soft: #1c1c1c;
+  --brand-panel-row: #242424;
+  --brand-panel-line: #2f2f2f;
+  --brand-panel-accent: #ff8a4c;
+  --brand-panel-accent-soft: #2b1c12;
+  --brand-panel-bad: #ff9a8a;
+  --brand-panel-bad-soft: #2e1714;
+  /* Coaches board: stat tiles, the four metric colours, bar track, danger pill, and the board's
+     main button (black on light, orange on dark). */
+  --tile-purple: #efeafb;
+  --tile-blue: #e7eeff;
+  --tile-green: #e3f3e8;
+  --track: #ecebe7;
+  --metric-training: #db2777;
+  --metric-nutrition: #06b6d4;
+  --metric-touchpoints: #2f9e5b;
+  --metric-checkins: #7c5cc4;
+  --danger-soft: #fde8e6;
+  --danger-text: #b42318;
+  --action: #111111;
+  --action-foreground: #ffffff;
+  /* Avatar colours from the board: a pale tint with a dark letter, picked per person. */
+  --av-blue: #e7eeff;
+  --av-blue-ink: #1d4ed8;
+  --av-cyan: #cffafe;
+  --av-cyan-ink: #0e7490;
+  --av-pink: #fce7f3;
+  --av-pink-ink: #9d174d;
+  --av-green: #e3f3e8;
+  --av-green-ink: #1e7a43;
+  --av-purple: #efeafb;
+  --av-purple-ink: #5b3fa8;
+  --av-orange: #ffeadb;
+  --av-orange-ink: #9a3412;
+  --dot-blue: #2563eb;
   --border: #e6e6e1;
   --input: #d9d9d3;
   --ring: #ff6a13;
@@ -79,13 +159,16 @@
   --chart-4: #0e7490;
   --chart-5: #9d174d;
   --radius: 0.875rem;
-  --sidebar: #ffffff;
-  --sidebar-foreground: #111111;
+  /* The board's sidebar is dark in both themes, with an orange active item. */
+  --sidebar: #111111;
+  --sidebar-foreground: #f5f5f3;
+  --sidebar-muted: #d6d6d3;
+  --sidebar-subtle: #9a9a96;
   --sidebar-primary: #ff6a13;
   --sidebar-primary-foreground: #111111;
-  --sidebar-accent: #ffeadb;
-  --sidebar-accent-foreground: #2b1c12;
-  --sidebar-border: #e6e6e1;
+  --sidebar-accent: #ff6a13;
+  --sidebar-accent-foreground: #111111;
+  --sidebar-border: #2f2f2f;
   --sidebar-ring: #ff6a13;
 }
 
@@ -108,13 +191,32 @@
   --destructive: #ff8a4c;
   --success: #6fd09a;
   --success-soft: #15281c;
+  --field: #242424;
+  --accent-text: #ff8a4c;
+  --tile-purple: #211b33;
+  --tile-blue: #17213a;
+  --tile-green: #15281c;
+  --track: #2a2a2a;
+  --danger-soft: #2e1714;
+  --danger-text: #ff9a8a;
+  --action: #ff6a13;
+  --action-foreground: #111111;
+  --av-blue: #17213a;
+  --av-blue-ink: #9db8ff;
+  --av-cyan: #0f2a30;
+  --av-cyan-ink: #67e8f9;
+  --av-pink: #33172a;
+  --av-pink-ink: #f9a8d4;
+  --av-green: #15281c;
+  --av-green-ink: #8fd6aa;
+  --av-purple: #211b33;
+  --av-purple-ink: #c4b5fd;
+  --av-orange: #2b1c12;
+  --av-orange-ink: #ff8a4c;
   --border: #2a2a2a;
   --input: #333333;
   --ring: #ff8a4c;
-  --sidebar: #111111;
-  --sidebar-foreground: #f5f5f3;
-  --sidebar-accent: #2b1c12;
-  --sidebar-accent-foreground: #ffeadb;
+  --sidebar: #0a0a0a;
   --sidebar-border: #2a2a2a;
 }
 
@@ -127,5 +229,7 @@
   }
   html {
     @apply font-sans;
+    /* The design is drawn for a wide canvas; at 100% zoom a 14px root keeps everything in proportion. */
+    font-size: 14px;
   }
 }

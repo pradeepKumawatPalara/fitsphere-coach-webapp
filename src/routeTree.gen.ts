@@ -10,73 +10,271 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as ClientsRouteImport } from './routes/clients'
-import { Route as CoachesRouteImport } from './routes/coaches'
-import { Route as DashboardRouteImport } from './routes/dashboard'
-import { Route as ProgramsRouteImport } from './routes/programs'
+import { Route as AppRouteImport } from './routes/_app'
+import { Route as AcceptInviteRouteImport } from './routes/accept-invite'
+import { Route as CheckEmailRouteImport } from './routes/check-email'
+import { Route as ForgotRouteImport } from './routes/forgot'
+import { Route as LoginRouteImport } from './routes/login'
+import { Route as ResetRouteImport } from './routes/reset'
+import { Route as SetupRouteImport } from './routes/setup'
+import { Route as SignupRouteImport } from './routes/signup'
+import { Route as VerifiedRouteImport } from './routes/verified'
+import { Route as WelcomeRouteImport } from './routes/welcome'
+import { Route as AppClientsRouteImport } from './routes/_app/clients'
+import { Route as AppCoachesRouteImport } from './routes/_app/coaches'
+import { Route as AppDashboardRouteImport } from './routes/_app/dashboard'
+import { Route as AppProgramsRouteImport } from './routes/_app/programs'
+import { Route as AppSettingsRouteImport } from './routes/_app/settings'
+import { Route as DevUiRouteImport } from './routes/dev.ui'
+import { Route as AppLibraryConditioningRouteImport } from './routes/_app/library.conditioning'
+import { Route as AppLibraryExercisesRouteImport } from './routes/_app/library.exercises'
+import { Route as AppLibraryWarmupsRouteImport } from './routes/_app/library.warmups'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ClientsRoute = ClientsRouteImport.update({
+const AppRoute = AppRouteImport.update({
+  id: '/_app',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AcceptInviteRoute = AcceptInviteRouteImport.update({
+  id: '/accept-invite',
+  path: '/accept-invite',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CheckEmailRoute = CheckEmailRouteImport.update({
+  id: '/check-email',
+  path: '/check-email',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ForgotRoute = ForgotRouteImport.update({
+  id: '/forgot',
+  path: '/forgot',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ResetRoute = ResetRouteImport.update({
+  id: '/reset',
+  path: '/reset',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SetupRoute = SetupRouteImport.update({
+  id: '/setup',
+  path: '/setup',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SignupRoute = SignupRouteImport.update({
+  id: '/signup',
+  path: '/signup',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const VerifiedRoute = VerifiedRouteImport.update({
+  id: '/verified',
+  path: '/verified',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WelcomeRoute = WelcomeRouteImport.update({
+  id: '/welcome',
+  path: '/welcome',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppClientsRoute = AppClientsRouteImport.update({
   id: '/clients',
   path: '/clients',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AppRoute,
 } as any)
-const CoachesRoute = CoachesRouteImport.update({
+const AppCoachesRoute = AppCoachesRouteImport.update({
   id: '/coaches',
   path: '/coaches',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AppRoute,
 } as any)
-const DashboardRoute = DashboardRouteImport.update({
+const AppDashboardRoute = AppDashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AppRoute,
 } as any)
-const ProgramsRoute = ProgramsRouteImport.update({
+const AppProgramsRoute = AppProgramsRouteImport.update({
   id: '/programs',
   path: '/programs',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSettingsRoute = AppSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => AppRoute,
+} as any)
+const DevUiRoute = DevUiRouteImport.update({
+  id: '/dev/ui',
+  path: '/dev/ui',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AppLibraryConditioningRoute = AppLibraryConditioningRouteImport.update({
+  id: '/library/conditioning',
+  path: '/library/conditioning',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppLibraryExercisesRoute = AppLibraryExercisesRouteImport.update({
+  id: '/library/exercises',
+  path: '/library/exercises',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppLibraryWarmupsRoute = AppLibraryWarmupsRouteImport.update({
+  id: '/library/warmups',
+  path: '/library/warmups',
+  getParentRoute: () => AppRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/clients': typeof ClientsRoute
-  '/coaches': typeof CoachesRoute
-  '/dashboard': typeof DashboardRoute
-  '/programs': typeof ProgramsRoute
+  '/accept-invite': typeof AcceptInviteRoute
+  '/check-email': typeof CheckEmailRoute
+  '/forgot': typeof ForgotRoute
+  '/login': typeof LoginRoute
+  '/reset': typeof ResetRoute
+  '/setup': typeof SetupRoute
+  '/signup': typeof SignupRoute
+  '/verified': typeof VerifiedRoute
+  '/welcome': typeof WelcomeRoute
+  '/clients': typeof AppClientsRoute
+  '/coaches': typeof AppCoachesRoute
+  '/dashboard': typeof AppDashboardRoute
+  '/programs': typeof AppProgramsRoute
+  '/settings': typeof AppSettingsRoute
+  '/dev/ui': typeof DevUiRoute
+  '/library/conditioning': typeof AppLibraryConditioningRoute
+  '/library/exercises': typeof AppLibraryExercisesRoute
+  '/library/warmups': typeof AppLibraryWarmupsRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/clients': typeof ClientsRoute
-  '/coaches': typeof CoachesRoute
-  '/dashboard': typeof DashboardRoute
-  '/programs': typeof ProgramsRoute
+  '/accept-invite': typeof AcceptInviteRoute
+  '/check-email': typeof CheckEmailRoute
+  '/forgot': typeof ForgotRoute
+  '/login': typeof LoginRoute
+  '/reset': typeof ResetRoute
+  '/setup': typeof SetupRoute
+  '/signup': typeof SignupRoute
+  '/verified': typeof VerifiedRoute
+  '/welcome': typeof WelcomeRoute
+  '/clients': typeof AppClientsRoute
+  '/coaches': typeof AppCoachesRoute
+  '/dashboard': typeof AppDashboardRoute
+  '/programs': typeof AppProgramsRoute
+  '/settings': typeof AppSettingsRoute
+  '/dev/ui': typeof DevUiRoute
+  '/library/conditioning': typeof AppLibraryConditioningRoute
+  '/library/exercises': typeof AppLibraryExercisesRoute
+  '/library/warmups': typeof AppLibraryWarmupsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/clients': typeof ClientsRoute
-  '/coaches': typeof CoachesRoute
-  '/dashboard': typeof DashboardRoute
-  '/programs': typeof ProgramsRoute
+  '/_app': typeof AppRouteWithChildren
+  '/accept-invite': typeof AcceptInviteRoute
+  '/check-email': typeof CheckEmailRoute
+  '/forgot': typeof ForgotRoute
+  '/login': typeof LoginRoute
+  '/reset': typeof ResetRoute
+  '/setup': typeof SetupRoute
+  '/signup': typeof SignupRoute
+  '/verified': typeof VerifiedRoute
+  '/welcome': typeof WelcomeRoute
+  '/_app/clients': typeof AppClientsRoute
+  '/_app/coaches': typeof AppCoachesRoute
+  '/_app/dashboard': typeof AppDashboardRoute
+  '/_app/programs': typeof AppProgramsRoute
+  '/_app/settings': typeof AppSettingsRoute
+  '/dev/ui': typeof DevUiRoute
+  '/_app/library/conditioning': typeof AppLibraryConditioningRoute
+  '/_app/library/exercises': typeof AppLibraryExercisesRoute
+  '/_app/library/warmups': typeof AppLibraryWarmupsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/clients' | '/coaches' | '/dashboard' | '/programs'
+  fullPaths:
+    | '/'
+    | '/accept-invite'
+    | '/check-email'
+    | '/forgot'
+    | '/login'
+    | '/reset'
+    | '/setup'
+    | '/signup'
+    | '/verified'
+    | '/welcome'
+    | '/clients'
+    | '/coaches'
+    | '/dashboard'
+    | '/programs'
+    | '/settings'
+    | '/dev/ui'
+    | '/library/conditioning'
+    | '/library/exercises'
+    | '/library/warmups'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/clients' | '/coaches' | '/dashboard' | '/programs'
-  id: '__root__' | '/' | '/clients' | '/coaches' | '/dashboard' | '/programs'
+  to:
+    | '/'
+    | '/accept-invite'
+    | '/check-email'
+    | '/forgot'
+    | '/login'
+    | '/reset'
+    | '/setup'
+    | '/signup'
+    | '/verified'
+    | '/welcome'
+    | '/clients'
+    | '/coaches'
+    | '/dashboard'
+    | '/programs'
+    | '/settings'
+    | '/dev/ui'
+    | '/library/conditioning'
+    | '/library/exercises'
+    | '/library/warmups'
+  id:
+    | '__root__'
+    | '/'
+    | '/_app'
+    | '/accept-invite'
+    | '/check-email'
+    | '/forgot'
+    | '/login'
+    | '/reset'
+    | '/setup'
+    | '/signup'
+    | '/verified'
+    | '/welcome'
+    | '/_app/clients'
+    | '/_app/coaches'
+    | '/_app/dashboard'
+    | '/_app/programs'
+    | '/_app/settings'
+    | '/dev/ui'
+    | '/_app/library/conditioning'
+    | '/_app/library/exercises'
+    | '/_app/library/warmups'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  ClientsRoute: typeof ClientsRoute
-  CoachesRoute: typeof CoachesRoute
-  DashboardRoute: typeof DashboardRoute
-  ProgramsRoute: typeof ProgramsRoute
+  AppRoute: typeof AppRouteWithChildren
+  AcceptInviteRoute: typeof AcceptInviteRoute
+  CheckEmailRoute: typeof CheckEmailRoute
+  ForgotRoute: typeof ForgotRoute
+  LoginRoute: typeof LoginRoute
+  ResetRoute: typeof ResetRoute
+  SetupRoute: typeof SetupRoute
+  SignupRoute: typeof SignupRoute
+  VerifiedRoute: typeof VerifiedRoute
+  WelcomeRoute: typeof WelcomeRoute
+  DevUiRoute: typeof DevUiRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -88,43 +286,179 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/clients': {
-      id: '/clients'
+    '/_app': {
+      id: '/_app'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/accept-invite': {
+      id: '/accept-invite'
+      path: '/accept-invite'
+      fullPath: '/accept-invite'
+      preLoaderRoute: typeof AcceptInviteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/check-email': {
+      id: '/check-email'
+      path: '/check-email'
+      fullPath: '/check-email'
+      preLoaderRoute: typeof CheckEmailRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/forgot': {
+      id: '/forgot'
+      path: '/forgot'
+      fullPath: '/forgot'
+      preLoaderRoute: typeof ForgotRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/reset': {
+      id: '/reset'
+      path: '/reset'
+      fullPath: '/reset'
+      preLoaderRoute: typeof ResetRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/setup': {
+      id: '/setup'
+      path: '/setup'
+      fullPath: '/setup'
+      preLoaderRoute: typeof SetupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/signup': {
+      id: '/signup'
+      path: '/signup'
+      fullPath: '/signup'
+      preLoaderRoute: typeof SignupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/verified': {
+      id: '/verified'
+      path: '/verified'
+      fullPath: '/verified'
+      preLoaderRoute: typeof VerifiedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/welcome': {
+      id: '/welcome'
+      path: '/welcome'
+      fullPath: '/welcome'
+      preLoaderRoute: typeof WelcomeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_app/clients': {
+      id: '/_app/clients'
       path: '/clients'
       fullPath: '/clients'
-      preLoaderRoute: typeof ClientsRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppClientsRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/coaches': {
-      id: '/coaches'
+    '/_app/coaches': {
+      id: '/_app/coaches'
       path: '/coaches'
       fullPath: '/coaches'
-      preLoaderRoute: typeof CoachesRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppCoachesRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/dashboard': {
-      id: '/dashboard'
+    '/_app/dashboard': {
+      id: '/_app/dashboard'
       path: '/dashboard'
       fullPath: '/dashboard'
-      preLoaderRoute: typeof DashboardRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppDashboardRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/programs': {
-      id: '/programs'
+    '/_app/programs': {
+      id: '/_app/programs'
       path: '/programs'
       fullPath: '/programs'
-      preLoaderRoute: typeof ProgramsRouteImport
+      preLoaderRoute: typeof AppProgramsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/settings': {
+      id: '/_app/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof AppSettingsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/dev/ui': {
+      id: '/dev/ui'
+      path: '/dev/ui'
+      fullPath: '/dev/ui'
+      preLoaderRoute: typeof DevUiRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_app/library/conditioning': {
+      id: '/_app/library/conditioning'
+      path: '/library/conditioning'
+      fullPath: '/library/conditioning'
+      preLoaderRoute: typeof AppLibraryConditioningRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/library/exercises': {
+      id: '/_app/library/exercises'
+      path: '/library/exercises'
+      fullPath: '/library/exercises'
+      preLoaderRoute: typeof AppLibraryExercisesRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/library/warmups': {
+      id: '/_app/library/warmups'
+      path: '/library/warmups'
+      fullPath: '/library/warmups'
+      preLoaderRoute: typeof AppLibraryWarmupsRouteImport
+      parentRoute: typeof AppRoute
     }
   }
 }
 
+interface AppRouteChildren {
+  AppClientsRoute: typeof AppClientsRoute
+  AppCoachesRoute: typeof AppCoachesRoute
+  AppDashboardRoute: typeof AppDashboardRoute
+  AppProgramsRoute: typeof AppProgramsRoute
+  AppSettingsRoute: typeof AppSettingsRoute
+  AppLibraryConditioningRoute: typeof AppLibraryConditioningRoute
+  AppLibraryExercisesRoute: typeof AppLibraryExercisesRoute
+  AppLibraryWarmupsRoute: typeof AppLibraryWarmupsRoute
+}
+
+const AppRouteChildren: AppRouteChildren = {
+  AppClientsRoute: AppClientsRoute,
+  AppCoachesRoute: AppCoachesRoute,
+  AppDashboardRoute: AppDashboardRoute,
+  AppProgramsRoute: AppProgramsRoute,
+  AppSettingsRoute: AppSettingsRoute,
+  AppLibraryConditioningRoute: AppLibraryConditioningRoute,
+  AppLibraryExercisesRoute: AppLibraryExercisesRoute,
+  AppLibraryWarmupsRoute: AppLibraryWarmupsRoute,
+}
+
+const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  ClientsRoute: ClientsRoute,
-  CoachesRoute: CoachesRoute,
-  DashboardRoute: DashboardRoute,
-  ProgramsRoute: ProgramsRoute,
+  AppRoute: AppRouteWithChildren,
+  AcceptInviteRoute: AcceptInviteRoute,
+  CheckEmailRoute: CheckEmailRoute,
+  ForgotRoute: ForgotRoute,
+  LoginRoute: LoginRoute,
+  ResetRoute: ResetRoute,
+  SetupRoute: SetupRoute,
+  SignupRoute: SignupRoute,
+  VerifiedRoute: VerifiedRoute,
+  WelcomeRoute: WelcomeRoute,
+  DevUiRoute: DevUiRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

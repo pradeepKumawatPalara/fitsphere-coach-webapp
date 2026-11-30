@@ -21,5 +21,8 @@ export default defineConfig({
     setupFiles: ['./src/test/setup.ts'],
     css: false,
     exclude: ['api/**', 'node_modules/**', 'dist/**'],
+    // The first screen in a test file loads its routes lazily, which can take a few seconds.
+    testTimeout: 20_000,
+    hookTimeout: 20_000,
   },
 })

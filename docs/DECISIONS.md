@@ -47,6 +47,7 @@ Related docs: `CLAUDE.md` (rules for Claude Code), `docs/FITSPHERE_COACH_WEBAPP.
 | [CW-D-33](adr/CW-ADR-033-add-client-directly.md) | Add a client directly: active at once, joins the app on first login, one active client per email per gym; partly replaces CW-D-30 and CW-D-32 (task D04.3) | 🟡 Proposed | Nov 2026 |
 | [CW-D-34](adr/CW-ADR-034-client-tags-archive-export.md) | Client tags (gym-wide), archive and restore, CSV export column picker and audit row (task D05.1) | 🟡 Proposed | Nov 2026 |
 | [CW-D-35](adr/CW-ADR-035-client-page-and-private-notes.md) | Client page (black header, tabs, Profile and settings) and private coach notes with pin (task D05.2) | 🟡 Proposed | Nov 2026 |
+| [CW-D-38](adr/CW-ADR-038-needs-attention-alert-rules-and-snooze.md) | Needs-attention alert rules (CQ-31), snooze and the "Showing" switcher (task D09.2); rules approved by the product owner as relayed by the user | 🟡 Proposed | Dec 2026 |
 
 ---
 
@@ -498,6 +499,21 @@ Google Cloud budget alerts are set up from day one.
 **Rejected:** reusing `activity_comments`; showing the client's phone, birth date or health details; a Message button.
 
 **To confirm** with the business owner: whether a new coach sees earlier notes, and which tab holds the notes.
+
+---
+
+## CW-D-38 · Needs-attention alert rules, snooze and the "Showing" switcher
+**Status:** 🟡 Proposed (see [CW-ADR-038](adr/CW-ADR-038-needs-attention-alert-rules-and-snooze.md)). Build authorised 1 Dec 2026: the user relayed the product owner's approval of the draft rules; the owner's name and date are still to be recorded.
+
+**Context:** D09.2 depends on CQ-31 (alert thresholds), which is not written down anywhere; the requirements list the rules as TBC (open question 4).
+
+**Proposal:** eight rules (missed workouts in a row 2, training not logged 1, no food logged 2 days, training and nutrition under 50 % over 7 days, protein under 85 % of target on 5 of 7 days, no weigh-in 7 days, plan ends within 7 days), defaults overridable per gym in `coach.alert_settings` with no settings screen; computed on request. Snooze hides all of a client's alerts from the person who snoozed, until 00:00 of a day up to 30 days ahead. "Showing" switcher for the head coach narrows the list, counts and tiles.
+
+**Rejected:** check-in, habit, message and program-ending rules for now; "Training due" for upcoming workouts; a snooze shared by every coach; a thresholds settings screen.
+
+**Confirmed by the user (1 Dec 2026):** show only "No food logged" when both it and "Nutrition under 50%" would fire; "Program ending soon" after D08.3 and D09.1; thresholds screen after the MVP; design v2; keep "Head coach" as the role name for now.
+
+**To confirm** with the business owner: their name and approval date; the snooze, switcher, tiles and old-needs choices listed in CW-ADR-038, open point 2.
 
 ---
 

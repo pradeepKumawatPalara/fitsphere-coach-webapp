@@ -43,7 +43,7 @@ describe('the link in the invitation email', () => {
   it('joins the team and opens the dashboard when the person is signed in', async () => {
     const accepted = mockAcceptance('ok')
     renderApp(`/accept-invite?token=${TOKEN}`, signedIn())
-    expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Needs attention' })).toBeInTheDocument()
     expect(accepted).toEqual([{ token: TOKEN }])
     // The toast appears after the redirect; allow for a slow full-suite run.
     expect(await screen.findByText('You joined Iron Gym', undefined, { timeout: 4000 })).toBeInTheDocument()
@@ -64,7 +64,7 @@ describe('the link in the invitation email', () => {
     await user.type(screen.getByLabelText('Email'), 'priya@example.test')
     await user.type(screen.getByLabelText('Password'), 'longenough1')
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
-    expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Needs attention' })).toBeInTheDocument()
     expect(accepted).toEqual([{ token: TOKEN }])
     expect(readInviteToken()).toBeNull()
   })
@@ -142,7 +142,7 @@ describe('the welcome page for a new person', () => {
     rememberInviteToken(TOKEN)
     const accepted = mockAcceptance('ok')
     renderApp('/welcome', signedIn())
-    expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Needs attention' })).toBeInTheDocument()
     expect(accepted).toEqual([{ token: TOKEN }])
   })
 
@@ -166,7 +166,7 @@ describe('the welcome page for a new person', () => {
     expect(await screen.findByRole('heading', { name: 'Join a team' })).toBeInTheDocument()
     const user = userEvent.setup()
     await user.click(await screen.findByRole('button', { name: 'Join Iron Gym' }))
-    expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Needs attention' })).toBeInTheDocument()
     expect(accepted).toEqual([{ invitationId: 'inv-1' }])
   })
 

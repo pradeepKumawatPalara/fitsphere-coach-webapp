@@ -247,14 +247,24 @@ export function registerClientRoutes(app: FastifyInstance, deps: Deps): ClientLi
   })
 
   // The numbers of the tiles (compliance, touchpoints) and of the NEEDS filter, over every active client the
-  // caller can see. It measures them all, so the page asks for it once and keeps it.
+  // caller can see. It measures them all, so the page asks for it once and keeps it. `coaches` narrows it to
+  // some coaches' clients (the Dashboard's "Showing" switcher, D09.2); a coach naming another coach gets none.
+  const overviewQuery = z.object({ coaches: idList })
   app.get('/v1/coach/clients/overview', { config: { access: 'member' } }, async (request, reply) => {
     const { account, membership } = request
     if (!account || !membership) throw new Error('context missing')
+    const query = overviewQuery.safeParse(request.query)
+    if (!query.success) throw new ApiError('VALIDATION_FAILED')
+    const coaches = query.data.coaches && query.data.coaches.length > 0 ? query.data.coaches : null
     const onlyMine = membership.role === 'head_coach' ? null : account.id
     const now = clock()
     const overview = await deps.db.run(async (tx) => {
-      const ids = (await tx.query<{ client_user_id: string }>(`select c.client_user_id from ${CLIENT_FROM} where c.status = 'active' and ($1::uuid is null or lk.coach_user_id = $1)`, [onlyMine])).rows.map((r) => r.client_user_id)
+      const ids = (
+        await tx.query<{ client_user_id: string }>(
+          `select c.client_user_id from ${CLIENT_FROM} where c.status = 'active' and ($1::uuid is null or lk.coach_user_id = $1) and ($2::uuid[] is null or lk.coach_user_id = any($2::uuid[]))`,
+          [onlyMine, coaches],
+        )
+      ).rows.map((r) => r.client_user_id)
       const light = await lightInChunks(tx, ids, now)
       return overviewOf([...light.values()].map((l) => l.tile))
     }, membership.gymId, account.id)

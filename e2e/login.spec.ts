@@ -19,7 +19,7 @@ test.describe('log in', () => {
     await page.getByRole('button', { name: 'Sign in' }).click()
 
     await expect(page).toHaveURL(/\/dashboard$/)
-    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Needs attention' })).toBeVisible()
     expect(supabase.some((c) => c.startsWith('POST /auth/v1/token?grant_type=password'))).toBe(true)
     expect(api.unhandled).toEqual([])
   })

@@ -31,7 +31,7 @@ describe('guards', () => {
   it('redirects the root path to the dashboard', async () => {
     mockMe(headCoach)
     renderApp('/', signedIn())
-    expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Needs attention' })).toBeInTheDocument()
   })
 
   it('shows a page-not-found message for an unknown address', async () => {
@@ -50,13 +50,13 @@ describe('role-based UI', () => {
     for (const name of ['Dashboard', 'Clients', 'Coaches', 'Programs']) {
       expect(within(main).getByRole('link', { name: link(name) })).toBeInTheDocument()
     }
-    expect(screen.getByRole('link', { name: 'Open coaches' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Add coaches' })).toBeInTheDocument()
   })
 
   it('hides Coaches and the setup steps from a coach', async () => {
     mockMe(coach)
     renderApp('/dashboard', signedIn())
-    expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Needs attention' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: link('Coaches') })).not.toBeInTheDocument()
     expect(screen.queryByText(/let's set up/i)).not.toBeInTheDocument()
   })
@@ -64,7 +64,7 @@ describe('role-based UI', () => {
   it('keeps a coach out of /coaches', async () => {
     mockMe(coach)
     renderApp('/coaches', signedIn())
-    expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Needs attention' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Your team' })).not.toBeInTheDocument()
   })
 
@@ -127,7 +127,7 @@ describe('sidebar', () => {
   it('applies the theme saved in the person\'s settings', async () => {
     mockMe(headCoach, { settings: { theme: 'dark' } })
     renderApp('/dashboard', signedIn())
-    await screen.findByRole('heading', { name: 'Dashboard' })
+    await screen.findByRole('heading', { name: 'Needs attention' })
     await waitFor(() => expect(document.documentElement).toHaveClass('dark'))
   })
 
@@ -214,13 +214,13 @@ describe('shell', () => {
     expect(await screen.findByText('We could not reach the server')).toBeInTheDocument()
     up = true
     await userEvent.setup().click(screen.getByRole('button', { name: 'Retry' }))
-    expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Needs attention' })).toBeInTheDocument()
   })
 
   it('has no accessibility violations', async () => {
     mockMe(headCoach)
     const { container } = renderApp('/dashboard', signedIn())
-    await screen.findByRole('heading', { name: 'Dashboard' })
+    await screen.findByRole('heading', { name: 'Needs attention' })
     expect(await axe(container)).toHaveNoViolations()
   })
 })

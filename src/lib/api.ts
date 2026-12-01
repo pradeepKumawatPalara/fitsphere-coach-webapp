@@ -116,6 +116,33 @@ export type ClientOverview = {
   touchpoints: { met: number; of: number }
   needs: Record<NeedKey, number>
 }
+/** The Needs-attention alert rules of the Dashboard (D09.2, CW-ADR-038), most urgent first. */
+export type AlertKey =
+  | 'missed_workouts_in_row'
+  | 'training_due'
+  | 'no_food_logged'
+  | 'training_under_50'
+  | 'nutrition_under_50'
+  | 'protein_under_target'
+  | 'no_weigh_in'
+  | 'plan_ends_soon'
+/**
+ * One alert. `value`: workouts in a row, unmarked workouts, days without food, the percentage, protein days,
+ * days since the last weigh-in (null = never weighed in) or days until the plan ends. `day`: the plan's last day.
+ */
+export type ClientAlert = { key: AlertKey; value: number | null; day: string | null }
+export type AlertClient = ClientListItem & { alerts: ClientAlert[]; snoozedUntil: string | null }
+export type DashboardAlertsPage = {
+  /** Clients matching the filters (the snoozed ones when asked for those). */
+  total: number
+  /** Clients with any alert, not snoozed by the caller: the "All" count. */
+  all: number
+  /** Clients with alerts the caller has snoozed. */
+  snoozed: number
+  /** Clients (not snoozed) with each alert. */
+  counts: Record<AlertKey, number>
+  clients: AlertClient[]
+}
 export type ClientServices = { training: boolean; nutrition: boolean; checkins: boolean; touchpoints: boolean; autonomy: boolean }
 export type ClientCounts = { active: number; invited: number; archived: number }
 /** 'link': share inviteLink. 'none': no link is set up yet (CLIENT_INVITE_URL), the invitation still exists. */

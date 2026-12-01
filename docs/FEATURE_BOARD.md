@@ -36,7 +36,7 @@ Specs: CW-ADR-022, CW-ADR-020, CW-ADR-028
 |---|---|---|---|---|---|---|
 | D03.1 | Auth API: verify Supabase JWT, GET /v1/me, role guards (head_coach, coach, platform_admin), error codes, rate limit, safe logs. | Shared | 1.5 | D02.4 | Done | `api/src/auth.ts`, `api/src/app.ts`, `api/test/api.test.ts` |
 | D03.2 | Sign-in screens: sign up (18+, terms), email code, log in, forgot / reset, log out, all error states. | Shared | 1.5 | D03.1 | To do | `src/features/auth/auth-service.ts`, `src/features/auth/login-page.tsx`, `src/features/auth/auth-pages.test.tsx` |
-| D03.3 | Name your team (user becomes head coach), first-visit dashboard steps, role-based UI. | Dashboard | 1.5 | D03.2 | To do | `src/features/auth/welcome-page.tsx`, `src/routes/_app.tsx`, `api/src/routes/team.ts` |
+| D03.3 | Name your team (user becomes head coach), first-visit dashboard steps, role-based UI. | Dashboard | 1.5 | D03.2 | To do | built, awaiting your test. `src/features/auth/welcome-page.tsx`, `src/routes/_app.tsx`, `api/src/routes/team.ts`; first-visit steps on the Dashboard (design "01b" F, head coach with no clients yet): `src/features/dashboard/first-visit-steps.tsx`, tested in `src/features/dashboard/dashboard.test.tsx` and `src/features/auth/auth-pages.test.tsx` (role kept after a refresh). |
 | D03.4 | Settings page: name, photo, theme, units, time zone, change password. | Shared | 1 | D03.3 | To do | `src/features/settings/settings-page.tsx`, `api/src/routes/settings.ts`, `api/test/settings.test.ts` |
 | D03.5 | Coach invites: API (7-day expiry, 20 a day, resend, cancel), Add coach modal, accept by email link or in-app pending invite, email template. | Coaches | 2.5 | D03.3 | To do | `api/src/routes/invitations.ts`, `src/features/coaches/coaches-page.tsx`, `src/features/invitations/accept-invite-page.tsx`, `api/test/invitations.test.ts` |
 
@@ -102,7 +102,7 @@ Specs: CW-ADR-019, CW-ADR-012
 | ID | Task | Tab | Hrs | Depends on | Status in the sheet | Built here |
 |---|---|---|---|---|---|---|
 | D09.1 | Assign program: API creating calendar entries (replace or keep on conflict), Assign modal, Clients on this program, sync changes to future unedited... | Programs | 2.5 | D08.4 | To do | not started |
-| D09.2 | Needs attention: alert rules and snooze API, dashboard tiles, list with filters and expand, row menu, 'Showing' coach switcher. | Dashboard | 2.5 | D04.1, D08.1 | To do | not started |
+| D09.2 | Needs attention: alert rules and snooze API, dashboard tiles, list with filters and expand, row menu, 'Showing' coach switcher. | Dashboard | 2.5 | D04.1, D08.1 | To do | built 1 Dec 2026, awaiting your test (`docs/MANUAL_TESTS_D09.md`). Rules CQ-31 approved by the product owner as relayed by the user; CW-D-38 / `docs/adr/CW-ADR-038-needs-attention-alert-rules-and-snooze.md` stays 🟡 Proposed until the owner's name and date are recorded. Rules: `api/src/compliance/alerts.ts` (`api/test/alerts.test.ts`); API: `api/src/routes/dashboard.ts` (`api/test/dashboard-alerts.test.ts`); web: `src/features/dashboard/`. "Plan ends soon" reads `coach.client_plans` directly; the D08.1 Plans API and drawer are not built, so plans exist only in the seed. Playwright test not written. |
 | D09.3 | Rest of the dashboard: tasks (manual and automatic) with Add task, live feed with expandable items, touchpoints card and goal setting. | Dashboard | 3 | D07.2, D09.2 | To do | not started |
 
 ## D10 · Admin, hardening, release

@@ -1,0 +1,237 @@
+import { ChevronLeft, ChevronRight, ListChecks, Loader2 } from 'lucide-react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+
+import { ErrorState } from '@/components/page-states'
+import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
+import { addDays, buildWeeks, mondayOf, WEEKDAYS, type Day } from './calendar-weeks'
+import { CalendarActionsContext } from './calendar-actions-context'
+import { useCalendarWindow } from './calendar-queries'
+import { useCalendarActionsState } from './use-calendar-actions'
+import { SelectionBar } from './selection-bar'
+import { WeekSection } from './week-section'
+
+// The client calendar (task D06.1, board "02a · Client calendar | 2 · Continuous week scroll"): one scroll area,
+// earlier weeks above and upcoming weeks below. Scrolling near either end loads two more weeks there; ‹ › and
+// Today jump a week at a time and load whatever they need. Adding, editing, moving, copying and deleting an entry
+// are in the day cells (task D06.3).
+
+const HEADER_PX = 40
+const EDGE_PX = 160
+const ARM_MS = 600 // the first scroll to this week must not count as the person scrolling to an edge
+
+function CalendarSkeleton() {
+  return (
+    <div role="status" aria-live="polite" className="space-y-3">
+      <span className="sr-only">Loading calendar</span>
+      <Skeleton className="h-10 w-72" />
+      <Skeleton className="h-[44rem] rounded-[1.375rem]" />
+    </div>
+  )
+}
+
+function Toast({ children, className }: { children: string; className: string }) {
+  return (
+    <div
+      role="status"
+      className={`pointer-events-none absolute left-1/2 z-10 inline-flex -translate-x-1/2 items-center gap-2 rounded-full bg-action px-3.5 py-2 text-xs font-extrabold whitespace-nowrap text-action-foreground shadow-lg ${className}`}
+    >
+      <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+      {children}
+    </div>
+  )
+}
+
+export function ClientCalendar({ clientId }: { clientId: string }) {
+  const cal = useCalendarWindow(clientId)
+  const actions = useCalendarActionsState(clientId)
+  const { status, today, firstMonday, weekCount, activities, trainings, loadOlder, loadNewer, reach } = cal
+
+  const weeks = useMemo(
+    () => (today ? buildWeeks({ firstMonday, count: weekCount, today, activities, trainings }) : []),
+    [today, firstMonday, weekCount, activities, trainings],
+  )
+
+  const scroller = useRef<HTMLDivElement>(null)
+  const [visible, setVisible] = useState<Day | null>(null)
+  const opened = useRef(false)
+  const edgesArmed = useRef(false)
+  const pendingJump = useRef<Day | null>(null)
+
+  const jump = useCallback((monday: Day, smooth: boolean) => {
+    const box = scroller.current
+    const section = box?.querySelector<HTMLElement>(`[data-week="${monday}"]`)
+    if (!box || !section) return false
+    const top = Math.max(0, section.offsetTop - HEADER_PX)
+    if (smooth && typeof box.scrollTo === 'function') box.scrollTo({ top, behavior: 'smooth' })
+    else box.scrollTop = top
+    setVisible(monday)
+    return true
+  }, [])
+
+  // Earlier weeks are added above what the person is reading: keep what they see where it is.
+  const last = useRef<{ first: Day | null; height: number }>({ first: null, height: 0 })
+  useLayoutEffect(() => {
+    const box = scroller.current
+    if (!box) return
+    const before = last.current
+    if (before.first && firstMonday < before.first) box.scrollTop += box.scrollHeight - before.height
+    last.current = { first: firstMonday, height: box.scrollHeight }
+  })
+
+  // Open on this week, as the board does; later, finish a jump that had to wait for weeks to load.
+  const thisMonday = today ? mondayOf(today) : null
+  useEffect(() => {
+    if (!thisMonday || weeks.length === 0) return
+    if (!opened.current) {
+      opened.current = true
+      jump(thisMonday, false)
+      const timer = setTimeout(() => {
+        edgesArmed.current = true
+      }, ARM_MS)
+      return () => clearTimeout(timer)
+    }
+    const wanted = pendingJump.current
+    if (wanted && jump(wanted, false)) pendingJump.current = null
+  }, [thisMonday, weeks, jump])
+
+  function goTo(monday: Day) {
+    if (!reach(monday)) return
+    if (!jump(monday, true)) pendingJump.current = monday
+  }
+
+  function onScroll() {
+    const box = scroller.current
+    if (!box) return
+    const y = box.scrollTop + HEADER_PX + 80
+    let current: Day | null = null
+    box.querySelectorAll<HTMLElement>('[data-week]').forEach((el) => {
+      if (el.offsetTop <= y) current = el.dataset.week ?? null
+    })
+    if (current) setVisible(current)
+    if (!edgesArmed.current) return
+    if (box.scrollTop < EDGE_PX && cal.older === 'idle') loadOlder()
+    if (box.scrollHeight - box.scrollTop - box.clientHeight < EDGE_PX && cal.newer === 'idle') loadNewer()
+  }
+
+  if (status === 'pending') return <CalendarSkeleton />
+  if (status === 'error') {
+    return (
+      <ErrorState title="We could not load the calendar">
+        <Button variant="outline" size="sm" className="mt-2" onClick={cal.retry}>
+          Retry
+        </Button>
+      </ErrorState>
+    )
+  }
+
+  const shown = visible ?? thisMonday ?? weeks[0]?.monday ?? firstMonday
+  const shownWeek = weeks.find((w) => w.monday === shown) ?? weeks[0]
+  const edgeError = cal.older === 'error' || cal.newer === 'error'
+  return (
+    <CalendarActionsContext.Provider value={actions}>
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-1.5">
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label="Previous week"
+              onClick={() => goTo(addDays(shown, -7))}
+            >
+              <ChevronLeft aria-hidden="true" />
+            </Button>
+            <b className="min-w-[10.5rem] text-center text-xl" aria-live="polite">
+              {shownWeek?.range}
+            </b>
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label="Next week"
+              onClick={() => goTo(addDays(shown, 7))}
+            >
+              <ChevronRight aria-hidden="true" />
+            </Button>
+            <Button variant="outline" disabled={!thisMonday} onClick={() => thisMonday && goTo(thisMonday)}>
+              Today
+            </Button>
+          </div>
+          <div className="ml-auto flex flex-wrap items-center gap-2.5">
+            {actions.selecting ? <SelectionBar activities={activities} today={today ?? shown} /> : null}
+            <Button
+              variant={actions.selecting ? 'default' : 'outline'}
+              aria-pressed={actions.selecting}
+              onClick={() => actions.setSelecting(!actions.selecting)}
+            >
+              <ListChecks aria-hidden="true" />
+              {actions.selecting ? 'Done' : 'Select'}
+            </Button>
+          </div>
+        </div>
+
+        <div className="relative">
+          {cal.older === 'loading' ? <Toast className="top-14">Loading earlier weeks…</Toast> : null}
+          {cal.newer === 'loading' ? <Toast className="bottom-4">Loading upcoming weeks…</Toast> : null}
+          <div
+            ref={scroller}
+            onScroll={onScroll}
+            tabIndex={0}
+            aria-label="Training calendar, scroll for earlier and upcoming weeks"
+            role="region"
+            className="relative h-[44rem] overflow-auto overscroll-contain rounded-[1.375rem] border border-border bg-card focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+          >
+            <div className="relative min-w-[65rem] px-3.5 pb-4">
+              <div
+                aria-hidden="true"
+                className="sticky top-0 z-[5] grid h-10 grid-cols-7 items-center gap-2.5 border-b border-border bg-card"
+              >
+                {WEEKDAYS.map((d) => (
+                  <span
+                    key={d}
+                    className="pl-1.5 text-[0.6875rem] font-extrabold tracking-[0.075rem] text-muted-foreground"
+                  >
+                    {d}
+                  </span>
+                ))}
+              </div>
+              {weeks.map((w) => (
+                <WeekSection key={w.monday} week={w} />
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {edgeError ? (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center gap-3 rounded-2xl border border-destructive/40 bg-card px-4 py-3 text-sm"
+          >
+            <span className="font-bold text-destructive">We could not load more weeks.</span>
+            <Button variant="outline" size="sm" onClick={cal.retry}>
+              Retry
+            </Button>
+          </div>
+        ) : null}
+
+        <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+          <span className="inline-flex h-6 items-center rounded-full bg-success-soft px-2 font-extrabold text-success">
+            ✓ Done
+          </span>
+          <span className="inline-flex h-6 items-center rounded-full bg-danger-soft px-2 font-extrabold text-danger-text">
+            ✗ Missed
+          </span>
+          <span className="inline-flex h-6 items-center rounded-full bg-accent px-2 font-extrabold text-accent-foreground">
+            Due today
+          </span>
+          <span className="inline-flex h-6 items-center rounded-full bg-field px-2 font-extrabold">
+            Planned
+          </span>
+          <span>
+            Scroll up for earlier weeks, down for upcoming ones. Letters set the order; B1 and B2 with the
+            link icon are a superset.
+          </span>
+        </div>
+      </div>
+    </CalendarActionsContext.Provider>
+  )
+}

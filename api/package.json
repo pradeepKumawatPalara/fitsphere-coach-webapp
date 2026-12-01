@@ -13,6 +13,7 @@
     "erd": "node scripts/erd.mjs",
     "seed": "node --env-file=.env scripts/run-sql.mjs seed/dummy-data.sql",
     "seed:more-clients": "node --env-file=.env scripts/run-sql.mjs seed/more-clients.sql",
+    "check:codes": "node --env-file=.env scripts/check-exercise-codes.mjs",
     "seed:remove": "node --env-file=.env scripts/run-sql.mjs seed/remove-dummy-data.sql",
     "dev:install": "node --env-file=.env scripts/run-sql.mjs dev/simulated-accept.sql",
     "dev:uninstall": "node --env-file=.env scripts/run-sql.mjs dev/remove-simulated-accept.sql"

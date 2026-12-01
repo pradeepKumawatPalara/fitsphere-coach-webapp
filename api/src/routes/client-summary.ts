@@ -249,7 +249,8 @@ export async function loadLight(q: Queryable, clientIds: string[], now: Date): P
 }
 
 /** One client's summary, or null when the caller may not see them (head coach: any active client of the gym; coach: their own). */
-export async function summaryFor(q: Queryable, clientId: string, onlyMine: string | null, now: Date): Promise<Summary | null> {
+/** True when the caller may read this active client: the head coach any, a coach only their own (null = head coach). */
+export async function clientVisible(q: Queryable, clientId: string, onlyMine: string | null): Promise<boolean> {
   const visible = await q.query(
     `select 1 from coach.gym_clients c
       where c.client_user_id = $1 and c.status = 'active'
@@ -257,7 +258,11 @@ export async function summaryFor(q: Queryable, clientId: string, onlyMine: strin
                                          where l.client_user_id = c.client_user_id and l.status = 'active' and l.coach_user_id = $2))`,
     [clientId, onlyMine],
   )
-  if (!visible.rows[0]) return null
+  return visible.rows[0] !== undefined
+}
+
+export async function summaryFor(q: Queryable, clientId: string, onlyMine: string | null, now: Date): Promise<Summary | null> {
+  if (!(await clientVisible(q, clientId, onlyMine))) return null
   return (await loadSummaries(q, [clientId], now)).get(clientId)?.summary ?? null
 }
 

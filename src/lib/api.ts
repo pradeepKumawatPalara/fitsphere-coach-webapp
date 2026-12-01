@@ -204,3 +204,39 @@ async function send<T>(path: string, options: Options, token: string | null): Pr
   if (options.as === 'text') return (await response.text()) as T
   return (await response.json()) as T
 }
+
+/** One client's calendar for a date range (GET /v1/coach/clients/:id/calendar, task D06.1). Days are YYYY-MM-DD in the client's time zone. */
+export type CalendarExercise = {
+  id: string
+  label: string | null
+  block: 'main' | 'conditioning'
+  name: string
+  supersetGroup: number | null
+  setCount: number
+  /** null when the sets differ. */
+  reps: number | null
+  /** null when the sets differ or have no weight. */
+  weightKg: number | null
+}
+export type CalendarActivity = {
+  id: string
+  day: string
+  type: 'workout' | 'meal' | 'rest' | 'lifestyle'
+  position: number
+  title: string | null
+  status: 'planned' | 'done' | 'missed'
+  movedFromDay: string | null
+  coachNote: string | null
+  trainingId: string | null
+  commentCount: number
+  exercises: CalendarExercise[]
+}
+export type CalendarTraining = { id: string; programName: string; startDate: string }
+export type ClientCalendar = {
+  from: string
+  to: string
+  today: string
+  timeZone: string
+  activities: CalendarActivity[]
+  trainings: CalendarTraining[]
+}

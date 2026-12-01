@@ -68,7 +68,7 @@ Specs: CW-ADR-021, CW-ADR-009, CW-ADR-010
 
 | ID | Task | Tab | Hrs | Depends on | Status in the sheet | Built here |
 |---|---|---|---|---|---|---|
-| D06.1 | Calendar: vertical day columns, statuses (done, missed, due, planned, rest), today, continuous week scroll, ‹ › Today, week summary, Training / Hab... | Clients | 2.5 | D05.4 | To do | not started |
+| D06.1 | Calendar: vertical day columns, statuses (done, missed, due, planned, rest), today, continuous week scroll, ‹ › Today, week summary, Training / Hab... | Clients | 2.5 | D05.4 | In progress | Slices 1 to 3 built, awaiting your test: calendar API (read only, `GET /v1/coach/clients/:id/calendar`) and the view in the client's Calendar tab (weeks, day cards, statuses, exercises, continuous scroll that loads 2 weeks at each end, ‹ › and Today). Still to do: Training / Habits switch (D08.2), add / move / copy / delete (D06.3). |
 | D06.2 | Inline workout editor: title, coach note (text + video), warm-up, exercises via picker, prescription, conditioning, cool-down, supersets, reorder. | Clients | 3 | D06.1 | To do | not started |
 | D06.3 | Empty-day add menu (Workout / Enter, Rest day, Program, Paste); hover toolbar (edit, move, copy, delete with undo, select); copy day and week; keyb... | Clients | 2 | D06.2 | To do | not started |
 | D06.4 | Calendar setting: how far ahead the client can see. | Clients | 0.5 | D06.1 | To do | not started |

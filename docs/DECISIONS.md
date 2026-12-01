@@ -47,6 +47,7 @@ Related docs: `CLAUDE.md` (rules for Claude Code), `docs/FITSPHERE_COACH_WEBAPP.
 | [CW-D-33](adr/CW-ADR-033-add-client-directly.md) | Add a client directly: active at once, joins the app on first login, one active client per email per gym; partly replaces CW-D-30 and CW-D-32 (task D04.3) | 🟡 Proposed | Nov 2026 |
 | [CW-D-34](adr/CW-ADR-034-client-tags-archive-export.md) | Client tags (gym-wide), archive and restore, CSV export column picker and audit row (task D05.1) | 🟡 Proposed | Nov 2026 |
 | [CW-D-35](adr/CW-ADR-035-client-page-and-private-notes.md) | Client page (black header, tabs, Profile and settings) and private coach notes with pin (task D05.2) | 🟡 Proposed | Nov 2026 |
+| [CW-D-40](adr/CW-ADR-040-client-workouts-read-function.md) | The client app reads coach plans only through `client_workouts_v1` and `client_plan_version_v1` (replaces CW-ADR-037 decision 7 and open point 1; asks C5, C8) | 🟡 Proposed | Dec 2026 |
 
 ---
 
@@ -498,6 +499,19 @@ Google Cloud budget alerts are set up from day one.
 **Rejected:** reusing `activity_comments`; showing the client's phone, birth date or health details; a Message button.
 
 **To confirm** with the business owner: whether a new coach sees earlier notes, and which tab holds the notes.
+
+---
+
+## CW-D-40 · Client app reads workouts through two functions
+**Status:** 🟡 Proposed (see [CW-ADR-040](adr/CW-ADR-040-client-workouts-read-function.md))
+
+**Context:** the FitSphere phone app, built against contract 1, calls `coach.client_plan_version_v1` and `coach.client_workouts_v1`. If either is missing every client sees "no coach".
+
+**Proposal:** two `security definer` functions in schema `coach` that filter by the client's own id, a version table bumped by triggers (C8), and the existing `published_at` and soft deletes. The `coach_client` views get no grants. Breaking changes become `client_workouts_v2`.
+
+**Rejected:** giving the client API role table access; an md5 of the plan as the version (kept only as a fallback idea).
+
+**To confirm** with the client team: the database role to grant execute to (today the owner role, `postgres`).
 
 ---
 

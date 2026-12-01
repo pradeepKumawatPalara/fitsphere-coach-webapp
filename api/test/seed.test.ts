@@ -92,6 +92,16 @@ describe('dummy data', () => {
     expect(orphans).toBe(0)
   })
 
+  it('uses only codes of the FitSphere exercise library for the seeded exercises (ask C4)', async () => {
+    // These nine codes never existed in the library. The real codes were looked up in coach_read.exercise_library
+    // on fitsphere-dev; `npm run check:codes` re-checks a database against the library itself.
+    const never = ['bench-press', 'back-squat', 'bent-over-row', 'incline-dumbbell-press', 'plank', 'overhead-press', 'lat-pulldown', 'air-squat', 'push-up']
+    for (const code of never) expect(seedSql, code).not.toContain(`'${code}'`)
+    expect(seedSql).toContain("'barbell-flat-bench-press'")
+    const codes = await h.pglite.query<{ exercise_code: string }>('select distinct exercise_code from coach.workout_exercises where exercise_code is not null')
+    for (const row of codes.rows) expect(row.exercise_code).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/) // kebab-case, like app.exercises.code
+  })
+
   it('shows the numbers on the menu, and a coach only sees their own clients', async () => {
     const summary = (await h.get('/v1/coach/summary', head.token)).json<{ clients: number; coaches: number; programs: number; unreadNotifications: number }>()
     expect(summary).toMatchObject({ clients: 11, coaches: 4, programs: 3, unreadNotifications: 3 })

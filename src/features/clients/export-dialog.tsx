@@ -32,7 +32,7 @@ export function ExportDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[calc(100vh-2rem)] overflow-y-auto">
+      <DialogContent className="max-h-[calc(100vh-2rem)] w-[calc(100vw-2rem)] max-w-[90rem] gap-4 overflow-y-auto p-5 sm:max-w-[90rem]">
         {open ? <Body shown={shown} total={total} query={query} onClose={() => onOpenChange(false)} /> : null}
       </DialogContent>
     </Dialog>

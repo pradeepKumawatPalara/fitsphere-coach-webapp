@@ -135,7 +135,7 @@ describe('integrity', () => {
     const client = await newUser('client4@example.test')
     await db.query('insert into coach.gym_clients (gym_id, client_user_id) values ($1, $2)', [gym, client])
     const activity = await one("insert into coach.calendar_activities (gym_id, client_user_id, day, type) values ($1, $2, '2026-12-01', 'workout') returning id", [gym, client])
-    await db.query("insert into coach.workout_exercises (gym_id, activity_id, position, exercise_code, exercise_name) values ($1, $2, 0, 'bench-press', 'Bench press')", [gym, activity.id])
+    await db.query("insert into coach.workout_exercises (gym_id, activity_id, position, exercise_code, exercise_name) values ($1, $2, 0, 'barbell-flat-bench-press', 'Barbell Flat Bench Press')", [gym, activity.id])
     // neither a template nor an activity: refused
     await failsWith(db.query("insert into coach.workout_exercises (gym_id, position, exercise_code, exercise_name) values ($1, 1, 'x', 'X')", [gym]), /check/)
   })

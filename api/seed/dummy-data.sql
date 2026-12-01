@@ -183,21 +183,22 @@ begin
       ('5eed0000-0000-4000-8000-000000000011', v_gym, v_head, 'Lower A', 'lower', null),
       ('5eed0000-0000-4000-8000-000000000012', v_gym, v_head, 'Upper B', 'upper', null),
       ('5eed0000-0000-4000-8000-000000000013', v_gym, v_head, 'Engine', 'engine', 'Easy, conversational pace.');
+    -- exercise_code is always a code of FitSphere's library (coach_read.exercise_library); exercise_name is that library's name (ask C4)
     insert into coach.workout_exercises (gym_id, workout_id, position, label, exercise_code, exercise_name, superset_group)
     select v_gym, w.id::uuid, w.pos, w.label, w.code, w.name, w.sup
     from (values
-      ('5eed0000-0000-4000-8000-000000000010', 0, 'A1', 'bench-press', 'Bench press', null::smallint),
-      ('5eed0000-0000-4000-8000-000000000010', 1, 'B1', 'bent-over-row', 'Bent-over row', 1::smallint),
-      ('5eed0000-0000-4000-8000-000000000010', 2, 'B2', 'incline-dumbbell-press', 'Incline dumbbell press', 1::smallint),
-      ('5eed0000-0000-4000-8000-000000000011', 0, 'A1', 'back-squat', 'Back squat', null),
+      ('5eed0000-0000-4000-8000-000000000010', 0, 'A1', 'barbell-flat-bench-press', 'Barbell Flat Bench Press', null::smallint),
+      ('5eed0000-0000-4000-8000-000000000010', 1, 'B1', 'barbell-bent-over-row-overhand', 'Barbell Bent-Over Row (Overhand)', 1::smallint),
+      ('5eed0000-0000-4000-8000-000000000010', 2, 'B2', 'dumbbell-incline-bench-press', 'Dumbbell incline bench press', 1::smallint),
+      ('5eed0000-0000-4000-8000-000000000011', 0, 'A1', 'back-squat-high-bar', 'Back Squat (High Bar)', null),
       ('5eed0000-0000-4000-8000-000000000011', 1, 'B1', 'romanian-deadlift', 'Romanian deadlift', null),
-      ('5eed0000-0000-4000-8000-000000000011', 2, 'C1', 'plank', 'Plank', null),
-      ('5eed0000-0000-4000-8000-000000000012', 0, 'A1', 'overhead-press', 'Overhead press', null),
-      ('5eed0000-0000-4000-8000-000000000012', 1, 'B1', 'lat-pulldown', 'Lat pulldown', null),
+      ('5eed0000-0000-4000-8000-000000000011', 2, 'C1', 'high-plank', 'High plank', null),
+      ('5eed0000-0000-4000-8000-000000000012', 0, 'A1', 'overhead-press-standing-military-press', 'Overhead Press (Standing Military Press)', null),
+      ('5eed0000-0000-4000-8000-000000000012', 1, 'B1', 'lat-pulldown-machine', 'Lat Pulldown Machine', null),
       ('5eed0000-0000-4000-8000-000000000012', 2, 'C1', 'face-pull', 'Face pull', null),
-      ('5eed0000-0000-4000-8000-000000000013', 0, 'A1', 'air-squat', 'Air squat', null),
-      ('5eed0000-0000-4000-8000-000000000013', 1, 'A2', 'push-up', 'Push-up', null),
-      ('5eed0000-0000-4000-8000-000000000013', 2, 'A3', 'ring-row', 'Ring row', null)
+      ('5eed0000-0000-4000-8000-000000000013', 0, 'A1', 'air-squat-bodyweight-squat', 'Air Squat (Bodyweight Squat)', null),
+      ('5eed0000-0000-4000-8000-000000000013', 1, 'A2', 'standard-push-up', 'Standard Push-Up', null),
+      ('5eed0000-0000-4000-8000-000000000013', 2, 'A3', 'ring-row', 'Ring Row', null)
     ) as w(id, pos, label, code, name, sup);
     insert into coach.exercise_sets (gym_id, workout_exercise_id, position, reps, weight_grams, tempo, rpe, rest_seconds)
     select v_gym, we.id, s, 8 + we.position, 20000 + 10000 * we.position, '20X1', 7, 120

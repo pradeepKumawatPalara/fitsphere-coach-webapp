@@ -1,6 +1,8 @@
 import type { Page, Request, Route } from '@playwright/test'
 
 import type {
+  CalendarActivity,
+  ClientCalendar,
   ClientCompliance,
   ClientCounts,
   ClientInvitation,
@@ -258,6 +260,11 @@ export class FakeApi {
       }
       if (path === '/v1/coach/clients/overview') return { json: this.overview() }
       if (path === '/v1/coach/tags') return { json: { tags: TAGS.map((t) => ({ ...t, clientCount: this.active().filter((c) => c.tags.some((x) => x.id === t.id)).length })) } }
+      const calendar = /^\/v1\/coach\/clients\/([^/]+)\/calendar$/.exec(path)
+      if (calendar?.[1]) return { json: this.calendar(url.searchParams.get('from') ?? AS_OF, url.searchParams.get('to') ?? AS_OF) }
+      const detail = /^\/v1\/coach\/clients\/([^/]+)$/.exec(path)
+      const known = detail?.[1] ? this.clients.find((c) => c.userId === detail[1]) : undefined
+      if (known) return { json: { client: known, services: this.services.get(known.userId) } }
       const services = /^\/v1\/coach\/clients\/([^/]+)\/services$/.exec(path)
       if (services?.[1]) {
         const s = this.services.get(services[1])
@@ -319,6 +326,30 @@ export class FakeApi {
       }
     }
     return null
+  }
+
+  /** A calendar like the board's: Upper, Lower, nothing, Upper, Engine, rest, nothing; past workouts done, one missed a week. */
+  private calendar(from: string, to: string): ClientCalendar {
+    const names = ['Upper A', 'Lower A', null, 'Upper B', 'Conditioning', 'Rest', null]
+    const activities: CalendarActivity[] = []
+    for (let n = daysBetween(from, '1970-01-01'); n <= daysBetween(to, '1970-01-01'); n++) {
+      const day = new Date(n * DAY).toISOString().slice(0, 10)
+      const name = names[(new Date(n * DAY).getUTCDay() + 6) % 7]
+      if (!name) continue
+      const past = day < AS_OF
+      const base = { id: `a-${day}`, day, position: 0, title: name, movedFromDay: null, coachNote: null, trainingId: 't1', commentCount: n % 4 === 0 ? 1 : 0 }
+      if (name === 'Rest') {
+        activities.push({ ...base, type: 'rest', title: null, coachNote: 'Walk 8,000 steps', status: 'planned', exercises: [] })
+        continue
+      }
+      const exercises = [
+        { id: `${day}-1`, label: 'A1', block: 'main' as const, name: 'Bench press', supersetGroup: 1, setCount: 4, reps: 8, weightKg: 60 },
+        { id: `${day}-2`, label: 'A2', block: 'main' as const, name: 'Bent-over row', supersetGroup: 1, setCount: 4, reps: 10, weightKg: 40 },
+        { id: `${day}-3`, label: 'B', block: 'main' as const, name: 'Incline DB press', supersetGroup: null, setCount: 3, reps: 10, weightKg: 16 },
+      ]
+      activities.push({ ...base, type: 'workout', status: past ? (n % 7 === 0 ? 'missed' : 'done') : 'planned', exercises })
+    }
+    return { from, to, today: AS_OF, timeZone: 'Asia/Kolkata', activities, trainings: [{ id: 't1', programName: 'Fat loss block', startDate: '2026-10-05' }] }
   }
 
   /** The handler to give to page.route for the API's address. */

@@ -1,18 +1,13 @@
 import { screen } from '@testing-library/react'
-import { http, HttpResponse } from 'msw'
 import { axe } from 'vitest-axe'
 
+import { serveCalendarApi } from '@/test/calendar-fixtures'
 import { createFakeAuth } from '@/test/fake-auth'
 import { CLIENT_ID, serveClient } from '@/test/client-fixtures'
-import { API, headCoach, mockMe, renderApp } from '@/test/render-app'
-import { server } from '@/test/server'
+import { headCoach, mockMe, renderApp } from '@/test/render-app'
 
 const emptyCalendar = () =>
-  server.use(
-    http.get(`${API}/v1/coach/clients/${CLIENT_ID}/calendar`, () =>
-      HttpResponse.json({ from: '2026-11-09', to: '2026-12-06', today: '2026-11-27', timeZone: 'Asia/Kolkata', activities: [], trainings: [] }),
-    ),
-  )
+  serveCalendarApi({ from: '2026-11-09', to: '2026-12-06', today: '2026-11-27', timeZone: 'Asia/Kolkata', activities: [], trainings: [] })
 
 const signedIn = () => createFakeAuth({ accessToken: 'token', email: 'head@example.test' })
 

@@ -2,7 +2,8 @@ import { useQueries } from '@tanstack/react-query'
 import { useCallback, useMemo, useState } from 'react'
 
 import { useApi } from '@/features/auth/auth-context'
-import type { CalendarActivity, CalendarTraining, ClientCalendar } from '@/lib/api'
+import type { CalendarActivity, CalendarTraining } from '@/lib/api'
+import { fetchCalendarRange } from './calendar-data'
 import { addDays, dayDiff, dayIn, mondayOf, type Day } from './calendar-weeks'
 
 // The calendar loads a few weeks at a time (CLAUDE.md rule 5): the centre is this week with two weeks either
@@ -38,8 +39,7 @@ function useRanges(clientId: string, ranges: { from: Day; to: Day }[]) {
   return useQueries({
     queries: ranges.map((r) => ({
       queryKey: ['calendar', clientId, r.from, r.to] as const,
-      queryFn: () =>
-        api.get<ClientCalendar>(`/v1/coach/clients/${clientId}/calendar/overview?from=${r.from}&to=${r.to}`),
+      queryFn: () => fetchCalendarRange(api, clientId, r.from, r.to),
     })),
   })
 }

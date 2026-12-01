@@ -22,6 +22,10 @@ export type CalendarActions = {
   /** Remembers an entry so "Paste" on an empty day can copy it there. */
   copy: (activity: CalendarActivity) => void
   paste: (day: Day) => Promise<boolean>
+  /** Shows a draft (or a draft's changes) to the client. */
+  publish: (activity: CalendarActivity) => Promise<boolean>
+  /** Drops the unpublished changes of a published entry. */
+  discard: (activity: CalendarActivity) => Promise<boolean>
 
   /** Select mode: the cards show a checkbox and the actions work on all that are ticked. */
   selecting: boolean
@@ -33,6 +37,7 @@ export type CalendarActions = {
   bulkCopy: (activities: CalendarActivity[], day: Day) => Promise<boolean>
   bulkMove: (activities: CalendarActivity[], day: Day) => Promise<boolean>
   bulkRemove: (activities: CalendarActivity[]) => void
+  bulkPublish: (activities: CalendarActivity[]) => Promise<boolean>
   /** Copy one day, or the seven days that start on `fromDay`, so that the first lands on `toDay`. */
   copyDays: (fromDay: Day, days: 1 | 7, toDay: Day) => Promise<boolean>
 }

@@ -4,6 +4,7 @@ import { http, HttpResponse } from 'msw'
 import { axe } from 'vitest-axe'
 
 import type { AlertClient, AlertKey, ClientAlert, ClientListItem, ClientOverview, CoachMember, DashboardAlertsPage } from '@/lib/api'
+import { serveCalendarApi } from '@/test/calendar-fixtures'
 import { AISHA, serveClient } from '@/test/client-fixtures'
 import { createFakeAuth } from '@/test/fake-auth'
 import { API, coach, headCoach, mockMe, renderApp } from '@/test/render-app'
@@ -218,12 +219,13 @@ describe('needs attention', () => {
     mockMe(headCoach)
     mockDashboard([{ ...client(AISHA.client.userId, 'Aisha Khan', [a('training_due', 1)]) }])
     serveClient()
+    serveCalendarApi({ from: '2026-11-09', to: '2026-12-06', today: '2026-11-27', timeZone: 'Asia/Kolkata', activities: [], trainings: [] })
     renderApp('/dashboard', signedIn())
     const card = await screen.findByRole('region', { name: 'Needs attention' })
     await userEvent.setup().click(await within(card).findByRole('link', { name: 'Open calendar of Aisha' }))
-    // the client page (D05.2) with its Calendar tab; the calendar itself arrives with D06.1
+    // the client page (D05.2) with its Calendar tab, showing the client's calendar (D06.1)
     expect(await screen.findByRole('heading', { name: 'Aisha Khan' })).toBeInTheDocument()
-    expect(await screen.findByText('Calendar is coming soon')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Today' })).toBeInTheDocument()
   })
 
   it('narrows the list with More filters, and each count matches the rows it shows', async () => {

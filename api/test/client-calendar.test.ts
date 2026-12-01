@@ -20,7 +20,6 @@ type Calendar = {
     movedFromDay: string | null
     coachNote: string | null
     commentCount: number
-    exercises: { label: string | null; name: string; supersetGroup: number | null; setCount: number; reps: number | null; weightKg: number | null }[]
   }[]
   trainings: { programName: string; startDate: string }[]
 }
@@ -94,7 +93,7 @@ describe('GET /v1/coach/clients/:id/calendar/overview', () => {
     await h.close()
   })
 
-  it('returns the range in day then position order with status, notes, exercises and comment counts', async () => {
+  it('returns the range in day then position order with status, notes, comment counts and no exercises', async () => {
     const res = await h.get(url('aisha', '2026-11-23', '2026-11-29'), neha.token)
     expect(res.statusCode).toBe(200)
     expect(res.headers['cache-control']).toBe('private, no-store')
@@ -108,11 +107,14 @@ describe('GET /v1/coach/clients/:id/calendar/overview', () => {
     ])
     const upper = only(body.activities.filter((a) => a.title === 'Upper A'))
     expect(upper).toMatchObject({ coachNote: 'Keep the form strict', commentCount: 2, movedFromDay: '2026-11-26' })
-    expect(upper.exercises).toEqual([
-      expect.objectContaining({ label: 'A1', name: 'Bench press', supersetGroup: 1, setCount: 4, reps: 8, weightKg: 60 }),
-      expect.objectContaining({ label: 'A2', name: 'Bent-over row', supersetGroup: 1, setCount: 2, reps: null, weightKg: null }),
-      expect.objectContaining({ label: 'B', name: 'Plank', supersetGroup: null, setCount: 0, reps: null, weightKg: null }),
-    ])
+    expect(upper).not.toHaveProperty('exercises') // the workouts' exercises come from the calendar API (routes/calendar.ts)
+  })
+
+  it('leaves out an item the coach deleted', async () => {
+    const gone = await activity('aisha', '2026-11-26', 'workout', 'planned', 0, 'Deleted one')
+    await h.pglite.query('update coach.calendar_activities set deleted_at = now() where id = $1', [gone])
+    const body = (await h.get(url('aisha', '2026-11-26', '2026-11-26'), neha.token)).json<Calendar>()
+    expect(body.activities.map((x) => x.title)).not.toContain('Deleted one')
   })
 
   it('leaves out days outside the range and other clients, and lists the running program', async () => {

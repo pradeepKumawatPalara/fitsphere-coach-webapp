@@ -4,6 +4,7 @@ import { addDays, buildWeeks, dayName, exerciseDetail, mondayOf, weekRange } fro
 const activity = (over: Partial<CalendarActivity> & { id: string; day: string }): CalendarActivity => ({
   type: 'workout',
   position: 0,
+  state: 'published',
   title: 'Upper A',
   status: 'planned',
   movedFromDay: null,

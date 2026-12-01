@@ -3,21 +3,26 @@ import { useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
 import { useApi } from '@/features/auth/auth-context'
-import { ApiRequestError, type CalendarActivity, type ClientCalendar } from '@/lib/api'
+import { contentToInput } from '@/features/workouts/workout-draft'
+import { ApiRequestError, type CalendarActivity, type CalendarItem, type ClientCalendar } from '@/lib/api'
 import type { CalendarActions, Clipboard, EntryChange, EntryInput } from './calendar-actions-context'
-import { dayName, type Day } from './calendar-weeks'
+import { addDays, dayDiff, dayName, type Day } from './calendar-weeks'
 
-// The calendar writes (task D06.3) over the entries API (task D05.4). Server state stays in TanStack Query
-// (CLAUDE.md rule 4): move and delete change the cached weeks at once (rule 9) and roll back when the server
-// says no. Delete waits a few seconds before it is sent, so "Undo" is a real undo and brings back the exercises.
+// The calendar writes (task D06.3) over the calendar API (routes/calendar.ts, CW-ADR-037): a new item is a draft
+// the client cannot see until Publish; editing a published item saves a working copy that waits for Publish;
+// move, copy and delete apply at once (delete keeps a tombstone). Server state stays in TanStack Query (CLAUDE.md
+// rule 4): move and delete change the cached weeks at once (rule 9) and roll back when the server says no.
+// Delete waits a few seconds before it is sent, so "Undo" is a real undo and brings back the exercises.
 
 export const UNDO_MS = 6000
 const BIG = 1_000_000 // a moved entry goes to the end of its new day until the next reload gives its real position
+const MAX_IDS = 50 // the API copies at most this many items in one call
 
 const MESSAGES: Record<string, string> = {
-  ENTRY_LOCKED: 'The client already finished this workout, so it cannot be changed.',
+  WORKOUT_DONE: 'The client already finished this workout, so it cannot be changed.',
   CLIENT_ARCHIVED: 'This client is archived. Restore them first.',
   NOT_FOUND: 'That entry no longer exists.',
+  NEVER_PUBLISHED: 'This entry has never been published. Delete it instead.',
   VALIDATION_FAILED: 'Some details are not valid.',
 }
 const failureText = (error: unknown) =>
@@ -43,10 +48,12 @@ export function movedActivity(a: CalendarActivity, day: Day): CalendarActivity {
   return { ...a, day, position: BIG, movedFromDay: firstDay === day ? null : firstDay }
 }
 
-type EntryResponse = { entry: { id: string } }
-type BulkResponse = { count: number; ids: string[] }
+type ItemResponse = { item: CalendarItem }
+type ItemsResponse = { items: CalendarItem[] }
 
 const entries = (n: number) => (n === 1 ? '1 entry' : `${n} entries`)
+const chunks = <T>(list: T[]): T[][] =>
+  Array.from({ length: Math.ceil(list.length / MAX_IDS) }, (_, i) => list.slice(i * MAX_IDS, (i + 1) * MAX_IDS))
 
 export function useCalendarActionsState(clientId: string): CalendarActions {
   const api = useApi()
@@ -54,7 +61,7 @@ export function useCalendarActionsState(clientId: string): CalendarActions {
   const [clipboard, setClipboard] = useState<Clipboard | null>(null)
   const [selecting, setSelecting] = useState(false)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
-  const base = `/v1/coach/clients/${clientId}/calendar/entries`
+  const base = `/v1/coach/clients/${clientId}/calendar`
   const apiRef = useRef(api)
   apiRef.current = api
 
@@ -62,22 +69,38 @@ export function useCalendarActionsState(clientId: string): CalendarActions {
     const call = apiRef
     const label = (a: CalendarActivity) => a.title ?? (a.type === 'rest' ? 'Rest day' : 'Workout')
 
-    async function createCopy(id: string, day: Day, title: string): Promise<boolean> {
-      try {
-        const made = await call.current.post<EntryResponse>(`${base}/${id}/copy`, { day })
-        await refresh(qc, clientId)
-        toast.success(`Copied ${title} to ${dayName(day)}`, {
-          duration: UNDO_MS,
-          action: {
-            label: 'Undo',
-            onClick: () => {
-              void call.current.del(`${base}/${made.entry.id}`).then(
-                () => refresh(qc, clientId),
-                () => toast.error('We could not undo the copy.'),
-              )
-            },
+    /** Copies items to one day (toDay) or shifts them by some days (offsetDays); the copies start as drafts. */
+    async function copyItems(ids: string[], target: { toDay: Day } | { offsetDays: number }): Promise<string[]> {
+      const made: string[] = []
+      for (const part of chunks(ids)) {
+        const res = await call.current.post<ItemsResponse>(`${base}/copy`, { ids: part, ...target })
+        made.push(...res.items.map((i) => i.id))
+      }
+      return made
+    }
+    const deleteAll = (ids: string[]) => Promise.all(ids.map((id) => call.current.del(`${base}/${id}`)))
+
+    /** A toast for new entries with an Undo that deletes them again. */
+    function offerUndoCopy(message: string, ids: string[]) {
+      toast.success(message, {
+        duration: UNDO_MS,
+        action: {
+          label: 'Undo',
+          onClick: () => {
+            void deleteAll(ids).then(
+              () => refresh(qc, clientId),
+              () => toast.error('We could not undo the copy.'),
+            )
           },
-        })
+        },
+      })
+    }
+
+    async function copyEntries(ids: string[], day: Day, message: string): Promise<boolean> {
+      try {
+        const made = await copyItems(ids, { toDay: day })
+        await refresh(qc, clientId)
+        offerUndoCopy(message, made)
         return true
       } catch (error) {
         toast.error(failureText(error))
@@ -112,25 +135,6 @@ export function useCalendarActionsState(clientId: string): CalendarActions {
       }
     }
 
-    const bulk = (payload: { action: 'move' | 'copy' | 'delete'; ids: string[]; day?: Day }) =>
-      call.current.post<BulkResponse>(`${base}/bulk`, payload)
-
-    /** A toast for new entries with an Undo that deletes them again. */
-    function offerUndoCopy(message: string, ids: string[]) {
-      toast.success(message, {
-        duration: UNDO_MS,
-        action: {
-          label: 'Undo',
-          onClick: () => {
-            void bulk({ action: 'delete', ids }).then(
-              () => refresh(qc, clientId),
-              () => toast.error('We could not undo the copy.'),
-            )
-          },
-        },
-      })
-    }
-
     async function bulkMoveEntries(
       items: CalendarActivity[],
       day: Day,
@@ -148,7 +152,8 @@ export function useCalendarActionsState(clientId: string): CalendarActions {
         ],
       }))
       try {
-        await bulk({ action: 'move', ids: [...ids], day })
+        // one after the other, so they land in the order they were ticked
+        for (const a of moving) await call.current.post(`${base}/${a.id}/move`, { day })
         await refresh(qc, clientId)
         if (offerUndo)
           toast.success(`Moved ${entries(moving.length)} to ${dayName(day)}`, {
@@ -166,6 +171,56 @@ export function useCalendarActionsState(clientId: string): CalendarActions {
         return true
       } catch (error) {
         restore(qc, snapshot)
+        await refresh(qc, clientId) // some of them may have moved before one failed
+        toast.error(failureText(error))
+        return false
+      }
+    }
+
+    /** Hides the entries now and deletes them for real after the undo time unless "Undo" is pressed. */
+    function removeLater(items: CalendarActivity[], message: string) {
+      const snapshot = snapshotOf(qc, clientId)
+      const ids = new Set(items.map((a) => a.id))
+      patch(qc, clientId, (c) => ({ ...c, activities: c.activities.filter((x) => !ids.has(x.id)) }))
+      const timer = setTimeout(() => {
+        deleteAll([...ids]).then(
+          () => refresh(qc, clientId),
+          (error: unknown) => {
+            restore(qc, snapshot)
+            toast.error(failureText(error))
+            void refresh(qc, clientId)
+          },
+        )
+      }, UNDO_MS)
+      toast(message, {
+        duration: UNDO_MS,
+        action: {
+          label: 'Undo',
+          onClick: () => {
+            clearTimeout(timer)
+            restore(qc, snapshot)
+          },
+        },
+      })
+    }
+
+    async function publishEntries(items: CalendarActivity[]): Promise<boolean> {
+      const waiting = items.filter((a) => a.state !== 'published')
+      if (waiting.length === 0) {
+        toast.info('Nothing to publish.')
+        return true
+      }
+      try {
+        for (const a of waiting) await call.current.post<ItemResponse>(`${base}/${a.id}/publish`, {})
+        await refresh(qc, clientId)
+        toast.success(
+          waiting.length === 1
+            ? `Published ${label(waiting[0] as CalendarActivity)}. The client can see it.`
+            : `Published ${entries(waiting.length)}. The client can see them.`,
+        )
+        return true
+      } catch (error) {
+        await refresh(qc, clientId)
         toast.error(failureText(error))
         return false
       }
@@ -179,7 +234,18 @@ export function useCalendarActionsState(clientId: string): CalendarActions {
       },
       add: async (input: EntryInput) => {
         try {
-          await call.current.post<EntryResponse>(base, input)
+          const content =
+            input.type === 'rest'
+              ? { coachNote: input.coachNote ?? null }
+              : {
+                  name: input.title || 'Workout',
+                  coachNote: input.coachNote ?? null,
+                  warmup: null,
+                  cooldown: null,
+                  weightUnit: 'kg',
+                  exercises: [],
+                }
+          await call.current.post<ItemResponse>(base, { day: input.day, type: input.type, content })
           await refresh(qc, clientId)
           return true
         } catch (error) {
@@ -189,7 +255,16 @@ export function useCalendarActionsState(clientId: string): CalendarActions {
       },
       edit: async (id: string, change: EntryChange) => {
         try {
-          await call.current.patch<EntryResponse>(`${base}/${id}`, change)
+          // the API replaces a whole item, so what is not changing is read first and sent back as it is
+          const { item } = await call.current.get<ItemResponse>(`${base}/${id}`)
+          const coachNote = change.coachNote !== undefined ? change.coachNote : item.content.coachNote
+          if (item.content.kind === 'rest') await call.current.put<ItemResponse>(`${base}/${id}`, { coachNote })
+          else
+            await call.current.put<ItemResponse>(`${base}/${id}`, {
+              ...contentToInput(item.content),
+              name: change.title ?? item.content.name,
+              coachNote,
+            })
           await refresh(qc, clientId)
           return true
         } catch (error) {
@@ -198,8 +273,26 @@ export function useCalendarActionsState(clientId: string): CalendarActions {
         }
       },
       move: (a, day) => moveEntry(a, day, true),
-      copyTo: (a, day) => createCopy(a.id, day, label(a)),
-      paste: (day) => (clipboard ? createCopy(clipboard.id, day, clipboard.title) : Promise.resolve(false)),
+      copyTo: (a, day) => copyEntries([a.id], day, `Copied ${label(a)} to ${dayName(day)}`),
+      paste: (day) =>
+        clipboard ? copyEntries([clipboard.id], day, `Copied ${clipboard.title} to ${dayName(day)}`) : Promise.resolve(false),
+      publish: (a) => publishEntries([a]),
+      discard: async (a) => {
+        try {
+          await call.current.post<ItemResponse>(`${base}/${a.id}/discard`, {})
+          await refresh(qc, clientId)
+          toast.success(`Went back to the published ${label(a)}.`)
+          return true
+        } catch (error) {
+          toast.error(failureText(error))
+          return false
+        }
+      },
+      bulkPublish: async (items) => {
+        const ok = await publishEntries(items)
+        if (ok) setSelected(new Set())
+        return ok
+      },
       selecting,
       setSelecting: (on) => {
         setSelecting(on)
@@ -218,16 +311,13 @@ export function useCalendarActionsState(clientId: string): CalendarActions {
       },
       clearSelection: () => setSelected(new Set()),
       bulkCopy: async (items, day) => {
-        try {
-          const made = await bulk({ action: 'copy', ids: items.map((a) => a.id), day })
-          await refresh(qc, clientId)
-          setSelected(new Set())
-          offerUndoCopy(`Copied ${entries(made.count)} to ${dayName(day)}`, made.ids)
-          return true
-        } catch (error) {
-          toast.error(failureText(error))
-          return false
-        }
+        const ok = await copyEntries(
+          items.map((a) => a.id),
+          day,
+          `Copied ${entries(items.length)} to ${dayName(day)}`,
+        )
+        if (ok) setSelected(new Set())
+        return ok
       },
       bulkMove: async (items, day) => {
         const ok = await bulkMoveEntries(items, day, true)
@@ -235,68 +325,31 @@ export function useCalendarActionsState(clientId: string): CalendarActions {
         return ok
       },
       bulkRemove: (items) => {
-        const snapshot = snapshotOf(qc, clientId)
-        const ids = new Set(items.map((a) => a.id))
-        patch(qc, clientId, (c) => ({ ...c, activities: c.activities.filter((x) => !ids.has(x.id)) }))
         setSelected(new Set())
-        const timer = setTimeout(() => {
-          bulk({ action: 'delete', ids: [...ids] }).then(
-            () => refresh(qc, clientId),
-            (error: unknown) => {
-              restore(qc, snapshot)
-              toast.error(failureText(error))
-              void refresh(qc, clientId)
-            },
-          )
-        }, UNDO_MS)
-        toast(`Deleted ${entries(items.length)}`, {
-          duration: UNDO_MS,
-          action: {
-            label: 'Undo',
-            onClick: () => {
-              clearTimeout(timer)
-              restore(qc, snapshot)
-            },
-          },
-        })
+        removeLater(items, `Deleted ${entries(items.length)}`)
       },
       copyDays: async (fromDay, days, toDay) => {
+        // the workouts and rest days of those days that are on screen (the weeks shown are loaded)
+        const last = addDays(fromDay, days - 1)
+        const seen = new Map<string, CalendarActivity>()
+        for (const [, data] of snapshotOf(qc, clientId))
+          for (const a of data?.activities ?? [])
+            if ((a.type === 'workout' || a.type === 'rest') && a.day >= fromDay && a.day <= last) seen.set(a.id, a)
+        if (seen.size === 0) {
+          toast.info(days === 1 ? 'That day has nothing to copy.' : 'That week has nothing to copy.')
+          return true
+        }
         try {
-          const made = await call.current.post<BulkResponse>(`${base}/copy-days`, { fromDay, days, toDay })
+          const made = await copyItems([...seen.keys()], { offsetDays: dayDiff(toDay, fromDay) })
           await refresh(qc, clientId)
-          if (made.count === 0)
-            toast.info(days === 1 ? 'That day has nothing to copy.' : 'That week has nothing to copy.')
-          else offerUndoCopy(`Copied ${entries(made.count)} to ${dayName(toDay)}`, made.ids)
+          offerUndoCopy(`Copied ${entries(made.length)} to ${dayName(toDay)}`, made)
           return true
         } catch (error) {
           toast.error(failureText(error))
           return false
         }
       },
-      remove: (a) => {
-        const snapshot = snapshotOf(qc, clientId)
-        patch(qc, clientId, (c) => ({ ...c, activities: c.activities.filter((x) => x.id !== a.id) }))
-        const timer = setTimeout(() => {
-          call.current.del(base + `/${a.id}`).then(
-            () => refresh(qc, clientId),
-            (error: unknown) => {
-              restore(qc, snapshot)
-              toast.error(failureText(error))
-              void refresh(qc, clientId)
-            },
-          )
-        }, UNDO_MS)
-        toast(`Deleted ${label(a)}`, {
-          duration: UNDO_MS,
-          action: {
-            label: 'Undo',
-            onClick: () => {
-              clearTimeout(timer)
-              restore(qc, snapshot)
-            },
-          },
-        })
-      },
+      remove: (a) => removeLater([a], `Deleted ${label(a)}`),
     }
   }, [qc, clientId, base, clipboard, selecting, selected])
 }

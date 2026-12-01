@@ -2,6 +2,7 @@ import type { Page, Request, Route } from '@playwright/test'
 
 import type {
   CalendarActivity,
+  CalendarItem,
   ClientCalendar,
   ClientCompliance,
   ClientCounts,
@@ -926,6 +927,10 @@ export class FakeApi {
         }
       const calendar = /^\/v1\/coach\/clients\/([^/]+)\/calendar\/overview$/.exec(path)
       if (calendar?.[1]) return { json: this.calendar(url.searchParams.get('from') ?? AS_OF, url.searchParams.get('to') ?? AS_OF) }
+      // the workouts and rest days come from the calendar API (CW-ADR-037), the rest from the overview above
+      const items = /^\/v1\/coach\/clients\/([^/]+)\/calendar$/.exec(path)
+      if (items?.[1] && method === 'GET')
+        return { json: { items: this.calendarItems(url.searchParams.get('from') ?? AS_OF, url.searchParams.get('to') ?? AS_OF) } }
       const detail = /^\/v1\/coach\/clients\/([^/]+)$/.exec(path)
       const known = detail?.[1] ? this.clients.find((c) => c.userId === detail[1]) : undefined
       if (known) return { json: { client: known, services: this.services.get(known.userId) } }
@@ -1044,7 +1049,7 @@ export class FakeApi {
       const name = names[(new Date(n * DAY).getUTCDay() + 6) % 7]
       if (!name) continue
       const past = day < AS_OF
-      const base = { id: `a-${day}`, day, position: 0, title: name, movedFromDay: null, coachNote: null, trainingId: 't1', commentCount: n % 4 === 0 ? 1 : 0 }
+      const base = { id: `a-${day}`, day, position: 0, title: name, movedFromDay: null, coachNote: null, trainingId: 't1', commentCount: n % 4 === 0 ? 1 : 0, state: 'published' as const }
       if (name === 'Rest') {
         activities.push({ ...base, type: 'rest', title: null, coachNote: 'Walk 8,000 steps', status: 'planned', exercises: [] })
         continue
@@ -1057,6 +1062,44 @@ export class FakeApi {
       activities.push({ ...base, type: 'workout', status: past ? (n % 7 === 0 ? 'missed' : 'done') : 'planned', exercises })
     }
     return { from, to, today: AS_OF, timeZone: 'Asia/Kolkata', activities, trainings: [{ id: 't1', programName: 'Fat loss block', startDate: '2026-10-05' }] }
+  }
+
+  /** The same days as calendar(), as the calendar API returns its workouts and rest days. */
+  private calendarItems(from: string, to: string): CalendarItem[] {
+    return this.calendar(from, to).activities.flatMap((a): CalendarItem[] => {
+      if (a.type !== 'workout' && a.type !== 'rest') return []
+      const common = { id: a.id, day: a.day, position: a.position, status: a.status, state: a.state, deleted: false, updatedAt: `${a.day}T00:00:00.000Z` }
+      if (a.type === 'rest') return [{ ...common, type: 'rest', title: 'Rest day', content: { kind: 'rest', coachNote: a.coachNote } }]
+      return [
+        {
+          ...common,
+          type: 'workout',
+          title: a.title ?? 'Workout',
+          content: {
+            kind: 'workout',
+            name: a.title ?? 'Workout',
+            coachNote: a.coachNote,
+            warmup: null,
+            cooldown: null,
+            exercises: a.exercises.map((e, position) => ({
+              position,
+              label: e.label ?? 'A',
+              block: e.block,
+              exercise: { code: 'x', customId: null, name: e.name, logType: null, equipment: null, videoUrl: null },
+              pattern: null,
+              supersetGroup: e.supersetGroup,
+              supersetWithNext: false,
+              perSide: false,
+              note: null,
+              sets: Array.from({ length: e.setCount }, () => ({
+                reps: e.reps, weightGrams: e.weightKg === null ? null : e.weightKg * 1000, rpe: null, tempo: null,
+                restSeconds: null, durationSeconds: null, distanceMetres: null, note: null,
+              })),
+            })),
+          },
+        },
+      ]
+    })
   }
 
   /** The handler to give to page.route for the API's address. */

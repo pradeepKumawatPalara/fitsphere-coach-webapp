@@ -6,11 +6,12 @@ import { ApiError } from '../errors.ts'
 import { clientVisible } from './client-summary.ts'
 
 // GET /v1/coach/clients/:id/calendar/overview?from=YYYY-MM-DD&to=YYYY-MM-DD (task D06.1, slice 1, read only).
-// One range of a client's calendar: the items on each day, the exercises of each workout, and the programs
-// running in the range (for the plan tag on a week). The calendar loads a few weeks at a time, so the range
+// What the calendar screens need besides main's calendar API (routes/calendar.ts, CW-ADR-037): that API serves and
+// writes the workouts and rest days (with their exercises, drafts and Publish), and this read adds what it does
+// not: the meals and lifestyle targets, the comment count and "moved from" day of each item, the program running
+// in the range (for the plan tag on a week) and the client's today. It never returns exercises. The calendar loads a few weeks at a time, so the range
 // is capped. Access is the same as the summary: a coach reads their own clients, the head coach any client of
 // the gym, everyone else gets the same 404. Days are plain dates in the client's own time zone.
-// The calendar writes (add, move, copy, delete) are later tasks (D06.2 to D06.4).
 
 const MAX_RANGE_DAYS = 120
 const DEFAULT_ZONE = 'Asia/Kolkata'
@@ -30,24 +31,7 @@ type ActivityRow = {
   comment_count: number
 }
 
-type ExerciseRow = {
-  id: string
-  activity_id: string
-  label: string | null
-  block: 'main' | 'conditioning'
-  exercise_name: string
-  superset_group: number | null
-  sets: number
-  reps_min: number | null
-  reps_max: number | null
-  weight_min: number | null
-  weight_max: number | null
-}
-
 type TrainingRow = { id: string; program_name: string; start_date: string; status: string }
-
-// A value that is the same on every set is shown as that value; sets that differ give null (the screen shows "varies").
-const same = (min: number | null, max: number | null): number | null => (min !== null && min === max ? min : null)
 
 export function registerClientCalendarRoutes(app: FastifyInstance, deps: Deps) {
   app.get<{ Params: { id: string }; Querystring: Record<string, string> }>(
@@ -85,28 +69,11 @@ export function registerClientCalendarRoutes(app: FastifyInstance, deps: Deps) {
                       a.coach_note, a.training_id::text as training_id,
                       (select count(*) from coach.activity_comments m where m.activity_id = a.id)::int as comment_count
                  from coach.calendar_activities a
-                where a.client_user_id = $1 and a.day between $2::date and $3::date
+                where a.client_user_id = $1 and a.day between $2::date and $3::date and a.deleted_at is null
                 order by a.day, a.position, a.created_at`,
               [id.data, from, to],
             )
           ).rows
-
-          const workoutIds = activities.filter((a) => a.type === 'workout').map((a) => a.id)
-          const exercises = workoutIds.length
-            ? (
-                await q.query<ExerciseRow>(
-                  `select e.id::text as id, e.activity_id::text as activity_id, e.label, e.block, e.exercise_name, e.superset_group,
-                          count(s.id)::int as sets, min(s.reps) as reps_min, max(s.reps) as reps_max,
-                          min(s.weight_grams) as weight_min, max(s.weight_grams) as weight_max
-                     from coach.workout_exercises e
-                     left join coach.exercise_sets s on s.workout_exercise_id = e.id
-                    where e.activity_id = any($1::uuid[])
-                    group by e.id
-                    order by e.position`,
-                  [workoutIds],
-                )
-              ).rows
-            : []
 
           const trainings = (
             await q.query<TrainingRow>(
@@ -118,15 +85,12 @@ export function registerClientCalendarRoutes(app: FastifyInstance, deps: Deps) {
             )
           ).rows
 
-          return { zone: zone ?? DEFAULT_ZONE, activities, exercises, trainings }
+          return { zone: zone ?? DEFAULT_ZONE, activities, trainings }
         },
         membership.gymId,
         account.id,
       )
       if (!result) throw new ApiError('NOT_FOUND')
-
-      const byActivity = new Map<string, ExerciseRow[]>()
-      for (const e of result.exercises) byActivity.set(e.activity_id, [...(byActivity.get(e.activity_id) ?? []), e])
 
       // sessions and plan notes about a person's training: never kept by a browser or a proxy
       void reply.header('cache-control', 'private, no-store')
@@ -146,16 +110,6 @@ export function registerClientCalendarRoutes(app: FastifyInstance, deps: Deps) {
           coachNote: a.coach_note,
           trainingId: a.training_id,
           commentCount: a.comment_count,
-          exercises: (byActivity.get(a.id) ?? []).map((e) => ({
-            id: e.id,
-            label: e.label,
-            block: e.block,
-            name: e.exercise_name,
-            supersetGroup: e.superset_group,
-            setCount: e.sets,
-            reps: same(e.reps_min, e.reps_max),
-            weightKg: e.weight_min !== null && e.weight_min === e.weight_max ? e.weight_min / 1000 : null,
-          })),
         })),
         trainings: result.trainings.map((t) => ({ id: t.id, programName: t.program_name, startDate: t.start_date })),
       }

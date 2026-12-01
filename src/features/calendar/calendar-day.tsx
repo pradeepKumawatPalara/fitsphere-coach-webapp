@@ -28,6 +28,16 @@ const letterTone = (label: string | null): string => {
   return 'bg-av-pink text-av-pink-ink'
 }
 
+/** Draft or unpublished changes, in words: colour is never the only signal. */
+function StatePill({ activity }: { activity: CalendarActivity }) {
+  if (activity.state === 'published') return null
+  return (
+    <span className="inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded-full border border-dashed border-border bg-card px-2 text-xs font-extrabold text-muted-foreground">
+      {activity.state === 'draft' ? 'Draft' : 'Unpublished changes'}
+    </span>
+  )
+}
+
 function StatusPill({
   activity,
   isToday,
@@ -161,9 +171,12 @@ function ActivityCard({
     return (
       <div className="group/entry relative flex flex-col gap-1.5 rounded-2xl border border-dashed border-border bg-transparent p-2.5">
         {menu}
-        <span className="inline-flex h-6 items-center self-start rounded-full bg-field px-2 text-xs font-extrabold text-muted-foreground">
-          Rest day
-        </span>
+        <div className="flex flex-wrap items-center gap-1.5 pr-7">
+          <span className="inline-flex h-6 items-center self-start rounded-full bg-field px-2 text-xs font-extrabold text-muted-foreground">
+            Rest day
+          </span>
+          <StatePill activity={activity} />
+        </div>
         {(activity.title ?? activity.coachNote) ? (
           <span className="text-xs text-muted-foreground">{activity.title ?? activity.coachNote}</span>
         ) : null}
@@ -194,6 +207,7 @@ function ActivityCard({
           </span>
         )}
         <b className="min-w-0 break-words pr-7 text-[0.8125rem]">{heading}</b>
+        <StatePill activity={activity} />
         <StatusPill activity={activity} isToday={isToday} isPast={isPast} />
       </div>
       {activity.movedFromDay ? (

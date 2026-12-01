@@ -14,7 +14,6 @@ import { registerCoachInvitedClientRoutes } from './routes/coach-invited-clients
 import { registerClientInvitationRoutes } from './routes/client-invitations.ts'
 import { registerClientServiceRoutes } from './routes/client-services.ts'
 import { registerClientCalendarRoutes } from './routes/client-calendar.ts'
-import { registerClientCalendarEntryRoutes } from './routes/client-calendar-entries.ts'
 import { registerClientSummaryRoutes } from './routes/client-summary.ts'
 import { registerClientArchiveRoutes } from './routes/client-archive.ts'
 import { registerClientDetailRoutes } from './routes/client-detail.ts'
@@ -163,7 +162,6 @@ export async function buildApp(deps: Deps): Promise<FastifyInstance> {
   registerClientServiceRoutes(app, deps)
   registerClientSummaryRoutes(app, deps)
   registerClientCalendarRoutes(app, deps)
-  registerClientCalendarEntryRoutes(app, deps)
   registerDashboardRoutes(app, deps)
   registerInvitationRoutes(app, deps)
   registerSettingsRoutes(app, deps)

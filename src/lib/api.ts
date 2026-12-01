@@ -412,7 +412,7 @@ async function send<T>(path: string, options: Options, token: string | null): Pr
   return (await response.json()) as T
 }
 
-/** One client's calendar for a date range (GET /v1/coach/clients/:id/calendar, task D06.1). Days are YYYY-MM-DD in the client's time zone. */
+/** One client's calendar for a date range, merged from the calendar API and the overview (features/calendar/calendar-data.ts). Days are YYYY-MM-DD in the client's time zone. */
 export type CalendarExercise = {
   id: string
   label: string | null
@@ -436,6 +436,8 @@ export type CalendarActivity = {
   coachNote: string | null
   trainingId: string | null
   commentCount: number
+  /** Workouts and rest days: draft (the client cannot see it), published, or published with changes not yet published. Others: published. */
+  state: 'draft' | 'published' | 'changed'
   exercises: CalendarExercise[]
 }
 export type CalendarTraining = { id: string; programName: string; startDate: string }

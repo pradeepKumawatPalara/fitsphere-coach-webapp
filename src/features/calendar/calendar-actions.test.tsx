@@ -4,26 +4,13 @@ import { http, HttpResponse } from 'msw'
 
 import { createFakeAuth } from '@/test/fake-auth'
 import { CLIENT_ID, serveClient } from '@/test/client-fixtures'
-import { API, headCoach, mockMe, renderApp } from '@/test/render-app'
+import { headCoach, mockMe, renderApp } from '@/test/render-app'
 import { server } from '@/test/server'
 import type { CalendarActivity, ClientCalendar } from '@/lib/api'
+import { activity, ITEMS_URL, serveCalendarApi, toItems } from '@/test/calendar-fixtures'
 
-// Task D06.3: add, edit, move, copy and delete on the client calendar, over the entries API (D05.4).
-const CALENDAR_URL = `${API}/v1/coach/clients/${CLIENT_ID}/calendar/overview`
-const ENTRIES_URL = `${API}/v1/coach/clients/${CLIENT_ID}/calendar/entries`
-
-const activity = (over: Partial<CalendarActivity> & { id: string; day: string }): CalendarActivity => ({
-  type: 'workout',
-  position: 0,
-  title: null,
-  status: 'planned',
-  movedFromDay: null,
-  coachNote: null,
-  trainingId: null,
-  commentCount: 0,
-  exercises: [],
-  ...over,
-})
+// Task D06.3: add, edit, move, copy, delete and publish on the client calendar, over the calendar API (CW-ADR-037).
+const ENTRIES_URL = ITEMS_URL
 
 function serveCalendar(activities: CalendarActivity[]) {
   const calendar: ClientCalendar = {
@@ -34,7 +21,7 @@ function serveCalendar(activities: CalendarActivity[]) {
     trainings: [],
     activities,
   }
-  server.use(http.get(CALENDAR_URL, () => HttpResponse.json(calendar)))
+  serveCalendarApi(calendar)
 }
 
 async function openCalendar() {
@@ -75,7 +62,7 @@ describe('calendar actions', () => {
     server.use(
       http.post(ENTRIES_URL, async ({ request }) => {
         sent = await request.json()
-        return HttpResponse.json({ entry: { id: 'n1' } }, { status: 201 })
+        return HttpResponse.json({ item: { id: 'n1' } }, { status: 201 })
       }),
     )
     await openCalendar()
@@ -84,16 +71,16 @@ describe('calendar actions', () => {
     await user.click(within(day).getByRole('menuitem', { name: 'Rest day' }))
     await user.type(within(day).getByLabelText(/Note for/), 'Easy walk')
     await user.click(within(day).getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(sent).toEqual({ day: '2026-11-28', type: 'rest', coachNote: 'Easy walk' }))
+    await waitFor(() => expect(sent).toEqual({ day: '2026-11-28', type: 'rest', content: { coachNote: 'Easy walk' } }))
   })
 
-  it('adds a workout as a named draft', async () => {
+  it('adds a workout as a named draft, with no exercises yet', async () => {
     serveCalendar([])
     let sent: unknown
     server.use(
       http.post(ENTRIES_URL, async ({ request }) => {
         sent = await request.json()
-        return HttpResponse.json({ entry: { id: 'n1' } }, { status: 201 })
+        return HttpResponse.json({ item: { id: 'n1' } }, { status: 201 })
       }),
     )
     await openCalendar()
@@ -102,7 +89,13 @@ describe('calendar actions', () => {
     await user.click(within(day).getByRole('menuitem', { name: 'Workout' }))
     await user.type(within(day).getByLabelText('Workout name'), 'Full body')
     await user.click(within(day).getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(sent).toEqual({ day: '2026-11-30', type: 'workout', title: 'Full body' }))
+    await waitFor(() =>
+      expect(sent).toEqual({
+        day: '2026-11-30',
+        type: 'workout',
+        content: { name: 'Full body', coachNote: null, warmup: null, cooldown: null, weightUnit: 'kg', exercises: [] },
+      }),
+    )
   })
 
   it('keeps the form open and says why when the server refuses', async () => {
@@ -127,7 +120,7 @@ describe('calendar actions', () => {
     server.use(
       http.post(`${ENTRIES_URL}/a3/move`, async ({ request }) => {
         sent = await request.json()
-        return HttpResponse.json({ entry: { id: 'a3' } })
+        return HttpResponse.json({ item: { id: 'a3' } })
       }),
     )
     await openCalendar()
@@ -140,7 +133,7 @@ describe('calendar actions', () => {
     serveCalendar([activity({ id: 'a3', day: '2026-11-27', title: 'Upper A' })])
     server.use(
       http.post(`${ENTRIES_URL}/a3/move`, () =>
-        HttpResponse.json({ error: { code: 'ENTRY_LOCKED', message: 'x' } }, { status: 409 }),
+        HttpResponse.json({ error: { code: 'WORKOUT_DONE', message: 'x' } }, { status: 409 }),
       ),
     )
     await openCalendar()
@@ -188,9 +181,9 @@ describe('calendar actions', () => {
     serveCalendar([activity({ id: 'a3', day: '2026-11-27', title: 'Upper A' })])
     let sent: unknown
     server.use(
-      http.post(`${ENTRIES_URL}/a3/copy`, async ({ request }) => {
+      http.post(`${ENTRIES_URL}/copy`, async ({ request }) => {
         sent = await request.json()
-        return HttpResponse.json({ entry: { id: 'c1' } }, { status: 201 })
+        return HttpResponse.json({ items: [{ id: 'c1' }] }, { status: 201 })
       }),
     )
     await openCalendar()
@@ -200,19 +193,19 @@ describe('calendar actions', () => {
     await user.click(screen.getByRole('button', { name: 'Actions for Upper A' }))
     await user.click(await screen.findByRole('menuitem', { name: 'Copy' }))
     await user.click(within(target).getByRole('menuitem', { name: 'Paste' }))
-    await waitFor(() => expect(sent).toEqual({ day: '2026-11-28' }))
+    await waitFor(() => expect(sent).toEqual({ ids: ['a3'], toDay: '2026-11-28' }))
   })
 
-  it('selects several entries and moves them to one day in a single call', async () => {
+  it('selects several entries and moves them to one day, one after the other', async () => {
     serveCalendar([
       activity({ id: 'a3', day: '2026-11-27', title: 'Upper A' }),
       activity({ id: 'a5', day: '2026-12-01', title: 'Lower B' }),
     ])
-    let sent: unknown
+    const moved: string[] = []
     server.use(
-      http.post(`${ENTRIES_URL}/bulk`, async ({ request }) => {
-        sent = await request.json()
-        return HttpResponse.json({ count: 2, ids: [] })
+      http.post(`${ENTRIES_URL}/:id/move`, async ({ request, params }) => {
+        moved.push(`${String(params.id)} ${JSON.stringify(await request.json())}`)
+        return HttpResponse.json({ item: { id: String(params.id) } })
       }),
     )
     await openCalendar()
@@ -228,7 +221,7 @@ describe('calendar actions', () => {
     await user.clear(field)
     await user.type(field, '2026-12-03')
     await user.click(within(dialog).getByRole('button', { name: 'Move' }))
-    await waitFor(() => expect(sent).toEqual({ action: 'move', ids: ['a3', 'a5'], day: '2026-12-03' }))
+    await waitFor(() => expect(moved).toEqual(['a3 {"day":"2026-12-03"}', 'a5 {"day":"2026-12-03"}']))
     expect(await screen.findByText('Moved 2 entries to THU 3 Dec')).toBeInTheDocument()
   })
 
@@ -243,16 +236,16 @@ describe('calendar actions', () => {
     expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled()
   })
 
-  it('deletes a selection after the undo time, in one call, and Undo cancels it', async () => {
+  it('deletes a selection only after the undo time, and Undo cancels it', async () => {
     serveCalendar([
       activity({ id: 'a3', day: '2026-11-27', title: 'Upper A' }),
       activity({ id: 'a5', day: '2026-12-01', title: 'Lower B' }),
     ])
-    let deleted: unknown
+    let deleted = 0
     server.use(
-      http.post(`${ENTRIES_URL}/bulk`, async ({ request }) => {
-        deleted = await request.json()
-        return HttpResponse.json({ count: 2, ids: [] })
+      http.delete(`${ENTRIES_URL}/:id`, () => {
+        deleted += 1
+        return new HttpResponse(null, { status: 204 })
       }),
     )
     await openCalendar()
@@ -266,16 +259,16 @@ describe('calendar actions', () => {
     tick()
     await user.click(await screen.findByRole('button', { name: 'Undo' }))
     expect(await screen.findByRole('article', { name: /Upper A/ })).toBeInTheDocument()
-    expect(deleted).toBeUndefined()
+    expect(deleted).toBe(0)
   })
 
   it('copies a day to another day', async () => {
     serveCalendar([activity({ id: 'a3', day: '2026-11-27', title: 'Upper A' })])
     let sent: unknown
     server.use(
-      http.post(`${ENTRIES_URL}/copy-days`, async ({ request }) => {
+      http.post(`${ENTRIES_URL}/copy`, async ({ request }) => {
         sent = await request.json()
-        return HttpResponse.json({ count: 1, ids: ['c1'] })
+        return HttpResponse.json({ items: [{ id: 'c1' }] }, { status: 201 })
       }),
     )
     await openCalendar()
@@ -287,7 +280,7 @@ describe('calendar actions', () => {
     await user.clear(field)
     await user.type(field, '2026-12-04')
     await user.click(within(dialog).getByRole('button', { name: 'Copy' }))
-    await waitFor(() => expect(sent).toEqual({ fromDay: '2026-11-27', days: 1, toDay: '2026-12-04' }))
+    await waitFor(() => expect(sent).toEqual({ ids: ['a3'], offsetDays: 7 }))
     expect(await screen.findByText('Copied 1 entry to FRI 4 Dec')).toBeInTheDocument()
   })
 
@@ -295,9 +288,9 @@ describe('calendar actions', () => {
     serveCalendar([activity({ id: 'a3', day: '2026-11-27', title: 'Upper A' })])
     let sent: unknown
     server.use(
-      http.post(`${ENTRIES_URL}/copy-days`, async ({ request }) => {
+      http.post(`${ENTRIES_URL}/copy`, async ({ request }) => {
         sent = await request.json()
-        return HttpResponse.json({ count: 0, ids: [] })
+        return HttpResponse.json({ items: [{ id: 'c1' }] }, { status: 201 })
       }),
     )
     await openCalendar()
@@ -307,6 +300,112 @@ describe('calendar actions', () => {
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByLabelText('Week starting')).toHaveValue('2026-11-30')
     await user.click(within(dialog).getByRole('button', { name: 'Copy week' }))
-    await waitFor(() => expect(sent).toEqual({ fromDay: '2026-11-23', days: 7, toDay: '2026-11-30' }))
+    await waitFor(() => expect(sent).toEqual({ ids: ['a3'], offsetDays: 7 }))
+  })
+
+  it('marks a draft and an entry with unpublished changes in words', async () => {
+    serveCalendar([
+      activity({ id: 'a3', day: '2026-11-27', title: 'Upper A', state: 'draft' }),
+      activity({ id: 'a5', day: '2026-12-01', title: 'Lower B', state: 'changed' }),
+      activity({ id: 'a6', day: '2026-11-28', type: 'rest', state: 'draft', coachNote: 'Walk' }),
+    ])
+    await openCalendar()
+    expect(within(await screen.findByRole('article', { name: /Upper A/ })).getByText('Draft')).toBeInTheDocument()
+    expect(within(screen.getByRole('article', { name: /Lower B/ })).getByText('Unpublished changes')).toBeInTheDocument()
+    expect(within(screen.getByRole('group', { name: 'SAT 28 Nov' })).getByText('Draft')).toBeInTheDocument()
+  })
+
+  it('publishes a draft, and offers Publish and Discard only where they apply', async () => {
+    serveCalendar([
+      activity({ id: 'a3', day: '2026-11-27', title: 'Upper A', state: 'draft' }),
+      activity({ id: 'a5', day: '2026-12-01', title: 'Lower B', state: 'changed' }),
+      activity({ id: 'a7', day: '2026-12-02', title: 'Pull', state: 'published' }),
+    ])
+    let published = 0
+    server.use(
+      http.post(`${ENTRIES_URL}/a3/publish`, () => {
+        published += 1
+        return HttpResponse.json({ item: { id: 'a3' } })
+      }),
+    )
+    await openCalendar()
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Actions for Pull' }))
+    expect(await screen.findByRole('menuitem', { name: 'Copy' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: /^Publish/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Discard changes' })).not.toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    await user.click(screen.getByRole('button', { name: 'Actions for Lower B' }))
+    expect(await screen.findByRole('menuitem', { name: 'Publish changes' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Discard changes' })).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    await user.click(screen.getByRole('button', { name: 'Actions for Upper A' }))
+    expect(screen.queryByRole('menuitem', { name: 'Discard changes' })).not.toBeInTheDocument()
+    await user.click(await screen.findByRole('menuitem', { name: 'Publish' }))
+    await waitFor(() => expect(published).toBe(1))
+    expect(await screen.findByText(/Published Upper A/)).toBeInTheDocument()
+  })
+
+  it('discards the unpublished changes of a published entry', async () => {
+    serveCalendar([activity({ id: 'a5', day: '2026-12-01', title: 'Lower B', state: 'changed' })])
+    let discarded = 0
+    server.use(
+      http.post(`${ENTRIES_URL}/a5/discard`, () => {
+        discarded += 1
+        return HttpResponse.json({ item: { id: 'a5' } })
+      }),
+    )
+    await openCalendar()
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Actions for Lower B' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Discard changes' }))
+    await waitFor(() => expect(discarded).toBe(1))
+  })
+
+  it('publishes the ticked drafts from the selection bar', async () => {
+    serveCalendar([
+      activity({ id: 'a3', day: '2026-11-27', title: 'Upper A', state: 'draft' }),
+      activity({ id: 'a5', day: '2026-12-01', title: 'Lower B', state: 'published' }),
+    ])
+    const published: string[] = []
+    server.use(
+      http.post(`${ENTRIES_URL}/:id/publish`, ({ params }) => {
+        published.push(String(params.id))
+        return HttpResponse.json({ item: { id: String(params.id) } })
+      }),
+    )
+    await openCalendar()
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Select' }))
+    expect(screen.getByRole('button', { name: 'Publish' })).toBeDisabled()
+    await user.click(screen.getByRole('checkbox', { name: 'Select Lower B' }))
+    expect(screen.getByRole('button', { name: 'Publish' })).toBeDisabled() // already published
+    await user.click(screen.getByRole('checkbox', { name: 'Select Upper A' }))
+    await user.click(screen.getByRole('button', { name: 'Publish' }))
+    await waitFor(() => expect(published).toEqual(['a3']))
+  })
+
+  it('edits a name by reading the item and sending all of it back with the new name', async () => {
+    const upper = activity({ id: 'a3', day: '2026-11-27', title: 'Upper A', coachNote: 'Strict' })
+    serveCalendar([upper])
+    let sent: unknown
+    server.use(
+      http.get(`${ENTRIES_URL}/a3`, () => HttpResponse.json({ item: toItems([upper])[0] })),
+      http.put(`${ENTRIES_URL}/a3`, async ({ request }) => {
+        sent = await request.json()
+        return HttpResponse.json({ item: { id: 'a3' } })
+      }),
+    )
+    await openCalendar()
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Actions for Upper A' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Edit' }))
+    const name = screen.getByLabelText('Workout name')
+    await user.clear(name)
+    await user.type(name, 'Upper B')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() =>
+      expect(sent).toEqual({ name: 'Upper B', coachNote: 'Strict', warmup: null, cooldown: null, weightUnit: 'kg', exercises: [] }),
+    )
   })
 })

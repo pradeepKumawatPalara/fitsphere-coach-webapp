@@ -5,25 +5,13 @@ import { axe } from 'vitest-axe'
 
 import { createFakeAuth } from '@/test/fake-auth'
 import { CLIENT_ID, serveClient } from '@/test/client-fixtures'
-import { API, headCoach, mockMe, renderApp } from '@/test/render-app'
+import { headCoach, mockMe, renderApp } from '@/test/render-app'
 import { server } from '@/test/server'
-import type { CalendarActivity, ClientCalendar } from '@/lib/api'
+import type { ClientCalendar } from '@/lib/api'
+import { activity, OVERVIEW_URL, serveCalendarApi, toItems, ITEMS_URL } from '@/test/calendar-fixtures'
 
 const signedIn = () => createFakeAuth({ accessToken: 'token', email: 'head@example.test' })
-const CALENDAR_URL = `${API}/v1/coach/clients/${CLIENT_ID}/calendar/overview`
-
-const activity = (over: Partial<CalendarActivity> & { id: string; day: string }): CalendarActivity => ({
-  type: 'workout',
-  position: 0,
-  title: null,
-  status: 'planned',
-  movedFromDay: null,
-  coachNote: null,
-  trainingId: null,
-  commentCount: 0,
-  exercises: [],
-  ...over,
-})
+const CALENDAR_URL = OVERVIEW_URL
 
 // Fri 27 Nov 2026. Weeks shown: 9 Nov to 13 Dec (two before this week, this week, two after).
 const CALENDAR: ClientCalendar = {
@@ -77,16 +65,7 @@ const CALENDAR: ClientCalendar = {
   ],
 }
 
-function serveCalendar(calendar: ClientCalendar = CALENDAR) {
-  const asked: string[] = []
-  server.use(
-    http.get(CALENDAR_URL, ({ request }) => {
-      asked.push(new URL(request.url).search)
-      return HttpResponse.json(calendar)
-    }),
-  )
-  return asked
-}
+const serveCalendar = (calendar: ClientCalendar = CALENDAR) => serveCalendarApi(calendar)
 
 function openCalendar() {
   mockMe(headCoach)
@@ -200,6 +179,7 @@ describe('client calendar', () => {
   it('shows a message with Retry when more weeks cannot be loaded, and keeps the weeks it has', async () => {
     let failMore = false
     server.use(
+      http.get(ITEMS_URL, () => HttpResponse.json({ items: toItems(CALENDAR.activities) })),
       http.get(CALENDAR_URL, ({ request }) => {
         const from = new URL(request.url).searchParams.get('from') ?? ''
         return failMore && from > '2026-12-10'
@@ -229,6 +209,7 @@ describe('client calendar', () => {
   it('shows a loading state, then an error with Retry that loads the calendar', async () => {
     let fail = true
     server.use(
+      http.get(ITEMS_URL, () => HttpResponse.json({ items: toItems(CALENDAR.activities) })),
       http.get(CALENDAR_URL, () =>
         fail
           ? HttpResponse.json({ error: { code: 'X', message: 'x' } }, { status: 500 })

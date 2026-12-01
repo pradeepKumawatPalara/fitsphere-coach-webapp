@@ -1,4 +1,4 @@
-import { CalendarArrowUp, Copy, CopyPlus, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
+import { CalendarArrowUp, Copy, CopyPlus, MoreHorizontal, Pencil, Send, Trash2, Undo2 } from 'lucide-react'
 import { useState } from 'react'
 
 import { Button } from '@/components/ui/button'
@@ -14,7 +14,7 @@ import { useCalendarActions } from './calendar-actions-context'
 import { dayName } from './calendar-weeks'
 import { PickDayDialog } from './pick-day-dialog'
 
-// The toolbar of one entry (task D06.3): Edit, Copy (for Paste), Copy to…, Move to…, Delete. It shows on hover
+// The toolbar of one entry (task D06.3): Edit, Publish, Discard changes, Copy (for Paste), Copy to…, Move to…, Delete. It shows on hover
 // and on keyboard focus, and always on a touch screen. "Move to…" and "Copy to…" ask for a day, so moving never
 // needs a drag (WCAG 2.2: a non-drag alternative). A workout the client finished can only be copied.
 
@@ -52,7 +52,7 @@ export function EntryMenu({
   label: string
   onEdit: () => void
 }) {
-  const { copy, remove } = useCalendarActions()
+  const { copy, remove, publish, discard } = useCalendarActions()
   const [dialog, setDialog] = useState<'move' | 'copy' | null>(null)
   const locked = activity.status === 'done'
   const editable = !locked && (activity.type === 'workout' || activity.type === 'rest')
@@ -73,6 +73,16 @@ export function EntryMenu({
           {editable ? (
             <DropdownMenuItem onSelect={onEdit}>
               <Pencil aria-hidden="true" /> Edit
+            </DropdownMenuItem>
+          ) : null}
+          {editable && activity.state !== 'published' ? (
+            <DropdownMenuItem onSelect={() => void publish(activity)}>
+              <Send aria-hidden="true" /> {activity.state === 'draft' ? 'Publish' : 'Publish changes'}
+            </DropdownMenuItem>
+          ) : null}
+          {editable && activity.state === 'changed' ? (
+            <DropdownMenuItem onSelect={() => void discard(activity)}>
+              <Undo2 aria-hidden="true" /> Discard changes
             </DropdownMenuItem>
           ) : null}
           <DropdownMenuItem onSelect={() => copy(activity)}>

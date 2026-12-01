@@ -260,20 +260,24 @@ describe('client_workouts_v1 and client_plan_version_v1', () => {
       await q("delete from coach.calendar_activities where client_user_id = $1 and day = '2026-12-29'", [client.rohan])
     })
 
-    it('moves for an exercise or a set that is added, changed or deleted, and for deleting a whole workout with them', async () => {
+    it('moves once for a Publish that rewrites the exercises and sets, and once for deleting the whole workout; exercises and sets alone do not move it', async () => {
+      // CW-ADR-037: the exercises of a published workout change only through Publish, which also updates the
+      // calendar_activities row. That row trigger raises the version; exercises and sets have no trigger of their own,
+      // so a Publish is one change, not one per statement.
       const w = await activity('rohan', '2026-12-18', { title: 'Build me' })
-      let e = ''
       await moves('rohan', async () => {
-        e = await exercise(w, 0, { label: 'A' })
+        // what Publish does: write the exercises and sets, then update the row
+        await q('begin')
+        try {
+          const e = await exercise(w, 0, { label: 'A' })
+          await set(e, 0, { reps: 5 })
+          await q("update coach.calendar_activities set title = 'Built', coach_note = 'published' where id = $1", [w])
+          await q('commit')
+        } catch (error) {
+          await q('rollback')
+          throw error
+        }
       })
-      await moves('rohan', () => q("update coach.workout_exercises set coach_note = 'x' where id = $1", [e]))
-      await moves('rohan', () => set(e, 0, { reps: 5 }))
-      await moves('rohan', () => q('update coach.exercise_sets set reps = 6 where workout_exercise_id = $1', [e]))
-      await moves('rohan', () => q('delete from coach.exercise_sets where workout_exercise_id = $1', [e]))
-      await set(e, 0, { reps: 5 })
-      await moves('rohan', () => q('delete from coach.workout_exercises where id = $1', [e]))
-      const e2 = await exercise(w, 0)
-      await set(e2, 0, { reps: 5 })
       await moves('rohan', () => q('delete from coach.calendar_activities where id = $1', [w])) // the exercise and set go with it: one change
     })
 

@@ -40,7 +40,7 @@ begin
               jsonb_build_object('position', 1, 'reps', 8, 'weightGrams', 40000, 'durationSeconds', null, 'distanceMetres', null, 'tempo', null, 'rpe', null, 'restSeconds', 120, 'perSide', false, 'note', null))),
           jsonb_build_object(
             'id', '00000000-0000-4000-8000-000000000012', 'position', 1, 'label', 'A2', 'block', 'main', 'supersetGroup', 1,
-            'exerciseCode', 'plank', 'custom', null, 'name', 'Plank', 'coachNote', null, 'demoVideoUrl', null,
+            'exerciseCode', 'front-plank-forearm', 'custom', null, 'name', 'Front Plank (Forearm)', 'coachNote', null, 'demoVideoUrl', null,
             'sets', jsonb_build_array(
               jsonb_build_object('position', 0, 'reps', null, 'weightGrams', null, 'durationSeconds', 45, 'distanceMetres', null, 'tempo', null, 'rpe', null, 'restSeconds', 60, 'perSide', false, 'note', null))))),
       jsonb_build_object(

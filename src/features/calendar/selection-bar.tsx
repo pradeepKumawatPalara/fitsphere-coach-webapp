@@ -1,4 +1,4 @@
-import { CalendarArrowUp, CopyPlus, Trash2 } from 'lucide-react'
+import { CalendarArrowUp, CopyPlus, Send, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 
 import { Button } from '@/components/ui/button'
@@ -11,7 +11,7 @@ import { PickDayDialog } from './pick-day-dialog'
 // the client already finished can be copied but not moved or deleted, so those two switch off while one is ticked.
 
 export function SelectionBar({ activities, today }: { activities: CalendarActivity[]; today: string }) {
-  const { selected, clearSelection, bulkCopy, bulkMove, bulkRemove } = useCalendarActions()
+  const { selected, clearSelection, bulkCopy, bulkMove, bulkRemove, bulkPublish } = useCalendarActions()
   const [dialog, setDialog] = useState<'copy' | 'move' | null>(null)
   const chosen = activities.filter((a) => selected.has(a.id))
   const locked = chosen.some((a) => a.status === 'done')
@@ -23,6 +23,15 @@ export function SelectionBar({ activities, today }: { activities: CalendarActivi
       <span className="text-sm font-bold" aria-live="polite">
         {none ? 'Tick the entries you want' : `${chosen.length} selected`}
       </span>
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={!chosen.some((a) => a.state !== 'published')}
+        title="Show the ticked drafts to the client"
+        onClick={() => void bulkPublish(chosen)}
+      >
+        <Send aria-hidden="true" /> Publish
+      </Button>
       <Button variant="outline" size="sm" disabled={none} onClick={() => setDialog('copy')}>
         <CopyPlus aria-hidden="true" /> Copy to…
       </Button>

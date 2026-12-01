@@ -75,9 +75,11 @@ export function EntryForm({
         onChange={(e) => setNote(e.target.value)}
         className="h-16 resize-none bg-field text-xs"
       />
-      {kind === 'workout' && !editing ? (
+      {!editing ? (
         <span className="text-xs text-muted-foreground">
-          Saved as a draft. Add the exercises in the workout editor.
+          {kind === 'workout'
+            ? 'Saved as a draft the client cannot see. Add the exercises in the workout editor, then publish it.'
+            : 'Saved as a draft the client cannot see until you publish it.'}
         </span>
       ) : null}
       <div className="flex gap-1.5">

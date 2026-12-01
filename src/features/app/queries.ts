@@ -2,6 +2,7 @@ import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClie
 
 import { useApi } from '@/features/auth/auth-context'
 import type {
+  AlertKey,
   AssignableClient,
   ClientCounts,
   ClientInviteResult,
@@ -12,6 +13,7 @@ import type {
   CoachClient,
   CoachInvitedClient,
   CoachList,
+  DashboardAlertsPage,
   Invitation,
   InviteResult,
   MyInvitation,
@@ -156,6 +158,7 @@ function useRefreshTeam() {
       queryClient.invalidateQueries({ queryKey: ['clients'] }),
       queryClient.invalidateQueries({ queryKey: ['client-counts'] }),
       queryClient.invalidateQueries({ queryKey: ['client-overview'] }),
+      queryClient.invalidateQueries({ queryKey: ['dashboard-alerts'] }),
       queryClient.invalidateQueries({ queryKey: keys.summary }),
     ])
 }
@@ -433,15 +436,78 @@ export function useUpdateClientServices() {
   return useMutation({
     mutationFn: (input: { clientUserId: string; changes: Partial<ClientServices> }) =>
       api.patch<{ services: ClientServices }>(`/v1/coach/clients/${input.clientUserId}/services`, input.changes),
-    onSuccess: (data, input) => queryClient.setQueryData(['client-services', input.clientUserId], data),
+    onSuccess: async (data, input) => {
+      queryClient.setQueryData(['client-services', input.clientUserId], data)
+      // a switched-off service drops its alerts (CW-ADR-039)
+      await queryClient.invalidateQueries({ queryKey: ['dashboard-alerts'] })
+    },
   })
 }
 
-/** Compliance and needs over every active client the caller can see: the tiles and the NEEDS filter counts. */
-export function useClientOverview() {
+/**
+ * Compliance and needs over every active client the caller can see: the tiles and the NEEDS filter counts.
+ * `coaches` narrows it to those coaches' clients (the Dashboard's "Showing" switcher).
+ */
+export function useClientOverview(coaches: string[] = []) {
   const api = useApi()
   return useQuery({
-    queryKey: ['client-overview'] as const,
-    queryFn: () => api.get<ClientOverview>('/v1/coach/clients/overview'),
+    queryKey: ['client-overview', coaches] as const,
+    queryFn: () => api.get<ClientOverview>(`/v1/coach/clients/overview${coaches.length > 0 ? `?coaches=${coaches.join(',')}` : ''}`),
+    placeholderData: keepPreviousData,
+  })
+}
+
+export type DashboardAlertsParams = {
+  search: string
+  coaches: string[]
+  /** Keep clients with any of these alerts; empty = every client with an alert. */
+  alerts: AlertKey[]
+  sort: 'urgent' | 'name' | 'newest'
+  /** true: the clients the caller has snoozed. */
+  snoozed?: boolean
+}
+
+/** Needs attention on the Dashboard (D09.2), page by page. */
+export function useDashboardAlerts(params: DashboardAlertsParams, pageSize = 6) {
+  const api = useApi()
+  const search = params.search.trim()
+  const snoozed = params.snoozed ?? false
+  return useInfiniteQuery({
+    queryKey: ['dashboard-alerts', search, params.coaches, params.alerts, params.sort, snoozed, pageSize] as const,
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) => {
+      const qs = new URLSearchParams({ limit: String(pageSize), offset: String(pageParam), sort: params.sort })
+      if (search) qs.set('q', search)
+      if (params.coaches.length > 0) qs.set('coaches', params.coaches.join(','))
+      if (params.alerts.length > 0) qs.set('alerts', params.alerts.join(','))
+      if (snoozed) qs.set('snoozed', 'true')
+      return api.get<DashboardAlertsPage>(`/v1/coach/dashboard/alerts?${qs.toString()}`)
+    },
+    getNextPageParam: (last, all) => {
+      const loaded = all.reduce((sum, page) => sum + page.clients.length, 0)
+      return loaded < last.total && last.clients.length > 0 ? loaded : undefined
+    },
+    placeholderData: keepPreviousData,
+  })
+}
+
+/** Hide a client's alerts from the caller until 00:00 of `until` (YYYY-MM-DD, the gym's day). */
+export function useSnoozeClient() {
+  const api = useApi()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: { clientUserId: string; until: string }) =>
+      api.post<{ until: string; snoozedUntil: string }>(`/v1/coach/clients/${input.clientUserId}/snooze`, { until: input.until }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['dashboard-alerts'] }),
+  })
+}
+
+/** Show a snoozed client's alerts again now. */
+export function useUnsnoozeClient() {
+  const api = useApi()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (clientUserId: string) => api.del(`/v1/coach/clients/${clientUserId}/snooze`),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['dashboard-alerts'] }),
   })
 }

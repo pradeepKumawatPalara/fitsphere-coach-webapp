@@ -9,7 +9,8 @@ export type Target = { kind: 'calories' | 'protein'; setOn: Day; value: number }
 export const CALORIE_BAND_PERCENT = 15 // within +-15 % of the calorie target
 export const PROTEIN_MIN_PERCENT = 85 // at least 85 % of the protein target (proposal in CW-ADR-029, section 2)
 
-function targetFor(targets: readonly Target[], kind: Target['kind'], day: Day): number | null {
+/** The target of a kind that applies on a day: the latest one set on or before it, or null. */
+export function targetFor(targets: readonly Target[], kind: Target['kind'], day: Day): number | null {
   let best: Target | null = null
   for (const t of targets) {
     if (t.kind !== kind || t.setOn > day || t.value <= 0) continue
@@ -37,6 +38,12 @@ export function dayOnTrack(log: NutritionDay | undefined, targets: readonly Targ
  * day of the window before today, plus today when it is already on track. Null when nothing is counted.
  */
 export function nutritionPercent(logs: readonly NutritionDay[], targets: readonly Target[], asOf: Day, days: number, joinedOn: Day): number | null {
+  const { onTrack, counted } = nutritionCounts(logs, targets, asOf, days, joinedOn)
+  return percent(onTrack, counted)
+}
+
+/** The two numbers behind nutritionPercent: on-track days and counted days in the window. */
+export function nutritionCounts(logs: readonly NutritionDay[], targets: readonly Target[], asOf: Day, days: number, joinedOn: Day): { onTrack: number; counted: number } {
   const byDay = new Map(logs.map((l) => [l.day, l]))
   let counted = 0
   let onTrack = 0
@@ -46,5 +53,5 @@ export function nutritionPercent(logs: readonly NutritionDay[], targets: readonl
     counted += 1
     if (ok) onTrack += 1
   }
-  return percent(onTrack, counted)
+  return { onTrack, counted }
 }

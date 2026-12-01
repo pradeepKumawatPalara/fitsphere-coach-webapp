@@ -9,8 +9,8 @@ import { server } from '@/test/server'
 import type { CalendarActivity, ClientCalendar } from '@/lib/api'
 
 // Task D06.3: add, edit, move, copy and delete on the client calendar, over the entries API (D05.4).
-const CALENDAR_URL = `${API}/v1/coach/clients/${CLIENT_ID}/calendar`
-const ENTRIES_URL = `${CALENDAR_URL}/entries`
+const CALENDAR_URL = `${API}/v1/coach/clients/${CLIENT_ID}/calendar/overview`
+const ENTRIES_URL = `${API}/v1/coach/clients/${CLIENT_ID}/calendar/entries`
 
 const activity = (over: Partial<CalendarActivity> & { id: string; day: string }): CalendarActivity => ({
   type: 'workout',

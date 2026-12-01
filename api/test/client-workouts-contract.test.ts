@@ -182,7 +182,7 @@ describe('client_workouts_v1 and client_plan_version_v1', () => {
     await activity('stranger', '2026-12-20', { title: 'Other gym', gym: other.gymId })
     await q("insert into coach.activity_comments (gym_id, activity_id, author_user_id, body, visibility) values ($1, $2, $3, 'PRIVATE-COMMENT-TEXT', 'private'), ($1, $2, $3, 'CLIENT-COMMENT-TEXT', 'client')", [head.gymId, mine, head.userId])
     await q("insert into coach.client_notes (gym_id, client_user_id, author_user_id, body) values ($1, $2, $3, 'PRIVATE-NOTE-TEXT')", [head.gymId, client.aisha, head.userId])
-    const raw = JSON.stringify(await workouts('aisha', '2026-12-20', '2026-12-20'))
+    const raw = JSON.stringify({ ...(await workouts('aisha', '2026-12-20', '2026-12-20')), version: '' }) // the version text names the gym by design
     expect(raw).toContain('Mine only')
     for (const secret of ['Other gym', 'Rohan', 'PRIVATE-COMMENT-TEXT', 'CLIENT-COMMENT-TEXT', 'PRIVATE-NOTE-TEXT', head.gymId, other.gymId, head.userId]) expect(raw).not.toContain(secret)
     expect(JSON.stringify(await workouts('stranger', '2026-12-20', '2026-12-20'))).not.toContain('Mine only')
@@ -217,11 +217,17 @@ describe('client_workouts_v1 and client_plan_version_v1', () => {
       expect(counter(await version(key)) - before).toBe(by)
     }
     const stays = async (key: string, change: () => Promise<unknown>) => moves(key, change, 0)
+    // for a link or a status change the version text itself changes (a gym joins or leaves the list): any new text counts
+    const changes = async (key: string, change: () => Promise<unknown>) => {
+      const before = await version(key)
+      await change()
+      expect(await version(key)).not.toBe(before)
+    }
 
-    it('is "0" for a client with no change yet, and the same number the workouts answer carries', async () => {
+    it('is gym:0 for an active client with no change yet, 0 without an active link, and the same text the workouts answer carries', async () => {
       await q('delete from coach.client_plan_versions where client_user_id = $1', [client.fresh])
-      expect(await version('fresh')).toBe('0')
-      expect((await workouts('fresh')).version).toBe('0')
+      expect(await version('fresh')).toBe(`${head.gymId}:0`) // active, no change counted yet
+      expect((await workouts('fresh')).version).toBe(`${head.gymId}:0`)
       await activity('fresh', '2026-12-30', { title: 'First' })
       expect(await version('fresh')).toBe(`${head.gymId}:1`)
       expect((await workouts('fresh')).version).toBe(`${head.gymId}:1`)
@@ -276,10 +282,12 @@ describe('client_workouts_v1 and client_plan_version_v1', () => {
       await moves('rohan', () => q("update coach.gym_clients set training_enabled = true where client_user_id = $1", [client.rohan]))
       await moves('rohan', () => q("update coach.gym_clients set autonomy_enabled = true where client_user_id = $1", [client.rohan]))
       await stays('rohan', () => q("update coach.gym_clients set goal = 'Fat loss', nutrition_enabled = false where client_user_id = $1", [client.rohan]))
-      await moves('rohan', () => q("update coach.gym_clients set status = 'archived', archived_at = now() where client_user_id = $1", [client.rohan]))
-      await moves('rohan', () => q("update coach.gym_clients set status = 'active', archived_at = null where client_user_id = $1", [client.rohan]))
-      await moves('rohan', () => q("update coach.client_links set status = 'ended', ended_at = now(), end_reason = 'switched' where client_user_id = $1", [client.rohan]))
-      await moves('rohan', () => q("insert into coach.client_links (gym_id, coach_user_id, client_user_id) values ($1, $2, $3)", [head.gymId, head.userId, client.rohan]))
+      await changes('rohan', () => q("update coach.gym_clients set status = 'archived', archived_at = now() where client_user_id = $1", [client.rohan]))
+      expect(await version('rohan')).toBe('0') // archived: the phone sees no coach
+      await changes('rohan', () => q("update coach.gym_clients set status = 'active', archived_at = null where client_user_id = $1", [client.rohan]))
+      await changes('rohan', () => q("update coach.client_links set status = 'ended', ended_at = now(), end_reason = 'switched' where client_user_id = $1", [client.rohan]))
+      expect(await version('rohan')).toBe('0') // link ended
+      await changes('rohan', () => q("insert into coach.client_links (gym_id, coach_user_id, client_user_id) values ($1, $2, $3)", [head.gymId, head.userId, client.rohan]))
       await moves('rohan', () => q("update coach.client_links set coach_user_id = $2 where client_user_id = $1 and status = 'active'", [client.rohan, other.userId]))
       await q("update coach.client_links set coach_user_id = $2 where client_user_id = $1 and status = 'active'", [client.rohan, head.userId])
     })

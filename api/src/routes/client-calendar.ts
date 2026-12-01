@@ -5,7 +5,7 @@ import { dayDiff, toDay } from '../compliance/dates.ts'
 import { ApiError } from '../errors.ts'
 import { clientVisible } from './client-summary.ts'
 
-// GET /v1/coach/clients/:id/calendar?from=YYYY-MM-DD&to=YYYY-MM-DD (task D06.1, slice 1, read only).
+// GET /v1/coach/clients/:id/calendar/overview?from=YYYY-MM-DD&to=YYYY-MM-DD (task D06.1, slice 1, read only).
 // One range of a client's calendar: the items on each day, the exercises of each workout, and the programs
 // running in the range (for the plan tag on a week). The calendar loads a few weeks at a time, so the range
 // is capped. Access is the same as the summary: a coach reads their own clients, the head coach any client of
@@ -51,7 +51,7 @@ const same = (min: number | null, max: number | null): number | null => (min !==
 
 export function registerClientCalendarRoutes(app: FastifyInstance, deps: Deps) {
   app.get<{ Params: { id: string }; Querystring: Record<string, string> }>(
-    '/v1/coach/clients/:id/calendar',
+    '/v1/coach/clients/:id/calendar/overview',
     { config: { access: 'member' } },
     async (request, reply) => {
       const { account, membership } = request

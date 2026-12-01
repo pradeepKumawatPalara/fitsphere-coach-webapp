@@ -14,6 +14,10 @@ import type {
   InvitedClientItem,
   Me,
   NeedKey,
+  ProgramCard,
+  ProgramDayItem,
+  ProgramDetail,
+  WorkoutContent,
   Settings,
   Summary,
 } from '../../src/lib/api'
@@ -30,13 +34,24 @@ export const API = 'http://api.e2e.test'
 const CORS = {
   'access-control-allow-origin': '*',
   'access-control-allow-headers': 'authorization,content-type',
-  'access-control-allow-methods': 'GET,POST,PATCH,DELETE,OPTIONS',
+  'access-control-allow-methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS',
 }
 const NEEDS: readonly NeedKey[] = ['overdue', 'due_soon', 'no_plan', 'no_touchpoint']
 const AS_OF = '2026-11-27'
 const DAY = 86_400_000
 
-type Spec = { name: string; coach?: 'u2' | 'u3' | null; goal?: string | null; t30?: number | null; n30?: number | null; due?: [number, string]; next?: string | null; touch?: number; tags?: string[]; joined?: string }
+type Spec = {
+  name: string
+  coach?: 'u2' | 'u3' | null
+  goal?: string | null
+  t30?: number | null
+  n30?: number | null
+  due?: [number, string]
+  next?: string | null
+  touch?: number
+  tags?: string[]
+  joined?: string
+}
 
 const COACHES: Record<string, { userId: string; displayName: string; email: string }> = {
   u2: { userId: 'u2', displayName: 'Neha Kapoor', email: 'neha@example.test' },
@@ -56,12 +71,17 @@ function readBody(request: Request): Record<string, unknown> {
   }
 }
 
-const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / DAY)
+const daysBetween = (a: string, b: string) =>
+  Math.round((Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / DAY)
 
 function compliance(s: Spec): ClientCompliance {
   const t = s.t30 === undefined ? 70 : s.t30
   const n = s.n30 === undefined ? 60 : s.n30
-  const win = (v: number | null) => ({ d7: v === null ? null : Math.max(0, v - 5), d30: v, d90: v === null ? null : Math.min(100, v + 4) })
+  const win = (v: number | null) => ({
+    d7: v === null ? null : Math.max(0, v - 5),
+    d30: v,
+    d90: v === null ? null : Math.min(100, v + 4),
+  })
   return {
     training: win(t),
     nutrition: win(n),
@@ -83,23 +103,128 @@ function needsOf(c: ClientCompliance): NeedKey[] {
 }
 
 const SPECS: Spec[] = [
-  { name: 'Aisha Khan', coach: 'u2', goal: 'Fat loss', t30: 42, n30: 56, due: [1, '2026-11-16'], next: '2026-11-28', tags: ['t1'], joined: '2026-10-02' },
+  {
+    name: 'Aisha Khan',
+    coach: 'u2',
+    goal: 'Fat loss',
+    t30: 42,
+    n30: 56,
+    due: [1, '2026-11-16'],
+    next: '2026-11-28',
+    tags: ['t1'],
+    joined: '2026-10-02',
+  },
   { name: 'Aditya Verma', coach: 'u3', goal: 'Strength', t30: 91, n30: 88, joined: '2026-10-20' },
-  { name: 'Anjali Ghosh', coach: 'u2', goal: 'Muscle gain', t30: 88, n30: 79, tags: ['t1'], joined: '2026-10-05' },
-  { name: 'Dev Patel', coach: 'u3', goal: 'Strength', t30: 60, n30: null, next: '2026-11-27', joined: '2026-10-11' },
+  {
+    name: 'Anjali Ghosh',
+    coach: 'u2',
+    goal: 'Muscle gain',
+    t30: 88,
+    n30: 79,
+    tags: ['t1'],
+    joined: '2026-10-05',
+  },
+  {
+    name: 'Dev Patel',
+    coach: 'u3',
+    goal: 'Strength',
+    t30: 60,
+    n30: null,
+    next: '2026-11-27',
+    joined: '2026-10-11',
+  },
   { name: 'Harsh Mehta', coach: 'u3', goal: 'Muscle gain', t30: 87, n30: 76, joined: '2026-11-02' },
   { name: 'Isha Sen', coach: 'u2', goal: 'Wedding prep', t30: 92, n30: 85, joined: '2026-10-14' },
   { name: 'Kabir Shah', coach: 'u3', goal: 'Recomp', t30: 71, n30: 64, tags: ['t2'], joined: '2026-10-08' },
   { name: 'Meera Iyer', coach: 'u2', goal: 'Fat loss', t30: 74, n30: 52, next: null, joined: '2026-10-18' },
-  { name: 'Nikhil Jain', coach: null, goal: 'General fitness', t30: null, n30: 68, next: null, touch: 0, joined: '2026-10-22' },
+  {
+    name: 'Nikhil Jain',
+    coach: null,
+    goal: 'General fitness',
+    t30: null,
+    n30: 68,
+    next: null,
+    touch: 0,
+    joined: '2026-10-22',
+  },
   { name: 'Priya Nair', coach: 'u2', goal: 'Fat loss', t30: 84, n30: 70, tags: ['t1'], joined: '2026-10-26' },
-  { name: 'Rhea Kapoor', coach: 'u2', goal: 'Postnatal', t30: 63, n30: 58, tags: ['t2'], joined: '2026-11-04' },
+  {
+    name: 'Rhea Kapoor',
+    coach: 'u2',
+    goal: 'Postnatal',
+    t30: 63,
+    n30: 58,
+    tags: ['t2'],
+    joined: '2026-11-04',
+  },
   { name: 'Rohan Sharma', coach: 'u3', goal: 'Muscle gain', t30: 90, n30: 72, joined: '2026-10-29' },
   { name: 'Sana Ali', coach: 'u3', goal: 'General fitness', t30: 96, n30: 91, joined: '2026-11-06' },
-  { name: 'Tarun Jain', coach: 'u3', goal: 'Fat loss', t30: 18, n30: 25, due: [3, '2026-11-09'], next: '2026-12-02', touch: 0, joined: '2026-10-01' },
+  {
+    name: 'Tarun Jain',
+    coach: 'u3',
+    goal: 'Fat loss',
+    t30: 18,
+    n30: 25,
+    due: [3, '2026-11-09'],
+    next: '2026-12-02',
+    touch: 0,
+    joined: '2026-10-01',
+  },
 ]
 
-const DEFAULT_SERVICES: ClientServices = { training: true, nutrition: true, checkins: true, touchpoints: true, autonomy: false }
+const DEFAULT_SERVICES: ClientServices = {
+  training: true,
+  nutrition: true,
+  checkins: true,
+  touchpoints: true,
+  autonomy: false,
+}
+
+// Programs (D08.3): two of the head coach's, one of a coach's. Filters copy api/src/routes/programs.ts loosely.
+const PROGRAM = (over: Partial<ProgramCard> & { id: string; name: string }): ProgramCard => ({
+  description: null,
+  type: 'standard',
+  level: 'intermediate',
+  isTemplate: false,
+  owner: { userId: 'u1', name: 'Rahul Mehra', initials: 'RM' },
+  weeks: 8,
+  daysPerWeek: { min: 4, max: 4 },
+  activeClients: 0,
+  clientInitials: [],
+  canEdit: true,
+  archived: false,
+  createdAt: '2026-11-20T00:00:00.000Z',
+  ...over,
+})
+const PROGRAMS: ProgramCard[] = [
+  PROGRAM({
+    id: 'p1',
+    name: 'Hypertrophy Block A',
+    description: 'Upper/lower split. Volume climbs weeks 1–6, deload in week 7.',
+    activeClients: 4,
+    clientInitials: ['RS', 'IS', 'KS'],
+  }),
+  PROGRAM({
+    id: 'p2',
+    name: 'Iron Gym WOD',
+    description: "The daily class workout. Everyone sees today's session.",
+    type: 'live',
+    level: 'all',
+    weeks: null,
+    daysPerWeek: null,
+    activeClients: 9,
+    clientInitials: ['DP', 'ZM', 'VB'],
+  }),
+  PROGRAM({
+    id: 'p3',
+    name: 'Fat loss foundations',
+    description: '3 full-body days plus 2 walks.',
+    level: 'beginner',
+    weeks: 6,
+    daysPerWeek: { min: 3, max: 3 },
+    owner: { userId: 'u2', name: 'Neha Kapoor', initials: 'NK' },
+  }),
+]
 
 export type FakeOptions = {
   role?: 'head_coach' | 'coach'
@@ -115,6 +240,10 @@ export class FakeApi {
   clients: ClientListItem[]
   invited: InvitedClientItem[]
   private services = new Map<string, ClientServices>()
+  programs: ProgramCard[] = PROGRAMS.map((p) => ({ ...p }))
+  /** Builder items and week names per program (Programs slice P3). */
+  days = new Map<string, ProgramDayItem[]>()
+  weekNames = new Map<string, Array<string | null>>()
   private next = 1
   readonly role: 'head_coach' | 'coach'
 
@@ -122,9 +251,26 @@ export class FakeApi {
     this.role = options.role ?? 'head_coach'
     this.clients = SPECS.map((s, i) => this.build(s, `c${i + 1}`))
     for (let i = 1; i <= (options.extra ?? 0); i++) {
-      this.clients.push(this.build({ name: `Bulk ${String(i).padStart(2, '0')}`, coach: i % 2 === 0 ? 'u2' : 'u3', goal: 'General fitness', t30: 50 + (i % 40), n30: 40 + (i % 50), joined: `2026-09-${String(1 + (i % 28)).padStart(2, '0')}` }, `b${i}`))
+      this.clients.push(
+        this.build(
+          {
+            name: `Bulk ${String(i).padStart(2, '0')}`,
+            coach: i % 2 === 0 ? 'u2' : 'u3',
+            goal: 'General fitness',
+            t30: 50 + (i % 40),
+            n30: 40 + (i % 50),
+            joined: `2026-09-${String(1 + (i % 28)).padStart(2, '0')}`,
+          },
+          `b${i}`,
+        ),
+      )
     }
-    this.clients.push({ ...this.build({ name: 'Old Timer', coach: 'u2', goal: null }, 'c99'), status: 'archived', compliance: null, needs: [] })
+    this.clients.push({
+      ...this.build({ name: 'Old Timer', coach: 'u2', goal: null }, 'c99'),
+      status: 'archived',
+      compliance: null,
+      needs: [],
+    })
     this.invited = [
       this.invitation('i1', 'Pooja Verma', 'pooja@example.test', 'u2', 'pending'),
       this.invitation('i2', 'Zoya Khan', 'zoya@example.test', null, 'expired'),
@@ -140,15 +286,22 @@ export class FakeApi {
       goal: s.goal ?? null,
       status: 'active',
       startedAt: `${s.joined ?? '2026-10-01'}T00:00:00.000Z`,
-      coach: s.coach ? COACHES[s.coach] ?? null : null,
+      coach: s.coach ? (COACHES[s.coach] ?? null) : null,
       tags: (s.tags ?? []).map((id) => ({ id, name: TAGS.find((t) => t.id === id)?.name ?? id })),
       compliance: c,
       needs: needsOf(c),
     }
   }
 
-  private invitation(id: string, name: string, email: string, coach: 'u2' | null, status: 'pending' | 'expired'): InvitedClientItem {
-    const sent = status === 'pending' ? Date.parse('2026-11-25T04:00:00Z') : Date.parse('2026-11-18T04:00:00Z')
+  private invitation(
+    id: string,
+    name: string,
+    email: string,
+    coach: 'u2' | null,
+    status: 'pending' | 'expired',
+  ): InvitedClientItem {
+    const sent =
+      status === 'pending' ? Date.parse('2026-11-25T04:00:00Z') : Date.parse('2026-11-18T04:00:00Z')
     return {
       userId: null,
       invitationId: id,
@@ -159,7 +312,7 @@ export class FakeApi {
       startedAt: new Date(sent).toISOString(),
       expiresAt: new Date(sent + 7 * DAY).toISOString(),
       resendCount: 0,
-      coach: coach ? COACHES[coach] ?? null : null,
+      coach: coach ? (COACHES[coach] ?? null) : null,
       tags: [],
     }
   }
@@ -170,14 +323,23 @@ export class FakeApi {
 
   private overview(): ClientOverview {
     const active = this.active()
-    const mean = (v: number[]) => (v.length === 0 ? null : Math.floor((2 * v.reduce((a, b) => a + b, 0) + v.length) / (2 * v.length)))
-    const training = active.flatMap((c) => (c.compliance?.training?.d30 == null ? [] : [c.compliance.training.d30]))
-    const nutrition = active.flatMap((c) => (c.compliance?.nutrition?.d30 == null ? [] : [c.compliance.nutrition.d30]))
+    const mean = (v: number[]) =>
+      v.length === 0 ? null : Math.floor((2 * v.reduce((a, b) => a + b, 0) + v.length) / (2 * v.length))
+    const training = active.flatMap((c) =>
+      c.compliance?.training?.d30 == null ? [] : [c.compliance.training.d30],
+    )
+    const nutrition = active.flatMap((c) =>
+      c.compliance?.nutrition?.d30 == null ? [] : [c.compliance.nutrition.d30],
+    )
     const needs: Record<NeedKey, number> = { overdue: 0, due_soon: 0, no_plan: 0, no_touchpoint: 0 }
     for (const c of active) for (const n of c.needs) needs[n] += 1
     const goal = active.filter((c) => c.compliance?.touchpoints && c.compliance.touchpoints.goal > 0)
     return {
-      compliance: { both: mean([...training, ...nutrition]), training: mean(training), nutrition: mean(nutrition) },
+      compliance: {
+        both: mean([...training, ...nutrition]),
+        training: mean(training),
+        nutrition: mean(nutrition),
+      },
       touchpoints: { met: goal.filter((c) => c.compliance?.touchpoints?.met).length, of: goal.length },
       needs,
     }
@@ -192,7 +354,11 @@ export class FakeApi {
     const sort = p.get('sort') ?? 'name'
     if (status === 'invited') {
       const rows = this.invited.filter((i) => `${i.name ?? ''} ${i.email}`.toLowerCase().includes(q))
-      rows.sort((a, b) => (sort === 'newest' ? b.startedAt.localeCompare(a.startedAt) : (a.name ?? '').localeCompare(b.name ?? '')))
+      rows.sort((a, b) =>
+        sort === 'newest'
+          ? b.startedAt.localeCompare(a.startedAt)
+          : (a.name ?? '').localeCompare(b.name ?? ''),
+      )
       return { total: rows.length, clients: rows.slice(offset, offset + limit) }
     }
     const coaches = p.get('coaches')?.split(',') ?? null
@@ -211,31 +377,493 @@ export class FakeApi {
         const first = NEEDS.findIndex((k) => c.needs.includes(k))
         return first === -1 ? NEEDS.length : first
       }
-      const day = (c: ClientListItem) => (rank(c) === 0 ? (c.compliance?.due?.oldestDay ?? '') : rank(c) === 1 ? (c.compliance?.nextDue?.day ?? '') : '')
+      const day = (c: ClientListItem) =>
+        rank(c) === 0
+          ? (c.compliance?.due?.oldestDay ?? '')
+          : rank(c) === 1
+            ? (c.compliance?.nextDue?.day ?? '')
+            : ''
       rows.sort((a, b) => rank(a) - rank(b) || day(a).localeCompare(day(b)) || byName(a, b))
     } else rows.sort(byName)
     return { total: rows.length, clients: rows.slice(offset, offset + limit) }
   }
 
+  private programDetail(p: ProgramCard): ProgramDetail {
+    return {
+      ...p,
+      settings: {
+        clientsCanComment: true,
+        clientsCanMessageCoach: true,
+        clientsCanUploadVideos: false,
+        showPastDays: null,
+        showUpcomingDays: null,
+      },
+      weekList: p.type === 'standard' ? this.weeksOf(p).map((name, i) => ({ weekNo: i + 1, name })) : [],
+      syncToClients: true,
+      pendingClients: 0,
+    }
+  }
+
+  private programList(url: URL) {
+    const p = url.searchParams
+    const q = (p.get('q') ?? '').toLowerCase()
+    const level = p.get('level')
+    const type = p.get('type')
+    let rows = this.programs.filter((x) => !x.archived)
+    rows = rows.filter((x) => `${x.name} ${x.description ?? ''}`.toLowerCase().includes(q))
+    if (level) rows = rows.filter((x) => x.level === level || x.level === 'all')
+    const counts = {
+      all: rows.length,
+      standard: rows.filter((x) => x.type === 'standard').length,
+      live: rows.filter((x) => x.type === 'live').length,
+      own: rows.length,
+      templates: 0,
+    }
+    if (type) rows = rows.filter((x) => x.type === type)
+    return { programs: rows, total: rows.length, counts }
+  }
+
+  private weeksOf(p: ProgramCard): Array<string | null> {
+    const names = this.weekNames.get(p.id) ?? Array.from({ length: p.weeks ?? 1 }, () => null)
+    this.weekNames.set(p.id, names)
+    return names
+  }
+
+  /** The picker's search: a few FitSphere exercises, matched on the start of a word. */
+  private exerciseSearch(url: URL) {
+    const q = (url.searchParams.get('q') ?? '').toLowerCase()
+    const all = [
+      ['goblet-squat', 'Goblet Squat', 'Dumbbell'],
+      ['back-squat', 'Back Squat', 'Barbell'],
+      ['dumbbell-flat-bench-press', 'Dumbbell Flat Bench Press', 'Dumbbell'],
+      ['lat-pulldown-wide-grip', 'Lat Pulldown (Wide Grip)', 'Cable machine'],
+    ] as const
+    const hits = q
+      ? all.filter(([, name]) =>
+          name
+            .toLowerCase()
+            .split(/\W+/)
+            .some((w) => w.startsWith(q.split(' ')[0] ?? '')),
+        )
+      : []
+    return {
+      exercises: hits.map(([code, name, equipment]) => ({
+        code,
+        customId: null,
+        name,
+        group: 'x',
+        logType: 'weight_reps',
+        equipment,
+        primaryMuscle: 'Legs',
+        videoUrl: null,
+        source: 'fitsphere',
+        pattern: null,
+      })),
+      equipment: [],
+      patterns: [],
+    }
+  }
+
+  /** Stored form of what the editor sends: names from the search list, letters A, B, C. */
+  private toContent(input: Record<string, unknown>): WorkoutContent {
+    const names: Record<string, string> = {
+      'goblet-squat': 'Goblet Squat',
+      'back-squat': 'Back Squat',
+      'dumbbell-flat-bench-press': 'Dumbbell Flat Bench Press',
+      'lat-pulldown-wide-grip': 'Lat Pulldown (Wide Grip)',
+    }
+    const exercises =
+      (input.exercises as
+        | Array<{
+            exercise: { code: string }
+            sets: Array<{ reps?: number | null; weight?: number | null; restSeconds?: number | null }>
+          }>
+        | undefined) ?? []
+    return {
+      name: typeof input.name === 'string' ? input.name : 'Workout',
+      coachNote: null,
+      warmup: null,
+      cooldown: null,
+      exercises: exercises.map((e, i) => ({
+        position: i,
+        label: String.fromCharCode(65 + i),
+        block: 'main',
+        exercise: {
+          code: e.exercise.code,
+          customId: null,
+          name: names[e.exercise.code] ?? e.exercise.code,
+          logType: 'weight_reps',
+          equipment: null,
+          videoUrl: null,
+        },
+        pattern: null,
+        supersetGroup: null,
+        supersetWithNext: false,
+        perSide: false,
+        note: null,
+        sets: e.sets.map((s) => ({
+          reps: s.reps ?? null,
+          weightGrams: s.weight ? Math.round(s.weight * 1000) : null,
+          rpe: null,
+          tempo: null,
+          restSeconds: s.restSeconds ?? null,
+          durationSeconds: null,
+          distanceMetres: null,
+          note: null,
+        })),
+      })),
+    }
+  }
+
+  /** The program builder: days and weeks of a Standard program (enough for the screens). */
+  private builderAnswer(
+    method: string,
+    path: string,
+    url: URL,
+    body: Record<string, unknown>,
+  ): { status?: number; json: unknown } | null {
+    const m = /^\/v1\/coach\/programs\/([^/]+)\/(days|weeks)(?:\/([^/]+))?(?:\/(move|copy))?$/.exec(path)
+    const program = this.programs.find((p) => p.id === m?.[1])
+    if (!m || !program) return { status: 404, json: { error: { code: 'NOT_FOUND', message: 'x' } } }
+    const list = this.days.get(program.id) ?? []
+    const save = (next: ProgramDayItem[]) => {
+      this.days.set(program.id, next)
+      // the card's days a week follows the builder, as the real API does
+      const perWeek = this.weeksOf(program).map(
+        (_, w) =>
+          new Set(next.filter((i) => i.weekNo === w + 1 && i.type === 'workout').map((i) => i.dayNo)).size,
+      )
+      const max = Math.max(0, ...perWeek)
+      program.daysPerWeek = max === 0 ? null : { min: Math.min(...perWeek), max }
+      program.weeks = this.weeksOf(program).length
+    }
+    const at = (weekNo: number, dayNo: number) =>
+      list.filter((i) => i.weekNo === weekNo && i.dayNo === dayNo).length
+    const make = (
+      weekNo: number,
+      dayNo: number,
+      b: Record<string, unknown>,
+      position = at(weekNo, dayNo),
+    ): ProgramDayItem => ({
+      id: `pd${this.next++}`,
+      weekNo,
+      dayNo,
+      date: null,
+      position,
+      type: b.type === 'rest' ? 'rest' : 'workout',
+      restNote: b.type === 'rest' ? (typeof b.restNote === 'string' ? b.restNote : '') : null,
+      workout: b.type === 'rest' ? null : this.toContent((b.content as Record<string, unknown>) ?? {}),
+    })
+    if (m[2] === 'days') {
+      if (method === 'GET')
+        return {
+          json: {
+            items: list
+              .filter((i) => i.weekNo === Number(url.searchParams.get('week')))
+              .sort((a, b) => (a.dayNo ?? 0) - (b.dayNo ?? 0) || a.position - b.position),
+          },
+        }
+      if (method === 'POST' && !m[3]) {
+        const item = make(
+          Number(body.weekNo),
+          Number(body.dayNo),
+          body,
+          typeof body.position === 'number' ? body.position : undefined,
+        )
+        save([...list, item])
+        return { status: 201, json: { item } }
+      }
+      if (method === 'POST' && m[3] === 'copy') {
+        const to = body.to as { weekNo: number; dayNo: number }
+        const copies = (body.ids as string[]).map((id, n) => ({
+          ...(list.find((i) => i.id === id) as ProgramDayItem),
+          id: `pd${this.next++}`,
+          weekNo: to.weekNo,
+          dayNo: to.dayNo,
+          position: at(to.weekNo, to.dayNo) + n,
+        }))
+        save([...list, ...copies])
+        return { status: 201, json: { items: copies } }
+      }
+      const item = list.find((i) => i.id === m[3])
+      if (!item) return { status: 404, json: { error: { code: 'NOT_FOUND', message: 'x' } } }
+      if (method === 'POST' && m[4] === 'move') {
+        const moved = {
+          ...item,
+          weekNo: Number(body.weekNo),
+          dayNo: Number(body.dayNo),
+          position: at(Number(body.weekNo), Number(body.dayNo)),
+        }
+        save(list.map((i) => (i.id === item.id ? moved : i)))
+        return { json: { item: moved } }
+      }
+      if (method === 'PUT') {
+        const next =
+          item.type === 'rest'
+            ? { ...item, restNote: typeof body.restNote === 'string' ? body.restNote : '' }
+            : { ...item, workout: this.toContent(body) }
+        save(list.map((i) => (i.id === item.id ? next : i)))
+        return { json: { item: next } }
+      }
+      if (method === 'DELETE') {
+        save(list.filter((i) => i.id !== item.id))
+        return { status: 204, json: null }
+      }
+      return null
+    }
+    // weeks
+    const names = this.weeksOf(program)
+    const weeks = () => names.map((name, i) => ({ weekNo: i + 1, name }))
+    if (method === 'POST' && !m[3]) {
+      names.push(null)
+      save(list)
+      return { status: 201, json: { weeks: weeks() } }
+    }
+    const n = Number(m[3])
+    if (method === 'PATCH') {
+      names[n - 1] = (body.name as string | null) ?? null
+      return { json: { weeks: weeks() } }
+    }
+    if (method === 'POST' && m[4] === 'copy') {
+      let to = typeof body.toWeek === 'number' ? body.toWeek : undefined
+      if (to === undefined) {
+        names.push(names[n - 1] ?? null)
+        to = names.length
+      }
+      const target = to
+      const copies = list
+        .filter((i) => i.weekNo === n)
+        .map((i) => ({
+          ...i,
+          id: `pd${this.next++}`,
+          weekNo: target,
+          position: at(target, i.dayNo ?? 1) + i.position,
+        }))
+      save([...list, ...copies])
+      return { status: 201, json: { weeks: weeks(), toWeek: target, copied: copies.length } }
+    }
+    if (method === 'DELETE') {
+      names.splice(n - 1, 1)
+      save(
+        list
+          .filter((i) => i.weekNo !== n)
+          .map((i) => (i.weekNo !== null && i.weekNo > n ? { ...i, weekNo: i.weekNo - 1 } : i)),
+      )
+      return { json: { weeks: weeks() } }
+    }
+    return null
+  }
+
+  /** Assigning (Programs slice P4): who may get the program, who is on it, assign and remove. */
+  private trainings = new Map<
+    string,
+    Array<{ trainingId: string; userId: string; name: string | null; startDate: string }>
+  >()
+
+  private assignAnswer(
+    method: string,
+    path: string,
+    body: Record<string, unknown>,
+  ): { status?: number; json: unknown } | null {
+    const m =
+      /^\/v1\/coach\/programs\/([^/]+)\/(assignable|assign|clients|publish-changes)(?:\/([^/]+)\/remove)?$/.exec(
+        path,
+      )
+    const program = this.programs.find((p) => p.id === m?.[1])
+    if (!m || !program) return { status: 404, json: { error: { code: 'NOT_FOUND', message: 'x' } } }
+    const on = this.trainings.get(program.id) ?? []
+    const save = (next: typeof on) => {
+      this.trainings.set(program.id, next)
+      program.activeClients = next.length
+    }
+    if (method === 'GET' && m[2] === 'assignable') {
+      const mine =
+        this.role === 'head_coach' ? this.active() : this.active().filter((c) => c.coach?.userId === 'u1')
+      return {
+        json: {
+          clients: mine.map((c) => ({
+            userId: c.userId,
+            name: c.name,
+            coachUserId: c.coach?.userId ?? null,
+            currentProgram: null,
+            plannedAfter: 0,
+          })),
+        },
+      }
+    }
+    if (method === 'POST' && m[2] === 'assign') {
+      const ids = (body.clientIds as string[] | undefined) ?? []
+      const added = ids.map((userId) => ({
+        trainingId: `t${this.next++}`,
+        userId,
+        name: this.clients.find((c) => c.userId === userId)?.name ?? null,
+        startDate: String(body.startDate),
+      }))
+      save([...on, ...added])
+      return { status: 201, json: { batch: 'b1', assigned: ids.length } }
+    }
+    if (method === 'GET' && m[2] === 'clients') {
+      return { json: { clients: on.map((t) => ({ ...t, week: 1, ofWeeks: program.weeks, progress: 0 })) } }
+    }
+    if (method === 'POST' && m[2] === 'clients' && m[3]) {
+      save(on.filter((t) => t.trainingId !== m[3]))
+      return { status: 204, json: null }
+    }
+    if (method === 'POST' && m[2] === 'publish-changes')
+      return { json: { clients: on.length, updated: on.length } }
+    return null
+  }
+
+  /** Programs: list, one, create, change, copy, archive and restore. */
+  private programAnswer(
+    method: string,
+    path: string,
+    url: URL,
+    body: Record<string, unknown>,
+  ): { status?: number; json: unknown } | null {
+    const missing = { status: 404, json: { error: { code: 'NOT_FOUND', message: 'x' } } }
+    if (method === 'GET' && path === '/v1/coach/programs') return { json: this.programList(url) }
+    const one = /^\/v1\/coach\/programs\/([^/]+)(?:\/(copy|archive|restore))?$/.exec(path)
+    if (method === 'POST' && path === '/v1/coach/programs') {
+      const made = PROGRAM({
+        id: `p${100 + this.next++}`,
+        name: String(body.name),
+        description: typeof body.description === 'string' ? body.description : null,
+        type: body.type === 'live' ? 'live' : 'standard',
+        level: (body.level as ProgramCard['level'] | undefined) ?? 'all',
+        weeks: body.type === 'live' ? null : 1,
+        daysPerWeek: null,
+        createdAt: new Date().toISOString(),
+      })
+      this.programs.unshift(made)
+      return { status: 201, json: { program: this.programDetail(made) } }
+    }
+    if (!one?.[1]) return null
+    const found = this.programs.find((x) => x.id === one[1])
+    if (!found) return missing
+    if (method === 'GET' && !one[2]) return { json: { program: this.programDetail(found) } }
+    if (method === 'PATCH' && !one[2]) {
+      Object.assign(
+        found,
+        Object.fromEntries(
+          Object.entries(body).filter(([k]) => ['name', 'description', 'level'].includes(k)),
+        ),
+      )
+      return { json: { program: this.programDetail(found) } }
+    }
+    if (method === 'POST' && one[2] === 'archive') {
+      found.archived = true
+      return { status: 204, json: null }
+    }
+    if (method === 'POST' && one[2] === 'restore') {
+      found.archived = false
+      return { status: 204, json: null }
+    }
+    if (method === 'POST' && one[2] === 'copy') {
+      const copy = {
+        ...found,
+        id: `p${100 + this.next++}`,
+        name: `Copy of ${found.name}`.slice(0, 80),
+        activeClients: 0,
+        clientInitials: [],
+        canEdit: true,
+        isTemplate: false,
+      }
+      this.programs.unshift(copy)
+      return { status: 201, json: { program: this.programDetail(copy) } }
+    }
+    return null
+  }
+
   /** The answer to one request, or null when there is none (the caller then answers 404). */
-  private answer(method: string, path: string, url: URL, body: Record<string, unknown>): { status?: number; json: unknown } | null {
-    const me: Me = { user: { id: 'u1', email: 'head@example.test', onboardedAt: '2026-10-01T00:00:00Z' }, team: { id: 'g1', name: 'Iron Gym', role: this.role } }
+  private answer(
+    method: string,
+    path: string,
+    url: URL,
+    body: Record<string, unknown>,
+  ): { status?: number; json: unknown } | null {
+    const me: Me = {
+      user: { id: 'u1', email: 'head@example.test', onboardedAt: '2026-10-01T00:00:00Z' },
+      team: { id: 'g1', name: 'Iron Gym', role: this.role },
+    }
+    if (path === '/v1/coach/exercises' && method === 'GET') return { json: this.exerciseSearch(url) }
+    if (/^\/v1\/coach\/programs\/[^/]+\/(days|weeks)/.test(path))
+      return this.builderAnswer(method, path, url, body)
+    if (/^\/v1\/coach\/programs\/[^/]+\/(assignable|assign|clients|publish-changes)/.test(path))
+      return this.assignAnswer(method, path, body)
+    if (path.startsWith('/v1/coach/programs')) return this.programAnswer(method, path, url, body)
     if (method === 'GET') {
       if (path === '/v1/coach/me') return { json: me }
-      if (path === '/v1/coach/summary') return { json: { clients: this.active().length, coaches: this.role === 'head_coach' ? 3 : null, programs: 0, needsAttention: 0, unreadNotifications: 0 } satisfies Summary }
-      if (path === '/v1/coach/settings') return { json: { email: 'head@example.test', displayName: 'Rahul Mehra', theme: 'system', weightUnit: 'kg', timeZone: 'Asia/Kolkata', photoUrl: null } satisfies Settings }
+      if (path === '/v1/coach/summary')
+        return {
+          json: {
+            clients: this.active().length,
+            coaches: this.role === 'head_coach' ? 3 : null,
+            programs: 0,
+            needsAttention: 0,
+            unreadNotifications: 0,
+          } satisfies Summary,
+        }
+      if (path === '/v1/coach/settings')
+        return {
+          json: {
+            email: 'head@example.test',
+            displayName: 'Rahul Mehra',
+            theme: 'system',
+            weightUnit: 'kg',
+            timeZone: 'Asia/Kolkata',
+            photoUrl: null,
+          } satisfies Settings,
+        }
       if (path === '/v1/coach/notifications') return { json: { notifications: [] } }
-      if (path === '/v1/coach/invitations/mine' || path === '/v1/coach/invitations') return { json: { invitations: [] } }
+      if (path === '/v1/coach/invitations/mine' || path === '/v1/coach/invitations')
+        return { json: { invitations: [] } }
       if (path === '/v1/coach/coaches') {
-        if (this.role !== 'head_coach') return { status: 403, json: { error: { code: 'FORBIDDEN', message: 'x' } } }
+        if (this.role !== 'head_coach')
+          return { status: 403, json: { error: { code: 'FORBIDDEN', message: 'x' } } }
         if (url.searchParams.get('status') === 'deactivated') {
-          const left: CoachMember[] = [{ id: 'm9', userId: 'u9', role: 'coach', status: 'deactivated', displayName: 'Priya Nair', email: 'priya@example.test', clientCount: 0, deactivatedAt: '2026-11-12T08:00:00.000Z' }]
+          const left: CoachMember[] = [
+            {
+              id: 'm9',
+              userId: 'u9',
+              role: 'coach',
+              status: 'deactivated',
+              displayName: 'Priya Nair',
+              email: 'priya@example.test',
+              clientCount: 0,
+              deactivatedAt: '2026-11-12T08:00:00.000Z',
+            },
+          ]
           return { json: { coaches: left, counts: { active: 3, deactivated: 1 } } }
         }
         const people: CoachMember[] = [
-          { id: 'm1', userId: 'u1', role: 'head_coach', status: 'active', displayName: 'Rahul Mehra', email: 'head@example.test', clientCount: 0 },
-          { id: 'm2', userId: 'u2', role: 'coach', status: 'active', displayName: 'Neha Kapoor', email: 'neha@example.test', clientCount: this.active().filter((c) => c.coach?.userId === 'u2').length },
-          { id: 'm3', userId: 'u3', role: 'coach', status: 'active', displayName: 'Arjun Rao', email: 'arjun@example.test', clientCount: this.active().filter((c) => c.coach?.userId === 'u3').length },
+          {
+            id: 'm1',
+            userId: 'u1',
+            role: 'head_coach',
+            status: 'active',
+            displayName: 'Rahul Mehra',
+            email: 'head@example.test',
+            clientCount: 0,
+          },
+          {
+            id: 'm2',
+            userId: 'u2',
+            role: 'coach',
+            status: 'active',
+            displayName: 'Neha Kapoor',
+            email: 'neha@example.test',
+            clientCount: this.active().filter((c) => c.coach?.userId === 'u2').length,
+          },
+          {
+            id: 'm3',
+            userId: 'u3',
+            role: 'coach',
+            status: 'active',
+            displayName: 'Arjun Rao',
+            email: 'arjun@example.test',
+            clientCount: this.active().filter((c) => c.coach?.userId === 'u3').length,
+          },
         ]
         return { json: { coaches: people, counts: { active: 3, deactivated: 1 } } }
       }
@@ -244,23 +872,59 @@ export class FakeApi {
         const q = (url.searchParams.get('q') ?? '').toLowerCase()
         const limit = Number(url.searchParams.get('limit') ?? 100)
         const offset = Number(url.searchParams.get('offset') ?? 0)
-        const rows = this.active().filter((c) => c.coach?.userId === coachClients[1] && (c.name ?? '').toLowerCase().includes(q))
-        return { json: { total: rows.length, clients: rows.slice(offset, offset + limit).map((c) => ({ userId: c.userId, name: c.name, goal: c.goal, since: c.startedAt })) } }
+        const rows = this.active().filter(
+          (c) => c.coach?.userId === coachClients[1] && (c.name ?? '').toLowerCase().includes(q),
+        )
+        return {
+          json: {
+            total: rows.length,
+            clients: rows
+              .slice(offset, offset + limit)
+              .map((c) => ({ userId: c.userId, name: c.name, goal: c.goal, since: c.startedAt })),
+          },
+        }
       }
       const coachInvited = /^\/v1\/coach\/coaches\/([^/]+)\/invited-clients$/.exec(path)
       if (coachInvited?.[1]) {
         const q = (url.searchParams.get('q') ?? '').toLowerCase()
-        const rows = this.invited.filter((i) => i.coach?.userId === coachInvited[1] && `${i.name ?? ''} ${i.email}`.toLowerCase().includes(q))
-        return { json: { total: rows.length, clients: rows.map((i) => ({ invitationId: i.invitationId, name: i.name, email: i.email, status: i.status, sentAt: i.startedAt, expiresAt: i.expiresAt })) } }
+        const rows = this.invited.filter(
+          (i) =>
+            i.coach?.userId === coachInvited[1] && `${i.name ?? ''} ${i.email}`.toLowerCase().includes(q),
+        )
+        return {
+          json: {
+            total: rows.length,
+            clients: rows.map((i) => ({
+              invitationId: i.invitationId,
+              name: i.name,
+              email: i.email,
+              status: i.status,
+              sentAt: i.startedAt,
+              expiresAt: i.expiresAt,
+            })),
+          },
+        }
       }
       if (path === '/v1/coach/clients') return { json: this.list(url) }
       if (path === '/v1/coach/clients/counts') {
-        const counts: ClientCounts = { active: this.active().length, invited: this.invited.length, archived: this.clients.filter((c) => c.status === 'archived').length }
+        const counts: ClientCounts = {
+          active: this.active().length,
+          invited: this.invited.length,
+          archived: this.clients.filter((c) => c.status === 'archived').length,
+        }
         return { json: counts }
       }
       if (path === '/v1/coach/clients/overview') return { json: this.overview() }
-      if (path === '/v1/coach/tags') return { json: { tags: TAGS.map((t) => ({ ...t, clientCount: this.active().filter((c) => c.tags.some((x) => x.id === t.id)).length })) } }
-      const calendar = /^\/v1\/coach\/clients\/([^/]+)\/calendar$/.exec(path)
+      if (path === '/v1/coach/tags')
+        return {
+          json: {
+            tags: TAGS.map((t) => ({
+              ...t,
+              clientCount: this.active().filter((c) => c.tags.some((x) => x.id === t.id)).length,
+            })),
+          },
+        }
+      const calendar = /^\/v1\/coach\/clients\/([^/]+)\/calendar\/overview$/.exec(path)
       if (calendar?.[1]) return { json: this.calendar(url.searchParams.get('from') ?? AS_OF, url.searchParams.get('to') ?? AS_OF) }
       const detail = /^\/v1\/coach\/clients\/([^/]+)$/.exec(path)
       const known = detail?.[1] ? this.clients.find((c) => c.userId === detail[1]) : undefined
@@ -268,7 +932,9 @@ export class FakeApi {
       const services = /^\/v1\/coach\/clients\/([^/]+)\/services$/.exec(path)
       if (services?.[1]) {
         const s = this.services.get(services[1])
-        return s ? { json: { services: s } } : { status: 404, json: { error: { code: 'NOT_FOUND', message: 'x' } } }
+        return s
+          ? { json: { services: s } }
+          : { status: 404, json: { error: { code: 'NOT_FOUND', message: 'x' } } }
       }
     }
     if (method === 'PATCH') {
@@ -285,7 +951,18 @@ export class FakeApi {
       if (path === '/v1/coach/clients') {
         const userId = `c${300 + this.next++}`
         const coachId = typeof body.coachUserId === 'string' ? body.coachUserId : 'u1'
-        const added = this.build({ name: `${String(body.firstName)} ${String(body.lastName)}`, coach: coachId === 'u2' || coachId === 'u3' ? coachId : null, t30: null, n30: null, next: null, touch: 0, joined: '2026-11-27' }, userId)
+        const added = this.build(
+          {
+            name: `${String(body.firstName)} ${String(body.lastName)}`,
+            coach: coachId === 'u2' || coachId === 'u3' ? coachId : null,
+            t30: null,
+            n30: null,
+            next: null,
+            touch: 0,
+            joined: '2026-11-27',
+          },
+          userId,
+        )
         this.clients.push(added)
         return { status: 201, json: { client: { userId } } }
       }
@@ -297,8 +974,21 @@ export class FakeApi {
         row.startedAt = '2026-11-27T05:00:00.000Z'
         row.expiresAt = '2026-12-04T05:00:00.000Z'
         this.invited.push(row)
-        const invitation: ClientInvitation = { id, email: row.email, invitedName: name, coachUserId: coachId, status: 'pending', sentAt: row.startedAt, expiresAt: row.expiresAt, resendCount: 0, services: body.services as ClientServices }
-        return { status: 201, json: { invitation, delivery: 'link', inviteLink: `https://app.e2e.test/join?token=${id}` } }
+        const invitation: ClientInvitation = {
+          id,
+          email: row.email,
+          invitedName: name,
+          coachUserId: coachId,
+          status: 'pending',
+          sentAt: row.startedAt,
+          expiresAt: row.expiresAt,
+          resendCount: 0,
+          services: body.services as ClientServices,
+        }
+        return {
+          status: 201,
+          json: { invitation, delivery: 'link', inviteLink: `https://app.e2e.test/join?token=${id}` },
+        }
       }
       const inv = /^\/v1\/coach\/client-invitations\/([^/]+)\/(resend|cancel|simulate-accept)$/.exec(path)
       if (inv?.[1] && inv[2]) {
@@ -307,12 +997,29 @@ export class FakeApi {
         if (inv[2] === 'resend') {
           row.status = 'pending'
           row.resendCount += 1
-          return { json: { invitation: { id: row.invitationId, status: 'pending', expiresAt: row.expiresAt }, delivery: 'link', inviteLink: `https://app.e2e.test/join?token=${row.invitationId}-again` } }
+          return {
+            json: {
+              invitation: { id: row.invitationId, status: 'pending', expiresAt: row.expiresAt },
+              delivery: 'link',
+              inviteLink: `https://app.e2e.test/join?token=${row.invitationId}-again`,
+            },
+          }
         }
         this.invited = this.invited.filter((i) => i !== row)
         if (inv[2] === 'cancel') return { json: { ok: true } }
         const userId = `c${200 + this.next++}`
-        const added = this.build({ name: row.name ?? row.email, coach: row.coach?.userId === 'u2' ? 'u2' : null, t30: null, n30: null, next: null, touch: 0, joined: '2026-11-27' }, userId)
+        const added = this.build(
+          {
+            name: row.name ?? row.email,
+            coach: row.coach?.userId === 'u2' ? 'u2' : null,
+            t30: null,
+            n30: null,
+            next: null,
+            touch: 0,
+            joined: '2026-11-27',
+          },
+          userId,
+        )
         this.clients.push(added)
         return { json: { client: { userId } } }
       }
@@ -362,9 +1069,18 @@ export class FakeApi {
     const answer = this.answer(request.method(), url.pathname, url, body)
     if (!answer) {
       this.unhandled.push(`${request.method()} ${url.pathname}`)
-      return route.fulfill({ status: 404, headers: { ...CORS, 'content-type': 'application/json' }, body: JSON.stringify({ error: { code: 'NOT_FOUND', message: 'x' } }) })
+      return route.fulfill({
+        status: 404,
+        headers: { ...CORS, 'content-type': 'application/json' },
+        body: JSON.stringify({ error: { code: 'NOT_FOUND', message: 'x' } }),
+      })
     }
-    return route.fulfill({ status: answer.status ?? 200, headers: { ...CORS, 'content-type': 'application/json' }, body: JSON.stringify(answer.json) })
+    if (answer.status === 204) return route.fulfill({ status: 204, headers: CORS })
+    return route.fulfill({
+      status: answer.status ?? 200,
+      headers: { ...CORS, 'content-type': 'application/json' },
+      body: JSON.stringify(answer.json),
+    })
   }
 
   /** Starts answering for the API's address on this page. */

@@ -87,7 +87,7 @@ export async function loadSummaries(q: Queryable, clientIds: string[], now: Date
   const [activities, meals, targets, events] = await Promise.all([
     q.query<Activity & { client: string }>(
       `select client_user_id::text as client, day::text as day, type, status, position, title from coach.calendar_activities
-        where gym_id = coach.current_gym_id() and client_user_id = any($1::uuid[]) and type in ('workout', 'rest', 'meal') and day >= $2::date and day <= $3::date
+        where gym_id = coach.current_gym_id() and client_user_id = any($1::uuid[]) and published_at is not null and deleted_at is null and type in ('workout', 'rest', 'meal') and day >= $2::date and day <= $3::date
         order by day, position`,
       [ids, joinFrom, planTo],
     ),
@@ -181,14 +181,14 @@ export async function loadLight(q: Queryable, clientIds: string[], now: Date): P
               (min(a.day) filter (where a.status = 'planned' and a.day < t.as_of))::text as oldest_due,
               (min(a.day) filter (where a.status = 'planned' and a.day >= t.as_of))::text as next_workout
          from ${t}
-         join coach.calendar_activities a on a.gym_id = coach.current_gym_id() and a.client_user_id = t.client and a.type = 'workout' and a.day >= t.joined_on and a.day <= t.as_of + ${MAX_FUTURE_DAYS}
+         join coach.calendar_activities a on a.gym_id = coach.current_gym_id() and a.client_user_id = t.client and a.type = 'workout' and a.published_at is not null and a.deleted_at is null and a.day >= t.joined_on and a.day <= t.as_of + ${MAX_FUTURE_DAYS}
         group by a.client_user_id`,
       [ids, asOfs, joined],
     ),
     q.query<Activity & { client: string }>(
       `select a.client_user_id::text as client, a.day::text as day, a.type, a.status
          from ${t}
-         join coach.calendar_activities a on a.gym_id = coach.current_gym_id() and a.client_user_id = t.client and a.type = 'workout'
+         join coach.calendar_activities a on a.gym_id = coach.current_gym_id() and a.client_user_id = t.client and a.type = 'workout' and a.published_at is not null and a.deleted_at is null
           and a.day >= greatest(t.joined_on, t.as_of - 29) and a.day <= t.as_of`,
       [ids, asOfs, joined],
     ),

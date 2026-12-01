@@ -24,20 +24,22 @@
 
 -- ---------------------------------------------------------------------------------------------------------
 -- The plan version the phone compares (C8), built from coach.client_plan_versions: one entry per gym where the
--- client is active, e.g. '3f2a...:5'. The gym id is part of the text, so adding or removing a gym changes it and an
--- old value cannot come back. '0' when the client has no active link, so it equals what client_workouts_v1 says
--- for the empty answer.
+-- client is ACTIVE (an active link and an active gym client), e.g. '3f2a...:5'; a gym with no version row yet
+-- counts as 0. The gym id is part of the text, so a link that starts or ends, or a gym that comes or goes, changes
+-- it by itself, and an old value cannot come back. '0' when the client has no active link, so it equals what
+-- client_workouts_v1 says for the empty answer.
 -- ---------------------------------------------------------------------------------------------------------
 create or replace function coach.client_plan_version_v1(p_client_user_id uuid) returns text
 language sql stable security definer set search_path = pg_catalog, pg_temp as $$
   select coalesce((
-    select pg_catalog.string_agg(v.gym_id::text || ':' || v.version::text, ',' order by v.gym_id)
-      from coach.client_plan_versions v
-     where v.client_user_id = p_client_user_id
-       and exists (
-         select 1 from coach.client_links l
-           join coach.gym_clients c on c.gym_id = l.gym_id and c.client_user_id = l.client_user_id and c.status = 'active'
-          where l.gym_id = v.gym_id and l.client_user_id = v.client_user_id and l.status = 'active')
+    select pg_catalog.string_agg(g.gym_id::text || ':' || coalesce(v.version, 0)::text, ',' order by g.gym_id)
+      from (
+        select distinct l.gym_id
+          from coach.client_links l
+          join coach.gym_clients c on c.gym_id = l.gym_id and c.client_user_id = l.client_user_id and c.status = 'active'
+         where l.client_user_id = p_client_user_id and l.status = 'active'
+      ) g
+      left join coach.client_plan_versions v on v.gym_id = g.gym_id and v.client_user_id = p_client_user_id
   ), '0')
 $$;
 revoke all on function coach.client_plan_version_v1(uuid) from public;
@@ -54,7 +56,8 @@ on conflict (gym_id, client_user_id) do nothing;
 -- Bump helper for the triggers below: the same upsert as coach.bump_plan_version, for many (gym, client) pairs at
 -- once, given as a jsonb array of {"g": gym id, "c": client id}. It skips a client who no longer exists in that gym
 -- (the version row has a foreign key to gym_clients) and does nothing while coach.defer_plan_bump = 'on', because
--- then the program API raises each client's version once itself at the end (P4).
+-- then the program API raises each client's version once itself at the end (P4). One raise per client per
+-- transaction at most.
 -- ---------------------------------------------------------------------------------------------------------
 create or replace function coach.bump_client_plan_versions(p_pairs jsonb) returns void
 language sql security definer set search_path = pg_catalog, pg_temp as $$
@@ -65,6 +68,9 @@ language sql security definer set search_path = pg_catalog, pg_temp as $$
      and coalesce(pg_catalog.current_setting('coach.defer_plan_bump', true), '') <> 'on'
      and exists (select 1 from coach.gym_clients gc where gc.gym_id = t.g and gc.client_user_id = t.c)
   on conflict (gym_id, client_user_id) do update set version = v.version + 1, changed_at = pg_catalog.now()
+    -- a row already raised in this transaction (by coach.bump_plan_version or an earlier trigger below) is not
+    -- raised again: the phone sees only the committed result, so one raise per transaction is enough
+    where not (v.xmin = pg_catalog.pg_current_xact_id()::pg_catalog.xid)
 $$;
 revoke all on function coach.bump_client_plan_versions(jsonb) from public;
 
@@ -136,56 +142,36 @@ create trigger plan_version_update after update on coach.exercise_sets
 create trigger plan_version_delete after delete on coach.exercise_sets
   referencing old table as old_rows for each statement execute function coach.plan_version_sets();
 
--- gym_clients: what the phone sees of it is the client's status and the two switches it is told about
+-- gym_clients (update only: a new or removed client changes the list of gyms in the version text itself): what the phone sees of it is the client's status and the two switches it is told about
 -- (training and autonomy). Any other column (goal, tags, nutrition switch, updated_at) is not a change.
 create or replace function coach.plan_version_gym_clients() returns trigger
 language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
 begin
-  if tg_op = 'INSERT' then
-    perform coach.bump_client_plan_versions((select jsonb_agg(jsonb_build_object('g', gym_id, 'c', client_user_id)) from new_rows));
-  elsif tg_op = 'DELETE' then
-    perform coach.bump_client_plan_versions((select jsonb_agg(jsonb_build_object('g', gym_id, 'c', client_user_id)) from old_rows));
-  else
-    perform coach.bump_client_plan_versions((
-      select jsonb_agg(jsonb_build_object('g', n.gym_id, 'c', n.client_user_id))
-        from new_rows n join old_rows o on o.gym_id = n.gym_id and o.client_user_id = n.client_user_id
-       where (n.status, n.training_enabled, n.autonomy_enabled) is distinct from (o.status, o.training_enabled, o.autonomy_enabled)));
-  end if;
+  perform coach.bump_client_plan_versions((
+    select jsonb_agg(jsonb_build_object('g', n.gym_id, 'c', n.client_user_id))
+      from new_rows n join old_rows o on o.gym_id = n.gym_id and o.client_user_id = n.client_user_id
+     where (n.status, n.training_enabled, n.autonomy_enabled) is distinct from (o.status, o.training_enabled, o.autonomy_enabled)));
   return null;
 end
 $$;
 revoke all on function coach.plan_version_gym_clients() from public;
-create trigger plan_version_insert after insert on coach.gym_clients
-  referencing new table as new_rows for each statement execute function coach.plan_version_gym_clients();
 create trigger plan_version_update after update on coach.gym_clients
   referencing old table as old_rows new table as new_rows for each statement execute function coach.plan_version_gym_clients();
-create trigger plan_version_delete after delete on coach.gym_clients
-  referencing old table as old_rows for each statement execute function coach.plan_version_gym_clients();
 
--- client_links: who the coach is and when the link started or ended.
+-- client_links (update only, same reason): who the coach is and when the link started or ended.
 create or replace function coach.plan_version_links() returns trigger
 language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
 begin
-  if tg_op = 'INSERT' then
-    perform coach.bump_client_plan_versions((select jsonb_agg(jsonb_build_object('g', gym_id, 'c', client_user_id)) from new_rows));
-  elsif tg_op = 'DELETE' then
-    perform coach.bump_client_plan_versions((select jsonb_agg(jsonb_build_object('g', gym_id, 'c', client_user_id)) from old_rows));
-  else
-    perform coach.bump_client_plan_versions((
-      select jsonb_agg(jsonb_build_object('g', n.gym_id, 'c', n.client_user_id))
-        from new_rows n join old_rows o on o.id = n.id
-       where (n.gym_id, n.coach_user_id, n.status, n.started_at, n.ended_at) is distinct from (o.gym_id, o.coach_user_id, o.status, o.started_at, o.ended_at)));
-  end if;
+  perform coach.bump_client_plan_versions((
+    select jsonb_agg(jsonb_build_object('g', n.gym_id, 'c', n.client_user_id))
+      from new_rows n join old_rows o on o.id = n.id
+     where (n.gym_id, n.coach_user_id, n.status, n.started_at, n.ended_at) is distinct from (o.gym_id, o.coach_user_id, o.status, o.started_at, o.ended_at)));
   return null;
 end
 $$;
 revoke all on function coach.plan_version_links() from public;
-create trigger plan_version_insert after insert on coach.client_links
-  referencing new table as new_rows for each statement execute function coach.plan_version_links();
 create trigger plan_version_update after update on coach.client_links
   referencing old table as old_rows new table as new_rows for each statement execute function coach.plan_version_links();
-create trigger plan_version_delete after delete on coach.client_links
-  referencing old table as old_rows for each statement execute function coach.plan_version_links();
 
 -- A gym's own exercise (coach.exercises): a change to its name, equipment or video, or its deletion, is a change
 -- for every client with a workout that uses it. (A new exercise is used by nobody yet. Deleting one also sets

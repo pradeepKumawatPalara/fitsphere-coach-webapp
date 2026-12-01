@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createHarness, only, type Harness } from './harness.ts'
 
-// Task D06.1, slice 1: GET /v1/coach/clients/:id/calendar (read only). Synthetic data only.
+// Task D06.1, slice 1: GET /v1/coach/clients/:id/calendar/overview (read only). Synthetic data only.
 // "Now" is Fri 27 Nov 2026, 05:00 UTC = 10:30 in Kolkata.
 const NOW = new Date('2026-11-27T05:00:00Z')
 
@@ -25,7 +25,7 @@ type Calendar = {
   trainings: { programName: string; startDate: string }[]
 }
 
-describe('GET /v1/coach/clients/:id/calendar', () => {
+describe('GET /v1/coach/clients/:id/calendar/overview', () => {
   let h: Harness
   let head: { userId: string; token: string; gymId: string }
   let otherHead: { userId: string; token: string; gymId: string }
@@ -57,7 +57,7 @@ describe('GET /v1/coach/clients/:id/calendar', () => {
       await h.pglite.query('insert into coach.exercise_sets (gym_id, workout_exercise_id, position, reps, weight_grams) values ($1, $2, $3, $4, $5)', [head.gymId, only(e.rows).id, i, reps, grams])
     }
   }
-  const url = (key: string, from: string, to: string) => `/v1/coach/clients/${id[key]}/calendar?from=${from}&to=${to}`
+  const url = (key: string, from: string, to: string) => `/v1/coach/clients/${id[key]}/calendar/overview?from=${from}&to=${to}`
 
   beforeAll(async () => {
     h = await createHarness({ now: NOW })
@@ -129,8 +129,8 @@ describe('GET /v1/coach/clients/:id/calendar', () => {
       await h.get(url('rohan', '2026-11-23', '2026-11-29'), neha.token), // a coach asking for another coach's client
       await h.get(url('aisha', '2026-11-23', '2026-11-29'), otherHead.token), // another gym's head coach
       await h.get(url('stranger', '2026-11-23', '2026-11-29'), head.token), // another gym's client
-      await h.get('/v1/coach/clients/6b6f0a3e-0000-4000-8000-000000000001/calendar?from=2026-11-23&to=2026-11-29', head.token),
-      await h.get('/v1/coach/clients/not-an-id/calendar?from=2026-11-23&to=2026-11-29', head.token),
+      await h.get('/v1/coach/clients/6b6f0a3e-0000-4000-8000-000000000001/calendar/overview?from=2026-11-23&to=2026-11-29', head.token),
+      await h.get('/v1/coach/clients/not-an-id/calendar/overview?from=2026-11-23&to=2026-11-29', head.token),
     ]
     for (const res of denied) expect(res.statusCode).toBe(404)
     expect(new Set(denied.map((r) => r.body)).size).toBe(1)
@@ -142,7 +142,7 @@ describe('GET /v1/coach/clients/:id/calendar', () => {
 
   it('refuses a missing, malformed, reversed or too long range', async () => {
     for (const query of ['', '?from=2026-11-23', '?from=23-11-2026&to=2026-11-29', '?from=2026-11-29&to=2026-11-23', '?from=2026-01-01&to=2026-12-31']) {
-      const res = await h.get(`/v1/coach/clients/${id.aisha}/calendar${query}`, head.token)
+      const res = await h.get(`/v1/coach/clients/${id.aisha}/calendar/overview${query}`, head.token)
       expect(res.statusCode, query).toBe(400)
       expect(h.errorCode(res)).toBe('VALIDATION_FAILED')
     }

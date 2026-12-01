@@ -9,6 +9,22 @@ import { effectiveStatus, type Activity } from './status.ts'
  * pass `firstPlanDay` when only a part of them is loaded.
  */
 export function trainingPercent(activities: readonly Activity[], asOf: Day, days: number, joinedOn: Day, firstPlanDay?: Day | null): number | null {
+  const counts = trainingCounts(activities, asOf, days, joinedOn, firstPlanDay)
+  return counts ? percent(counts.done, counts.counted) : null
+}
+
+/**
+ * The two numbers behind trainingPercent: workouts done and workouts counted (done + missed + due) in the
+ * window. Null when the client has no workout at all. The Needs-attention alerts (CW-ADR-039) use `counted`
+ * to leave out a window with too few workouts to judge.
+ */
+export function trainingCounts(
+  activities: readonly Activity[],
+  asOf: Day,
+  days: number,
+  joinedOn: Day,
+  firstPlanDay?: Day | null,
+): { done: number; counted: number } | null {
   const workouts = activities.filter((a) => a.type === 'workout')
   const first = firstPlanDay ?? workouts.reduce<Day | null>((min, a) => (min === null || a.day < min ? a.day : min), null)
   if (first === null) return null
@@ -24,5 +40,5 @@ export function trainingPercent(activities: readonly Activity[], asOf: Day, days
     counted += 1
     if (status === 'done') done += 1
   }
-  return percent(done, counted)
+  return { done, counted }
 }

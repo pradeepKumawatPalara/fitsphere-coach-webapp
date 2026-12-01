@@ -6,6 +6,8 @@ Nothing here is a migration and none of it must ever run against production (CW-
 |---|---|
 | `simulated-accept.sql` | Installs `coach_dev.simulate_client_account`, which the "Simulate accept" menu item uses to make a fake client account |
 | `remove-simulated-accept.sql` | Removes it again |
+| `link-test-client.sql` | Installs `coach_dev.link_test_client(client email, coach email)`: makes an existing FitSphere test account an active client of a coach and adds three published entries (rest, two workouts with real exercise codes), so the phone's Workout tab can be tried (ask C1) |
+| `remove-link-test-client.sql` | Removes it again (`npm run dev:uninstall-link`) |
 
 ## Use
 1. In `api/`: `npm run dev:install` (needs `DATABASE_URL`, the owner login, in `api/.env`).

@@ -10,7 +10,7 @@ import { server } from '@/test/server'
 import type { CalendarActivity, ClientCalendar } from '@/lib/api'
 
 const signedIn = () => createFakeAuth({ accessToken: 'token', email: 'head@example.test' })
-const CALENDAR_URL = `${API}/v1/coach/clients/${CLIENT_ID}/calendar`
+const CALENDAR_URL = `${API}/v1/coach/clients/${CLIENT_ID}/calendar/overview`
 
 const activity = (over: Partial<CalendarActivity> & { id: string; day: string }): CalendarActivity => ({
   type: 'workout',

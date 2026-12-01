@@ -219,7 +219,7 @@ describe('log in', () => {
     await user.type(await screen.findByLabelText('Email'), 'head@example.test')
     await user.type(screen.getByLabelText('Password'), 'longenough1')
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
-    expect(await heading('Dashboard')).toBeInTheDocument()
+    expect(await heading('Needs attention')).toBeInTheDocument()
   })
 
   it('points an unconfirmed email to the page that resends the link', async () => {
@@ -352,6 +352,8 @@ describe('forgot and reset password', () => {
 describe('name your team', () => {
   it('creates the team and opens the dashboard as head coach', async () => {
     let created = false
+    // the menu summary and settings the dashboard loads (a new team has no clients yet)
+    mockMe(noTeam)
     server.use(
       http.get(`${API}/v1/coach/me`, () => HttpResponse.json(created ? headCoach : noTeam)),
       http.post(`${API}/v1/coach/team`, async ({ request }) => {
@@ -370,6 +372,32 @@ describe('name your team', () => {
     expect(await screen.findByRole('heading', { name: "Let's set up Iron Gym" })).toBeInTheDocument()
   })
 
+  it('keeps the team and the head coach role after a page refresh', async () => {
+    // The role lives on the server (coach.gym_members), read again through GET /v1/coach/me on every load.
+    let created = false
+    mockMe(noTeam)
+    server.use(
+      http.get(`${API}/v1/coach/me`, () => HttpResponse.json(created ? headCoach : noTeam)),
+      http.post(`${API}/v1/coach/team`, () => {
+        created = true
+        return HttpResponse.json({ team: { id: 'g1', name: 'Iron Gym', role: 'head_coach' } }, { status: 201 })
+      }),
+    )
+    const auth = createFakeAuth({ accessToken: 't', email: 'head@example.test' })
+    const first = renderApp('/welcome', auth)
+    const user = userEvent.setup()
+    await user.type(await screen.findByLabelText('Team name'), 'Iron Gym')
+    await user.click(screen.getByRole('button', { name: 'Create team' }))
+    expect(await heading("Let's set up Iron Gym")).toBeInTheDocument()
+    first.unmount()
+
+    // A refresh: new router, empty query cache, same signed-in session.
+    renderApp('/dashboard', auth)
+    expect(await heading("Let's set up Iron Gym")).toBeInTheDocument()
+    expect(screen.getByText("You're the head coach")).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /^Coaches/ })).toBeInTheDocument()
+  })
+
   it('requires a team name', async () => {
     mockMe(noTeam)
     renderApp('/welcome', createFakeAuth({ accessToken: 't', email: 'new@example.test' }))
@@ -382,7 +410,7 @@ describe('name your team', () => {
     mockMe(headCoach)
     renderApp('/welcome', createFakeAuth({ accessToken: 't', email: 'head@example.test' }))
     await waitFor(async () =>
-      expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument(),
+      expect(await screen.findByRole('heading', { name: 'Needs attention' })).toBeInTheDocument(),
     )
   })
 })

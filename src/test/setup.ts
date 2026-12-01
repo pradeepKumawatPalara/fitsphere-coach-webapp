@@ -3,6 +3,7 @@ import * as jestDomMatchers from '@testing-library/jest-dom/matchers'
 import { cleanup, configure } from '@testing-library/react'
 import * as axeMatchers from 'vitest-axe/matchers'
 
+import { forgetProgramFilters } from '@/features/programs/filters-memory'
 import { server } from './server'
 
 expect.extend(jestDomMatchers)
@@ -22,7 +23,8 @@ if (typeof Element.prototype.hasPointerCapture !== 'function') {
     releasePointerCapture: () => undefined,
   })
 }
-if (typeof Element.prototype.scrollIntoView !== 'function') Object.assign(Element.prototype, { scrollIntoView: () => undefined })
+if (typeof Element.prototype.scrollIntoView !== 'function')
+  Object.assign(Element.prototype, { scrollIntoView: () => undefined })
 if (typeof window.matchMedia !== 'function') {
   Object.assign(window, {
     matchMedia: (query: string) => ({
@@ -40,6 +42,8 @@ if (typeof window.matchMedia !== 'function') {
 
 // Public settings the app needs to start (the same four VITE_ names as .env.example).
 beforeEach(() => {
+  // the Programs page remembers its filters in memory; each test starts as after a reload
+  forgetProgramFilters()
   vi.stubEnv('VITE_APP_ENV', 'development')
   vi.stubEnv('VITE_API_BASE_URL', 'https://coach-api.test')
   vi.stubEnv('VITE_SUPABASE_URL', 'https://project.supabase.test')

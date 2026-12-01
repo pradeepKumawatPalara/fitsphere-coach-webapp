@@ -39,7 +39,7 @@ function useRanges(clientId: string, ranges: { from: Day; to: Day }[]) {
     queries: ranges.map((r) => ({
       queryKey: ['calendar', clientId, r.from, r.to] as const,
       queryFn: () =>
-        api.get<ClientCalendar>(`/v1/coach/clients/${clientId}/calendar?from=${r.from}&to=${r.to}`),
+        api.get<ClientCalendar>(`/v1/coach/clients/${clientId}/calendar/overview?from=${r.from}&to=${r.to}`),
     })),
   })
 }

@@ -1,11 +1,11 @@
-# CW-ADR-038 · Needs-attention alert rules, snooze and the "Showing" switcher
+# CW-ADR-039 · Needs-attention alert rules, snooze and the "Showing" switcher
 
 | | |
 |---|---|
 | **Status** | 🟡 Proposed |
 | **Build authorised** | 1 Dec 2026: the user relayed that the product owner approved the draft rules of section 1 "as recommended", and asked for every other recommendation in this file to be followed. The approver's name and date are not recorded yet, so the status stays 🟡 Proposed until the owner adds them (same as CW-ADR-029). |
 | **Confirmed by the user** | 1 Dec 2026, after the build: C2 (show only "No food logged" when both would fire), C3 ("Program ending soon" after D08.3 and D09.1), D1 (thresholds screen after the MVP), D2 (design v2), D3 (keep "Head coach" for now). Sections 3 to 5 (snooze, switcher, tiles, old needs) were not answered and stay as recommended until confirmed. |
-| **Log entry** | CW-D-38 in `docs/DECISIONS.md` |
+| **Log entry** | CW-D-39 in `docs/DECISIONS.md` |
 | **Date** | 1 Dec 2026 |
 | **Owner / approver** | Business owner *(name and approval date to be filled in)* |
 | **Scope** | Task D09.2: the alert rules behind the Dashboard's Needs attention (CQ-31 in the daily plan sheet, open question 4 in the requirements), their thresholds and windows, snooze, the row menu, the tiles and the "Showing" coach switcher. Answers part of F-05. |

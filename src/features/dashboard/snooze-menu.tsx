@@ -14,7 +14,7 @@ import { ApiRequestError } from '@/lib/api'
 import { MAX_SNOOZE_DAYS, addDays, shortDate, snoozeChoices } from './alerts'
 
 // The clock icon of design "01b" B: hide one client's alerts from you until a day, with Undo in the toast.
-// A snooze is yours alone and ends at 00:00 of the chosen day in the gym's time zone (CW-ADR-038).
+// A snooze is yours alone and ends at 00:00 of the chosen day in the gym's time zone (CW-ADR-039).
 
 const errorText = (error: unknown) =>
   error instanceof ApiRequestError && error.status === 404 ? 'This client is no longer yours to snooze.' : 'We could not snooze this client. Try again.'

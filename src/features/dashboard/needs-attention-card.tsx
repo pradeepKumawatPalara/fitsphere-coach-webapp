@@ -41,7 +41,7 @@ export type RowActions = {
 type Props = { scope: DashboardScope; timeZone: string; actions: RowActions }
 
 /**
- * "Needs attention" as a list (design Main2, filters and snooze from "01b" A and B; task D09.2, CW-ADR-038):
+ * "Needs attention" as a list (design Main2, filters and snooze from "01b" A and B; task D09.2, CW-ADR-039):
  * the clients the alert rules flag, the most urgent first. The count on each filter is the number of rows it
  * shows (FUNC-021). Snoozed clients are left out and listed on their own behind "Show N snoozed clients".
  */

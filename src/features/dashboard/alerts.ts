@@ -1,7 +1,7 @@
 import type { AlertKey, ClientAlert } from '@/lib/api'
 import type { Pill } from '@/features/clients/client-types'
 
-// Words for the Needs-attention alerts (D09.2, CW-ADR-038) and the snooze choices of design "01b" B.
+// Words for the Needs-attention alerts (D09.2, CW-ADR-039) and the snooze choices of design "01b" B.
 // The text always says what is wrong, so colour is never the only signal.
 
 /** Most urgent first, as the API orders them. */

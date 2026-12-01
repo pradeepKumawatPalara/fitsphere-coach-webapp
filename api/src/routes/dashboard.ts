@@ -11,7 +11,7 @@ import { accessibleClient, audit } from './client-access.ts'
 import { loadSummaries } from './client-summary.ts'
 import { CLIENT_FROM, DETAIL_SELECT, toItem, type Row } from './clients.ts'
 
-// The Dashboard's Needs attention (task D09.2, decision CW-ADR-038, design board "01 · Dashboard | 2" and
+// The Dashboard's Needs attention (task D09.2, decision CW-ADR-039, design board "01 · Dashboard | 2" and
 // "01b" A and B). A coach sees only their own clients, the head coach the whole gym or one coach of it (the
 // "Showing" switcher); a coach who names another coach gets nobody, as on the Clients list.
 //
@@ -20,7 +20,7 @@ import { CLIENT_FROM, DETAIL_SELECT, toItem, type Row } from './clients.ts'
 //   DELETE /v1/coach/clients/:id/snooze    show them again now
 //
 // A snooze belongs to the person who set it: it hides all of that client's alerts from them alone, until
-// 00:00 of the chosen day in the gym's time zone, at most 30 days ahead (CW-ADR-038, section 3).
+// 00:00 of the chosen day in the gym's time zone, at most 30 days ahead (CW-ADR-039, section 3).
 
 const DEFAULT_ZONE = 'Asia/Kolkata'
 const MAX_SNOOZE_DAYS = 30

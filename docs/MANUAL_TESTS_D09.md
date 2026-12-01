@@ -1,6 +1,6 @@
 # Manual tests · D09.2 (Dashboard: Needs attention)
 
-Written for the person who signs this task off. D09.2 stays "awaiting your test" on `docs/FEATURE_BOARD.md` until every step below passes and you tell Claude so (release sign-off is a business decision on recorded evidence, GOV-016). The rules being tested are in `docs/adr/CW-ADR-038-needs-attention-alert-rules-and-snooze.md`.
+Written for the person who signs this task off. D09.2 stays "awaiting your test" on `docs/FEATURE_BOARD.md` until every step below passes and you tell Claude so (release sign-off is a business decision on recorded evidence, GOV-016). The rules being tested are in `docs/adr/CW-ADR-039-needs-attention-alert-rules-and-snooze.md`.
 
 ## 0. Before you start
 

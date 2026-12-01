@@ -3,7 +3,7 @@ import { ALERT_KEYS, DEFAULT_THRESHOLDS, alertRank, alertSettings, alertsOf, typ
 import type { Activity } from '../src/compliance/status.ts'
 import type { NutritionDay } from '../src/compliance/nutrition.ts'
 
-// Task D09.2: the Needs-attention alert rules of CW-ADR-038 (CQ-31). Every rule has a case where it fires
+// Task D09.2: the Needs-attention alert rules of CW-ADR-039 (CQ-31). Every rule has a case where it fires
 // at its threshold and a case just under it (FUNC-001, FUNC-002). Today is Fri 27 Nov 2026; synthetic data.
 const TODAY = '2026-11-27'
 const settings = alertSettings([])
@@ -42,7 +42,7 @@ function days(from: string, to: string, log: Omit<NutritionDay, 'day'>): Nutriti
 const keys = (f: AlertFacts) => alertsOf(f, settings).map((a) => a.key)
 const alert = (f: AlertFacts, key: AlertKey) => alertsOf(f, settings).find((a) => a.key === key)
 
-describe('the alert rules (CW-ADR-038)', () => {
+describe('the alert rules (CW-ADR-039)', () => {
   it('flags nobody who is on track', () => {
     expect(keys(facts())).toEqual([])
   })

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { ALERT_KEYS } from '../src/compliance/alerts.ts'
 import { createHarness, type Harness } from './harness.ts'
 
-// Task D09.2: GET /v1/coach/dashboard/alerts and the snooze, with one test client per rule (CW-ADR-038).
+// Task D09.2: GET /v1/coach/dashboard/alerts and the snooze, with one test client per rule (CW-ADR-039).
 // "Now" is Fri 27 Nov 2026, 10:30 in Kolkata. Synthetic data only.
 const NOW = new Date('2026-11-27T05:00:00Z')
 

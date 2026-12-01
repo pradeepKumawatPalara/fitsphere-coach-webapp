@@ -116,7 +116,7 @@ export type ClientOverview = {
   touchpoints: { met: number; of: number }
   needs: Record<NeedKey, number>
 }
-/** The Needs-attention alert rules of the Dashboard (D09.2, CW-ADR-038), most urgent first. */
+/** The Needs-attention alert rules of the Dashboard (D09.2, CW-ADR-039), most urgent first. */
 export type AlertKey =
   | 'missed_workouts_in_row'
   | 'training_due'
@@ -180,6 +180,186 @@ export type MyInvitation ={ id: string; teamName: string; role: string; expiresA
 
 export type NotificationItem = { id: string; kind: string; text: string; createdAt: string; read: boolean }
 
+// ---- programs (D08.3, CW-ADR-036) ----
+
+export type ProgramType = 'standard' | 'live'
+export type ProgramLevel = 'beginner' | 'intermediate' | 'advanced' | 'all'
+
+/** One card of the Programs page (GET /v1/coach/programs). */
+export type ProgramCard = {
+  id: string
+  name: string
+  description: string | null
+  type: ProgramType
+  level: ProgramLevel
+  /** A FitSphere template: read-only, used through "Use a copy". */
+  isTemplate: boolean
+  /** null when the owner has left the team. FitSphere for a template. */
+  owner: { userId: string | null; name: string | null; initials: string } | null
+  /** Standard only: the number of weeks. */
+  weeks: number | null
+  /** Standard only, and only once it has workouts: the fewest and most workout days in a week. */
+  daysPerWeek: { min: number; max: number } | null
+  activeClients: number
+  /** Up to 3 active clients' initials. */
+  clientInitials: string[]
+  /** The caller may edit, change settings of and archive it. */
+  canEdit: boolean
+  archived: boolean
+  createdAt: string
+}
+
+export type ProgramSettings = {
+  clientsCanComment: boolean
+  clientsCanMessageCoach: boolean
+  clientsCanUploadVideos: boolean
+  /** null = all past workouts; 0 = none. */
+  showPastDays: number | null
+  /** null = all upcoming; 7 = this week only. */
+  showUpcomingDays: number | null
+}
+
+export type ProgramDetail = ProgramCard & {
+  settings: ProgramSettings
+  weekList: Array<{ weekNo: number; name: string | null }>
+  /** "Send my changes to assigned clients" (P4). */
+  syncToClients: boolean
+  /** Active clients following the program who have not been sent its latest changes. */
+  pendingClients: number
+}
+
+/** A client the coach may assign a program to (GET /v1/coach/programs/:id/assignable). */
+export type ProgramAssignableClient = { userId: string; name: string | null; coachUserId: string | null; currentProgram: string | null; plannedAfter: number }
+
+/** One client on a program (GET /v1/coach/programs/:id/clients). */
+export type ProgramClient = {
+  trainingId: string
+  userId: string
+  name: string | null
+  startDate: string
+  week: number | null
+  ofWeeks: number | null
+  progress: number | null
+}
+
+// ---- exercises and workouts (Programs slice P2, CW-ADR-037) ----
+
+/** How an exercise is logged in the FitSphere app; decides which set fields the editor shows. */
+export type LogType =
+  | 'weight_reps'
+  | 'reps'
+  | 'time'
+  | 'time_only'
+  | 'weight_time'
+  | 'distance_time'
+  | 'cardio_machine'
+  | 'treadmill'
+  | (string & {})
+
+/** One result of GET /v1/coach/exercises: FitSphere's library or the gym's own. */
+export type ExerciseHit = {
+  code: string | null
+  customId: string | null
+  name: string
+  group: string | null
+  logType: LogType | null
+  equipment: string | null
+  primaryMuscle: string | null
+  videoUrl: string | null
+  source: 'fitsphere' | 'gym'
+  /** The movement pattern the gym wrote for this exercise. */
+  pattern: string | null
+}
+export type ExerciseSearch = {
+  exercises: ExerciseHit[]
+  equipment: Array<{ name: string; count: number }>
+  patterns: Array<{ name: string; count: number }>
+}
+
+export type WorkoutSet = {
+  reps: number | null
+  weightGrams: number | null
+  rpe: number | null
+  tempo: string | null
+  restSeconds: number | null
+  durationSeconds: number | null
+  distanceMetres: number | null
+  note: string | null
+}
+export type WorkoutExercise = {
+  position: number
+  /** Worked out by the API: A1, A2, B. */
+  label: string
+  block: 'main' | 'conditioning'
+  exercise: { code: string | null; customId: string | null; name: string; logType: LogType | null; equipment: string | null; videoUrl: string | null }
+  pattern: string | null
+  supersetGroup: number | null
+  supersetWithNext: boolean
+  perSide: boolean
+  note: string | null
+  sets: WorkoutSet[]
+}
+/** A workout as the API returns it. */
+export type WorkoutContent = { name: string; coachNote: string | null; warmup: string | null; cooldown: string | null; exercises: WorkoutExercise[] }
+
+/** What the editor sends: exercises only by code or gym id, weight in the coach's unit. */
+export type WorkoutInput = {
+  name: string
+  coachNote: string | null
+  warmup: string | null
+  cooldown: string | null
+  weightUnit: 'kg' | 'lb'
+  exercises: Array<{
+    exercise: { code: string } | { customId: string }
+    pattern: string | null
+    block: 'main' | 'conditioning'
+    supersetWithNext: boolean
+    perSide: boolean
+    note: string | null
+    sets: Array<{
+      reps?: number | null
+      weight?: number | null
+      rpe?: number | null
+      tempo?: string | null
+      restSeconds?: number | null
+      durationSeconds?: number | null
+      distanceMetres?: number | null
+    }>
+  }>
+}
+
+/** A workout or rest day on a client's calendar (GET /v1/coach/clients/:id/calendar). */
+export type CalendarItem = {
+  id: string
+  day: string
+  type: 'workout' | 'rest'
+  position: number
+  title: string
+  status: 'planned' | 'done' | 'missed'
+  /** draft: the client cannot see it; changed: published, with changes not yet published. */
+  state: 'draft' | 'published' | 'changed'
+  deleted: boolean
+  updatedAt: string
+  content: ({ kind: 'workout' } & WorkoutContent) | { kind: 'rest'; coachNote: string | null }
+}
+
+/** One item on a program day (GET /v1/coach/programs/:id/days): a workout or a rest day. */
+export type ProgramDayItem = {
+  id: string
+  /** Standard programs: week and day 1–7. Live programs: date. */
+  weekNo: number | null
+  dayNo: number | null
+  date: string | null
+  position: number
+  type: 'workout' | 'rest'
+  restNote: string | null
+  workout: WorkoutContent | null
+}
+export type ProgramWeek = { weekNo: number; name: string | null }
+
+export type ProgramCounts = { all: number; standard: number; live: number; own: number; templates: number }
+export type ProgramListPage = { programs: ProgramCard[]; total: number; counts: ProgramCounts }
+
 export class ApiRequestError extends Error {
   readonly code: string
   readonly status: number
@@ -193,7 +373,7 @@ export class ApiRequestError extends Error {
 
 export type GetToken = () => Promise<string | null>
 
-type Options = { method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; body?: unknown; /** Read the answer as text (a CSV file) instead of JSON. */ as?: 'text' }
+type Options = { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown; /** Read the answer as text (a CSV file) instead of JSON. */ as?: 'text' }
 
 export async function apiFetch<T>(getToken: GetToken, path: string, options: Options = {}): Promise<T> {
   const token = await getToken()

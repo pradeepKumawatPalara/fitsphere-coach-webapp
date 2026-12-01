@@ -10,7 +10,7 @@ import { API, coach, headCoach, mockMe, renderApp } from '@/test/render-app'
 import { server } from '@/test/server'
 import { addDays, dayIn, shortDate } from './alerts'
 
-// The Dashboard (design Main2, "01b" A and B), D09.2 Needs attention (CW-ADR-038) and D03.3: first-visit
+// The Dashboard (design Main2, "01b" A and B), D09.2 Needs attention (CW-ADR-039) and D03.3: first-visit
 // steps and role-based UI.
 const signedIn = () => createFakeAuth({ accessToken: 'token', email: 'person@example.test' })
 

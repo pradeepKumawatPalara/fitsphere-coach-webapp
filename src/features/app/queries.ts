@@ -438,7 +438,7 @@ export function useUpdateClientServices() {
       api.patch<{ services: ClientServices }>(`/v1/coach/clients/${input.clientUserId}/services`, input.changes),
     onSuccess: async (data, input) => {
       queryClient.setQueryData(['client-services', input.clientUserId], data)
-      // a switched-off service drops its alerts (CW-ADR-038)
+      // a switched-off service drops its alerts (CW-ADR-039)
       await queryClient.invalidateQueries({ queryKey: ['dashboard-alerts'] })
     },
   })

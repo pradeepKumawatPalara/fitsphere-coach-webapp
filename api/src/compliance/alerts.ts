@@ -3,7 +3,7 @@ import { nutritionCounts, PROTEIN_MIN_PERCENT, targetFor, type NutritionDay, typ
 import { effectiveStatus, type Activity } from './status.ts'
 import { trainingCounts } from './training.ts'
 
-// The Needs-attention alert rules of the Dashboard (task D09.2, decision CW-ADR-038, the answer to CQ-31 /
+// The Needs-attention alert rules of the Dashboard (task D09.2, decision CW-ADR-039, the answer to CQ-31 /
 // open question 4). Pure: no database, no clock. Each rule reads a few plain facts about one client and
 // the gym's threshold for it. Days are "YYYY-MM-DD" in the client's time zone, and today never counts
 // against the client (CW-ADR-029, common rule 2).
@@ -22,7 +22,7 @@ export const ALERT_KEYS = [
 export type AlertKey = (typeof ALERT_KEYS)[number]
 
 /**
- * The default number of each rule (CW-ADR-038), used when the gym has no row in coach.alert_settings:
+ * The default number of each rule (CW-ADR-039), used when the gym has no row in coach.alert_settings:
  *  - missed_workouts_in_row: that many of the latest past workouts in a row are missed or unmarked;
  *  - training_due:           at least that many past workouts are unmarked;
  *  - no_food_logged:         that many full days in a row with no meal logged;
@@ -158,7 +158,7 @@ export function alertsOf(f: AlertFacts, settings: AlertSettings): Alert[] {
     if (pct !== null && pct < limit('training_under_50')) out.push({ key: 'training_under_50', value: pct, day: null })
   }
 
-  // Decided 1 Dec 2026 (CW-ADR-038, C2): when "No food logged" fires, the low nutrition % is the same problem
+  // Decided 1 Dec 2026 (CW-ADR-039, C2): when "No food logged" fires, the low nutrition % is the same problem
   // told twice, so only "No food logged" is shown. (The protein rule already skips days with nothing logged.)
   if (f.nutritionOn && on('nutrition_under_50') && !noFood) {
     const c = nutritionCounts(f.nutritionDays, f.targets, f.asOf, ALERT_WINDOW_DAYS, f.joinedOn)

@@ -15,7 +15,7 @@ export function trainingPercent(activities: readonly Activity[], asOf: Day, days
 
 /**
  * The two numbers behind trainingPercent: workouts done and workouts counted (done + missed + due) in the
- * window. Null when the client has no workout at all. The Needs-attention alerts (CW-ADR-038) use `counted`
+ * window. Null when the client has no workout at all. The Needs-attention alerts (CW-ADR-039) use `counted`
  * to leave out a window with too few workouts to judge.
  */
 export function trainingCounts(

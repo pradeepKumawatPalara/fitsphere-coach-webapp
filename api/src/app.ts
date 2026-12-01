@@ -26,6 +26,8 @@ import { registerSettingsRoutes } from './routes/settings.ts'
 import { registerSummaryRoutes } from './routes/summary.ts'
 import { registerCoachRoutes } from './routes/coaches.ts'
 import { registerProgramRoutes } from './routes/programs.ts'
+import { registerExerciseRoutes } from './routes/exercises.ts'
+import { registerCalendarRoutes } from './routes/calendar.ts'
 import { registerTeamRoutes } from './routes/team.ts'
 
 // How far a request must get before the handler runs. A route that says nothing gets 'member'
@@ -81,7 +83,7 @@ export async function buildApp(deps: Deps): Promise<FastifyInstance> {
 
   await app.register(cors, {
     origin: deps.config.corsOrigin,
-    methods: ['GET', 'POST', 'PATCH', 'DELETE'],
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
     allowedHeaders: ['authorization', 'content-type'],
   })
   await app.register(rateLimit, {
@@ -159,6 +161,8 @@ export async function buildApp(deps: Deps): Promise<FastifyInstance> {
   registerSettingsRoutes(app, deps)
   registerSummaryRoutes(app, deps)
   registerProgramRoutes(app, deps)
+  registerExerciseRoutes(app, deps)
+  registerCalendarRoutes(app, deps)
 
   return app
 }

@@ -22,6 +22,7 @@ import { Route as VerifiedRouteImport } from './routes/verified'
 import { Route as WelcomeRouteImport } from './routes/welcome'
 import { Route as AppCoachesRouteImport } from './routes/_app/coaches'
 import { Route as AppDashboardRouteImport } from './routes/_app/dashboard'
+import { Route as AppDevWorkoutRouteImport } from './routes/_app/dev-workout'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as DevUiRouteImport } from './routes/dev.ui'
 import { Route as AppClientsIndexRouteImport } from './routes/_app/clients.index'
@@ -99,6 +100,11 @@ const AppCoachesRoute = AppCoachesRouteImport.update({
 const AppDashboardRoute = AppDashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppDevWorkoutRoute = AppDevWorkoutRouteImport.update({
+  id: '/dev-workout',
+  path: '/dev-workout',
   getParentRoute: () => AppRoute,
 } as any)
 const AppSettingsRoute = AppSettingsRouteImport.update({
@@ -187,6 +193,7 @@ export interface FileRoutesByFullPath {
   '/welcome': typeof WelcomeRoute
   '/coaches': typeof AppCoachesRoute
   '/dashboard': typeof AppDashboardRoute
+  '/dev-workout': typeof AppDevWorkoutRoute
   '/settings': typeof AppSettingsRoute
   '/dev/ui': typeof DevUiRoute
   '/clients/$clientId': typeof AppClientsClientIdRouteWithChildren
@@ -215,6 +222,7 @@ export interface FileRoutesByTo {
   '/welcome': typeof WelcomeRoute
   '/coaches': typeof AppCoachesRoute
   '/dashboard': typeof AppDashboardRoute
+  '/dev-workout': typeof AppDevWorkoutRoute
   '/settings': typeof AppSettingsRoute
   '/dev/ui': typeof DevUiRoute
   '/library/conditioning': typeof AppLibraryConditioningRoute
@@ -244,6 +252,7 @@ export interface FileRoutesById {
   '/welcome': typeof WelcomeRoute
   '/_app/coaches': typeof AppCoachesRoute
   '/_app/dashboard': typeof AppDashboardRoute
+  '/_app/dev-workout': typeof AppDevWorkoutRoute
   '/_app/settings': typeof AppSettingsRoute
   '/dev/ui': typeof DevUiRoute
   '/_app/clients/$clientId': typeof AppClientsClientIdRouteWithChildren
@@ -274,6 +283,7 @@ export interface FileRouteTypes {
     | '/welcome'
     | '/coaches'
     | '/dashboard'
+    | '/dev-workout'
     | '/settings'
     | '/dev/ui'
     | '/clients/$clientId'
@@ -302,6 +312,7 @@ export interface FileRouteTypes {
     | '/welcome'
     | '/coaches'
     | '/dashboard'
+    | '/dev-workout'
     | '/settings'
     | '/dev/ui'
     | '/library/conditioning'
@@ -330,6 +341,7 @@ export interface FileRouteTypes {
     | '/welcome'
     | '/_app/coaches'
     | '/_app/dashboard'
+    | '/_app/dev-workout'
     | '/_app/settings'
     | '/dev/ui'
     | '/_app/clients/$clientId'
@@ -452,6 +464,13 @@ declare module '@tanstack/react-router' {
       path: '/dashboard'
       fullPath: '/dashboard'
       preLoaderRoute: typeof AppDashboardRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/dev-workout': {
+      id: '/_app/dev-workout'
+      path: '/dev-workout'
+      fullPath: '/dev-workout'
+      preLoaderRoute: typeof AppDevWorkoutRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/settings': {
@@ -577,6 +596,7 @@ const AppClientsClientIdRouteWithChildren =
 interface AppRouteChildren {
   AppCoachesRoute: typeof AppCoachesRoute
   AppDashboardRoute: typeof AppDashboardRoute
+  AppDevWorkoutRoute: typeof AppDevWorkoutRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppClientsClientIdRoute: typeof AppClientsClientIdRouteWithChildren
   AppLibraryConditioningRoute: typeof AppLibraryConditioningRoute
@@ -590,6 +610,7 @@ interface AppRouteChildren {
 const AppRouteChildren: AppRouteChildren = {
   AppCoachesRoute: AppCoachesRoute,
   AppDashboardRoute: AppDashboardRoute,
+  AppDevWorkoutRoute: AppDevWorkoutRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppClientsClientIdRoute: AppClientsClientIdRouteWithChildren,
   AppLibraryConditioningRoute: AppLibraryConditioningRoute,

@@ -48,6 +48,7 @@ Related docs: `CLAUDE.md` (rules for Claude Code), `docs/FITSPHERE_COACH_WEBAPP.
 | [CW-D-34](adr/CW-ADR-034-client-tags-archive-export.md) | Client tags (gym-wide), archive and restore, CSV export column picker and audit row (task D05.1) | 🟡 Proposed | Nov 2026 |
 | [CW-D-35](adr/CW-ADR-035-client-page-and-private-notes.md) | Client page (black header, tabs, Profile and settings) and private coach notes with pin (task D05.2) | 🟡 Proposed | Nov 2026 |
 | [CW-D-36](adr/CW-ADR-036-programs.md) | Programs: Standard and Live, owner or head coach edits, FitSphere templates used as copies, program edits sync to clients' future unedited days (tasks D08.3, D08.4, D09.1) | 🟡 Proposed | Dec 2026 |
+| [CW-D-37](adr/CW-ADR-037-workouts-publish-and-sync.md) | Workouts: real exercises only, free-text movement pattern per gym, Publish with held changes, soft deletes, per-client plan version, `coach_client` read views for the client app (Programs slice P2) | 🟡 Proposed | Dec 2026 |
 
 ---
 
@@ -512,6 +513,19 @@ Google Cloud budget alerts are set up from day one.
 **Rejected:** copy-once assignment; changing the type after creation; deleting programs.
 
 **To confirm** with the business owner: what archiving a program with active clients does.
+
+---
+
+## CW-D-37 · Workouts: real exercises, Publish, plan version
+**Status:** 🟡 Proposed (see [CW-ADR-037](adr/CW-ADR-037-workouts-publish-and-sync.md))
+
+**Context:** the client app will show coach-planned workouts. The owner asked (1 Dec 2026) for real exercises only, a Publish step that holds edits until published again, and a cheap "has anything changed?" so phones don't download the whole plan on every sync.
+
+**Proposal:** one workout content model; exercises only from FitSphere's or the gym's list; movement pattern as free text per gym and exercise; calendar items start as drafts, edits to published items go to a working copy until Publish; soft deletes; a per-client plan version raised by a trigger; read-only `coach_client` views (published only) for the client app's API.
+
+**Rejected:** free-text exercises; edits live on Save; two sets of normalised rows; time-based sync; push messages for now.
+
+**To confirm** with the business owner and the client repo team: who builds the phone's read path and which role reads `coach_client`.
 
 ---
 

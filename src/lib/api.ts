@@ -194,7 +194,99 @@ export type ProgramSettings = {
 
 export type ProgramDetail = ProgramCard & { settings: ProgramSettings; weekList: Array<{ weekNo: number; name: string | null }> }
 
-export type ProgramCounts = { all: number; standard: number; live: number; own: number; templates: number }
+// ---- exercises and workouts (Programs slice P2, CW-ADR-037) ----
+
+/** How an exercise is logged in the FitSphere app; decides which set fields the editor shows. */
+export type LogType = 'weight_reps' | 'reps' | 'time' | 'time_only' | 'weight_time' | 'distance_time' | 'cardio_machine' | (string & {})
+
+/** One result of GET /v1/coach/exercises: FitSphere's library or the gym's own. */
+export type ExerciseHit = {
+  code: string | null
+  customId: string | null
+  name: string
+  group: string | null
+  logType: LogType | null
+  equipment: string | null
+  primaryMuscle: string | null
+  videoUrl: string | null
+  source: 'fitsphere' | 'gym'
+  /** The movement pattern the gym wrote for this exercise. */
+  pattern: string | null
+}
+export type ExerciseSearch = {
+  exercises: ExerciseHit[]
+  equipment: Array<{ name: string; count: number }>
+  patterns: Array<{ name: string; count: number }>
+}
+
+export type WorkoutSet = {
+  reps: number | null
+  weightGrams: number | null
+  rpe: number | null
+  tempo: string | null
+  restSeconds: number | null
+  durationSeconds: number | null
+  distanceMetres: number | null
+  note: string | null
+}
+export type WorkoutExercise = {
+  position: number
+  /** Worked out by the API: A1, A2, B. */
+  label: string
+  block: 'main' | 'conditioning'
+  exercise: { code: string | null; customId: string | null; name: string; logType: LogType | null; equipment: string | null; videoUrl: string | null }
+  pattern: string | null
+  supersetGroup: number | null
+  supersetWithNext: boolean
+  perSide: boolean
+  note: string | null
+  sets: WorkoutSet[]
+}
+/** A workout as the API returns it. */
+export type WorkoutContent = { name: string; coachNote: string | null; warmup: string | null; cooldown: string | null; exercises: WorkoutExercise[] }
+
+/** What the editor sends: exercises only by code or gym id, weight in the coach's unit. */
+export type WorkoutInput = {
+  name: string
+  coachNote: string | null
+  warmup: string | null
+  cooldown: string | null
+  weightUnit: 'kg' | 'lb'
+  exercises: Array<{
+    exercise: { code: string } | { customId: string }
+    pattern: string | null
+    block: 'main' | 'conditioning'
+    supersetWithNext: boolean
+    perSide: boolean
+    note: string | null
+    sets: Array<{
+      reps?: number | null
+      weight?: number | null
+      rpe?: number | null
+      tempo?: string | null
+      restSeconds?: number | null
+      durationSeconds?: number | null
+      distanceMetres?: number | null
+    }>
+  }>
+}
+
+/** A workout or rest day on a client's calendar (GET /v1/coach/clients/:id/calendar). */
+export type CalendarItem = {
+  id: string
+  day: string
+  type: 'workout' | 'rest'
+  position: number
+  title: string
+  status: 'planned' | 'done' | 'missed'
+  /** draft: the client cannot see it; changed: published, with changes not yet published. */
+  state: 'draft' | 'published' | 'changed'
+  deleted: boolean
+  updatedAt: string
+  content: ({ kind: 'workout' } & WorkoutContent) | { kind: 'rest'; coachNote: string | null }
+}
+
+export type ProgramCounts ={ all: number; standard: number; live: number; own: number; templates: number }
 export type ProgramListPage = { programs: ProgramCard[]; total: number; counts: ProgramCounts }
 
 export class ApiRequestError extends Error {

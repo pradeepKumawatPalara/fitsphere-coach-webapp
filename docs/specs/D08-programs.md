@@ -129,14 +129,132 @@ Light and dark themes, `rem` sizes, the same layout at 768, 1024, 1280 and 1440 
 - Playwright (`e2e/programs.spec.ts`, stand-in API): create, filter, archive and undo (AC-PRG-01, 05, 14, 20).
 - Manual test sheet `docs/MANUAL_TESTS_D08.md` for the owner.
 
-## 5. Slice P2 · Shared workout pieces (outline)
+## 5. Slice P2 · Shared workout pieces
 
-Built only because P3 needs them; made for the calendar to reuse. Agreed with the Clients-tab developer before starting.
+| | |
+|---|---|
+| **Status** | 🟡 Approved by the owner on 1 Dec 2026, with four additions the same day (section 5.0). Decision [CW-ADR-037](../adr/CW-ADR-037-workouts-publish-and-sync.md) (🟡 Proposed). The Clients-tab developer had pushed no workout or calendar code at that time. |
+| **Boards** | "02b · F · Picking an exercise" (picker), "02d · Empty day … Workout" (editor), "04a · Program builder" and "02d · Paste" (how a workout reads: "A1 Bench press 4 × 8 @ 60 kg", superset link). |
+| **Why here** | The builder (P3) needs them. They are parts of D05.3 (exercise search and picker), D05.4 (workout content) and D06.2 (workout editor), built once and **made for the client calendar to reuse**. The Library page, custom exercise creation and calendar entries stay with the Clients-tab developer. |
 
-- **Exercise search API:** `GET /v1/coach/exercises?q=&pattern=&equipment=` over FitSphere's library (`coach_read.exercise_library`) and the gym's custom exercises; close match ("squa" finds squats). Not included: the Library page and adding custom exercises (D05.3, theirs).
-- **Workout API:** the content of a workout (title, coach note, warm-up, cool-down, exercises in order with letters A, B1, B2, superset groups, main or conditioning block, sets with reps, weight, tempo, RPE, rest, duration, distance, per side, note). Stored in `workout_templates`, `workout_exercises`, `exercise_sets`. Not included: calendar entries (D05.4, theirs).
-- **Workout editor component** (`src/features/workouts/`): the editor of D06.2 (title, coach note, warm-up, exercises via picker, prescription, conditioning, cool-down, supersets with a non-drag "Link as superset", reorder with buttons and drag), taking a workout and returning changes, so the calendar can mount it.
-- Open: the exact list of set fields (requirements open question 5); the table allows the fields above.
+### 5.0 Owner's additions and answers (1 Dec 2026)
+
+The client's phone app will use these workouts, so:
+
+| Need | What P2 does |
+|---|---|
+| Coaches create, edit, move, copy and delete a client's workouts and rest days | **The calendar workout API** (5.8) and the editor are built here, ready for the calendar. **The calendar screens stay with the Clients-tab developer** (owner's answer). |
+| Only real exercises | Exercises come only from the picker (FitSphere's list or the gym's own). The API refuses anything else and takes the name from the library. |
+| A Publish button | Calendar items start as **drafts** the client cannot see. Editing a published item **holds the changes until Publish** again (owner's answer); **Discard changes** goes back to the published version. |
+| A quick "has anything changed?" | A **plan version per client**, raised by the database on every published change, and read-only views for the client app's API. The phone's endpoint is built in the client repo (owner's answer). |
+| Set fields | 5.4 confirmed by the owner for weight × reps: sets, reps, weight, RPE, tempo, rest. |
+| Movement patterns | **Free text the coach writes while building**, kept per gym and exercise, filled in next time, and used by the picker's Patterns group. |
+| Coach note video | Goes with the calendar work, not P2. |
+
+### 5.1 What the database already has (read 1 Dec 2026, no personal data)
+
+- **2,119 FitSphere exercises** in `app.exercises` (name, group such as barbell or bodyweight, `log_type`, aliases) with details (primary muscle, equipment, video link, mostly empty) in `app.exercise_details`, readable through `coach_read.exercise_library`.
+- `coach.exercises` (a gym's custom exercises): **0 rows**; creating them is D05.3.
+- `coach.exercise_patterns` (movement patterns): **0 rows**, so the board's "Patterns" group has no data yet.
+- `coach.exercise_synonyms`: **0 rows**. No `pg_trgm` extension in the database.
+- Workout tables from migration 0004: `workout_templates` (name, label, coach note, warm-up, cool-down), `workout_exercises` (position, label, block main or conditioning, exercise code or custom id, name, superset group, note, demo video), `exercise_sets` (reps, weight in grams, tempo, RPE, rest, duration, distance, per side, note). A workout exercise belongs to a template **or** to one calendar activity, so the same content model serves programs and the calendar.
+
+**Migration 0018** (CW-ADR-037): `calendar_activities` gains `published_at`, `draft` (the working copy, JSON), `warmup_text`, `cooldown_text`, `deleted_at`; new tables `coach.client_plan_versions` and `coach.gym_exercise_patterns`; a trigger that raises the plan version; schema `coach_client` with read-only views of published items. Existing calendar items are marked published so nothing a client can see disappears. **Not applied to the shared database by me**: migrations 0015 to 0017 are already waiting there (see the setup notes); apply them together when the team agrees.
+
+### 5.2 Exercise search (API)
+
+`GET /v1/coach/exercises?q=&equipment=&limit=` (member; 60 a minute per person).
+
+- Searches FitSphere's library and the caller's gym's custom exercises. Returns up to 20 (`limit` up to 50): code or custom id, name, group, equipment, primary muscle, log type, video link, and the source (`fitsphere` or `gym`). Also `equipment` counts over all matches, for the board's Equipment group.
+- **Close match** (the API decides, never the browser): every word typed must match a word of the name, aliases or equipment, either as the start of it ("squa" → "Squat") or with one typo for words of 4 to 6 letters and two for longer ones ("dumble" → "Dumbbell"). Also built-in short forms: db → dumbbell, bb → barbell, kb → kettlebell, rdl → Romanian deadlift, ohp → overhead press. Order: exact name, then name starting with the text, then by how close.
+- The library (about 2,000 names) is read once and kept in the API's memory for 10 minutes, then matched in the API; no database extension or migration. Custom exercises are read per request (gym-scoped by row level security).
+- The search text is never logged.
+- **Movement patterns:** the gym's own patterns (5.0) that match the text are returned as a Patterns group with counts; choosing one narrows the results to exercises the gym gave that pattern. Each result carries the gym's pattern for it, if any.
+
+### 5.3 Workout content (API module, no routes yet)
+
+A module `api/src/workouts/` that reads and writes one workout's whole content, for a workout template now (P3 calls it from the program-day routes) and for a calendar activity later (the calendar calls it):
+
+- **Content:** name (1 to 80), coach note, warm-up and cool-down (each up to 1000), exercises in order (up to 30), each with: exercise (FitSphere code or custom id only; the name is taken from the library, never from the browser), movement pattern (free text, up to 40, saved for that exercise in the gym), block (main or conditioning), superset with the next one or not, note (up to 500), and sets (1 to 20), each set with the fields of 5.4.
+- **Saving replaces the whole content in one transaction** (Save / Cancel in the editor: nothing is saved until Save).
+- **Letters are worked out by the API**, never sent by the browser: main and conditioning are lettered separately from A; a run of exercises linked as a superset shares a letter and is numbered (A1, A2); a lone exercise has the letter alone (B). The stored letter always matches the order.
+- A FitSphere code that doesn't exist, or a custom exercise of another gym, is refused (`400 VALIDATION_FAILED`). Weight is stored in grams; the browser sends kg or lb as the coach's unit setting says, and the API converts.
+
+### 5.4 Set fields by exercise type (proposed answer to open question 5)
+
+| Log type of the exercise | Fields the editor shows |
+|---|---|
+| weight × reps (barbell, dumbbell, machine, cable, kettlebell) | sets, reps, weight, RPE, tempo, rest |
+| reps (bodyweight, band) | sets, reps, RPE, tempo, rest |
+| time, time only (holds, yoga, sport) | sets, duration, rest |
+| weight × time | sets, weight, duration, rest |
+| distance × time, cardio machine | sets, distance, duration, rest |
+| custom exercise (no log type) | as weight × reps |
+
+Every exercise also has **per side** ("each leg") and a note. By default every set has the same values ("4 × 8 @ 60 kg"); **Vary by set** shows one row per set.
+
+### 5.5 Web
+
+- **Exercise picker** (`src/features/workouts/exercise-picker.tsx`, board 02b F): the exercise row's name box is a combobox. Typing shows Equipment (with counts; choosing one narrows the list) and Exercises (name, muscle · equipment, a FitSphere or {gym} badge); arrow keys, Enter and Escape work; a demo-video link shows when the exercise has one. Loading, no-match ("No exercises match …") and error states.
+- **Workout editor** (`src/features/workouts/workout-editor.tsx`, board 02d): name; **Coach's note**, **Add warm-up**, **Add cool-down** open on click; exercise rows with the letter, the picker, the prescription (5.4), per side, note; **+ Exercise** and **+ Conditioning**; per row: Move up, Move down, Link with next as superset / Unlink, Remove, and drag to reorder (dnd-kit, CW-D-09: adds `@dnd-kit/core` and `@dnd-kit/sortable`); letters update as you go; **Save** and **Cancel** (Cancel discards everything since opening). It takes a workout and a save function, so the program builder and the calendar both mount it.
+- **Prescription text** (`src/features/workouts/prescription.ts`): one function that writes a set list as the boards do: "4 × 8 @ 60 kg · RPE 7 · rest 2:00", "3 × 12 each leg", "3 × 45 s", "20 min". Used by the editor now and by the builder cards in P3.
+- Weight shows in the coach's unit (kg or lb, from Settings).
+
+### 5.8 Calendar workouts API (for the calendar screens)
+
+All under `/v1/coach/clients/:clientId/calendar`. The head coach reaches any client of the gym, a coach their own clients; anyone else gets `404` (same rule as the other client routes). An archived client's calendar is read-only (`409 CLIENT_ARCHIVED`).
+
+| Route | Does |
+|---|---|
+| `GET ?from=&to=` | Items between two dates (at most 62 days), each with day, type (workout or rest), position, title, status (planned, done, missed), **publish state** (`draft`, `published`, `changed` = published with unpublished changes) and the coach's view of its exercises (letter, name, prescription). Deleted items are left out. |
+| `POST` | Adds a workout or rest day on a day, as a **draft**. Optional content. |
+| `GET /:id` | One item with its whole content: the working copy if there is one, else the published content. |
+| `PUT /:id` | Saves the content (5.3). A draft or a published item: the save goes to the working copy; the client sees nothing new. |
+| `POST /:id/publish`, `POST /publish {from, to}` | Publishes one item, or every draft and changed item in a date range ("Publish week"). Publishing writes the working copy into the published tables, clears it, and raises the plan version. |
+| `POST /:id/discard` | Drops unpublished changes (the published version stays). For a never-published draft: not allowed (delete it instead). |
+| `POST /:id/move {day, position}` | Moves an item to another day or place in the day. Applies at once, also for a published item. |
+| `POST /copy {ids, toDay}` or `{ids, offsetDays}` | Copies items (one, a day, or a week) as drafts. Up to 50 at a time. |
+| `DELETE /:id`, `POST /:id/restore` | Deletes (kept as a tombstone so phones learn it is gone) and Undo. |
+
+A workout the client has marked **done** cannot be edited, moved or deleted (`409 WORKOUT_DONE`).
+
+**Plan version:** a trigger raises `coach.client_plan_versions.version` for the client on every change to a published item (publish, move, delete, restore, and status changes the client app makes). **Client app read path:** schema `coach_client` holds read-only views of published items, their exercises and sets, tombstones, and the plan versions; drafts and working copies are never in them. The client repo grants them to its API's role and builds the phone's "has anything changed?" call (CW-ADR-037, open point 1).
+
+### 5.6 Acceptance criteria (P2)
+
+| ID | Criterion |
+|---|---|
+| AC-WRK-01 | Typing "squa" lists squat exercises from FitSphere's library, best matches first. |
+| AC-WRK-02 | Close match: "dumble" finds dumbbell exercises; "db press" finds dumbbell presses; every typed word must match. |
+| AC-WRK-03 | The gym's custom exercises appear with the gym's badge; another gym's custom exercises never appear. |
+| AC-WRK-04 | Choosing an Equipment entry narrows the results to that equipment; the counts match the results. |
+| AC-WRK-05 | The search needs a signed-in member, returns at most 50, and never logs the search text. |
+| AC-WRK-06 | Saving a workout stores name, notes, warm-up, cool-down, exercises in order and their sets; reading it back gives the same content. |
+| AC-WRK-07 | Letters follow the order: a superset of two is A1, A2; the next lone exercise is B; conditioning starts again at A. After a reorder, letters are recalculated. |
+| AC-WRK-08 | A workout with an unknown FitSphere code, another gym's custom exercise, more than 30 exercises, more than 20 sets, or a name over 80 characters is refused and nothing changes. |
+| AC-WRK-09 | Weight sent in lb is stored in grams and shown back in lb with the same value (to 0.5). |
+| AC-WRK-10 | The editor shows the set fields of 5.4 for each exercise type. |
+| AC-WRK-11 | Move up, Move down and drag reorder exercises; the letters update at once. |
+| AC-WRK-12 | Link with next makes a superset (shared letter, numbered); Unlink splits it. Both work without a mouse. |
+| AC-WRK-13 | Cancel discards every change since the editor opened; Save sends the whole content once. |
+| AC-WRK-14 | The prescription text matches the boards' examples: "4 × 8 @ 60 kg · RPE 7 · rest 2:00", "3 × 12 each side" (the board's "each leg"), "3 × 45 s", varying sets as "3 × 10–8". |
+| AC-WRK-15 | The picker and editor work by keyboard alone (combobox arrows, Enter, Escape; every row action reachable) and axe finds no violations. |
+| AC-WRK-16 | Only real exercises: the editor has no free-text exercise; the API refuses an exercise without a valid code or gym custom id, and stores the library's name whatever name is sent. |
+| AC-WRK-17 | A movement pattern typed for an exercise is saved for the gym, filled in next time that exercise is picked, and offered in the picker's Patterns group; another gym never sees it. |
+| AC-WRK-18 | A new calendar workout or rest day is a draft: it is not in the `coach_client` views and does not raise the plan version. |
+| AC-WRK-19 | Publish makes it visible in the views with its exercises and sets, and raises the plan version by one. |
+| AC-WRK-20 | Editing a published workout changes nothing in the views until Publish; the coach sees state `changed`; Discard changes returns to the published content. |
+| AC-WRK-21 | Moving or deleting a published item shows in the views at once (a deleted one as a tombstone) and raises the version; Restore undoes a delete. |
+| AC-WRK-22 | Copy makes drafts on the target days with the same content; the originals are unchanged. |
+| AC-WRK-23 | The plan version does not change for edits to drafts, working copies or another client's items; a client's version is not visible to another gym. |
+| AC-WRK-24 | A coach cannot reach another coach's client's calendar (`404`); the head coach can; an archived client's calendar refuses writes; a done workout cannot be edited, moved or deleted. |
+| AC-WRK-25 | Existing calendar items stay visible after migration 0018 (marked published). |
+
+### 5.7 Tests planned (P2)
+
+- API (Vitest, real database, `api/test/exercises.test.ts`, `api/test/workouts.test.ts`, `api/test/calendar.test.ts`): AC-WRK-01 to 09, 16 to 25.
+- Web (Vitest, Testing Library, MSW, axe): picker, editor, prescription text (AC-WRK-10 to 15).
+- Nothing to see in the running app until P3 mounts the editor in the builder; a development-only preview of the editor in the UI gallery (`/dev/ui`) lets you try it in P2.
 
 ## 6. Slice P3 · Program builder (outline)
 
@@ -154,11 +272,14 @@ Built only because P3 needs them; made for the calendar to reuse. Agreed with th
 ## 8. Open points
 
 1. ~~Who sees which program~~: answered 1 Dec 2026 (section 1).
-2. P2: which set fields (sets, reps, weight, tempo, rest, RPE, duration, distance) the editor shows.
+2. P2: which set fields the editor shows: proposed in section 5.4, to confirm.
 3. P4: what archiving a program with active clients does (keep their trainings, or ask to remove them).
 4. The ⋯ card menu and the Archive and Undo flow are not on a board.
 5. Template data: format and number of programs the owner will supply.
 6. Handing over the head coach role hides the former head coach's programs from other coaches (section 1). Confirm that is wanted, or say whether programs should stay visible (for example by marking them "shared with the team").
+7. ~~Movement patterns~~: answered 1 Dec 2026, free text per gym (5.0).
+8. ~~Coach note video~~: answered 1 Dec 2026, with the calendar work.
+9. The client repo: who builds the phone's read path through `coach_client` and the "has anything changed?" call, and which database role reads the views.
 
 ## 9. Built (P1), 1 Dec 2026
 
@@ -167,3 +288,13 @@ Built only because P3 needs them; made for the calendar to reuse. Agreed with th
 - Playwright: `e2e/programs.spec.ts` (8 tests: create, filter and URL, archive and Undo, axe, 4 widths), programs added to the stand-in API `e2e/support/fake-api.ts`.
 - One change from the board: the owner's initials badge uses the avatar orange instead of the board's orange on peach, which failed contrast (4.44:1, needs 4.5:1).
 - Manual test sheet: `docs/MANUAL_TESTS_D08.md`.
+
+## 10. Built (P2), 1 Dec 2026
+
+- Migration `api/migrations/0018_workouts_publish_and_sync.sql` (CW-ADR-037). Not applied to the shared database.
+- Exercise search: `api/src/workouts/exercise-search.ts`, `api/src/routes/exercises.ts`. Tests `api/test/exercises.test.ts` (AC-WRK-01 to 05, 17).
+- Workout content: `api/src/workouts/content.ts` (real exercises only, letters, lb to grams, patterns, read and write for program workouts and calendar items).
+- Calendar workouts API: `api/src/routes/calendar.ts` (list, create, get, save, publish, publish range, discard, move, copy, delete, restore). Tests `api/test/calendar.test.ts` (AC-WRK-06 to 09, 16 to 25). Compliance numbers in `api/src/routes/client-summary.ts` now count only published, not deleted items.
+- Web: `src/features/workouts/` (exercise picker, workout editor, working copy rules, prescription text, search hook), types in `src/lib/api.ts`, dnd-kit added (CW-D-09). Tests `prescription.test.ts`, `workout-editor.test.tsx` (AC-WRK-10 to 16). Development preview at `/dev-workout` (signed in, local only).
+- Found while testing and fixed: screen readers would have read "Vary by setfor Bench press" (a space inside a hidden span is dropped from the accessible name); the Sets box could not be emptied while typing.
+- For the calendar developer: mount `WorkoutEditor` with a save function that calls `PUT /v1/coach/clients/:id/calendar/:itemId`, show `state` (Draft, Published, Unpublished changes) and offer Publish and Discard changes.

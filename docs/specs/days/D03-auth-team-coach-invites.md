@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | 🟡 Draft, as built on 1 Dec 2026. D03.1 Done, D03.2 to D03.5 To do in the sheet (built, owner tests pending). |
+| **Status** | 🟡 Draft, as built. D03.1 Done, D03.2 to D03.5 To do in the sheet (built, owner tests pending). |
 | **Decisions** | CW-ADR-022 (auth provider), CW-ADR-020 (roles), CW-ADR-028, CW-ADR-031 (invitation preview and invite-led sign-up). Roles (CW-D-20) are still Proposed. |
 | **Rules** | CLAUDE.md rule 10: no email is sent; the API returns the link. |
 | **Risk tier** | High |

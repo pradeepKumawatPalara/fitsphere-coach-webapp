@@ -1,4 +1,4 @@
-# Spec · What is built so far (D01 to D05.2), as of 1 Dec 2026
+# Spec · What is built so far (D01 to D05.2)
 
 | | |
 |---|---|

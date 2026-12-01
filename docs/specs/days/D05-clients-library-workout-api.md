@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | 🟡 Draft, as built on 1 Dec 2026. D05.1 and D05.2 built, awaiting owner test. D05.3 and D05.4 not started. |
+| **Status** | 🟡 Draft, as built. D05.1 and D05.2 built, awaiting owner test. D05.3 and D05.4 not started. |
 | **Decisions** | CW-ADR-034 (tags, archive, export), CW-ADR-035 (client page and private notes), CW-ADR-026 (exercise history search), CW-ADR-009, 011. Proposed. |
 | **Manual tests** | `docs/MANUAL_TESTS_D05.md` |
 | **Risk tier** | High |

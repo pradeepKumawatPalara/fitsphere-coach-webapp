@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | 🟡 Draft, as built on 1 Dec 2026. D02.1 Done, D02.2 to D02.5 In progress in the sheet. |
+| **Status** | 🟡 Draft, as built. D02.1 Done, D02.2 to D02.5 In progress in the sheet. |
 | **Decisions** | CW-ADR-025 (schema, tenancy, assignment), CW-ADR-028 (own client link, read views), CW-ADR-008 (Tailwind + shadcn), CW-ADR-018 (designs as artifacts). All Proposed except where the log says otherwise. |
 | **Risk tier** | High (tenancy and personal data) |
 

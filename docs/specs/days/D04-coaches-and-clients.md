@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | 🟡 Draft, as built on 1 Dec 2026. D04.1 and D04.4 In progress; D04.2 and D04.3 built, awaiting owner test. |
+| **Status** | 🟡 Draft, as built. D04.1 and D04.4 In progress; D04.2 and D04.3 built, awaiting owner test. |
 | **Decisions** | CW-ADR-029 (compliance formulas), 030 (client invitations), 032 (client details), 033 (add client directly), CW-ADR-011 (server-side tables), 012 (CSV). All Proposed. |
 | **Detailed specs** | [D04.1](../D04.1-compliance-module.md), [D04.3](../D04.3-client-invites.md) |
 | **Manual tests** | `docs/MANUAL_TESTS_D04.md` |

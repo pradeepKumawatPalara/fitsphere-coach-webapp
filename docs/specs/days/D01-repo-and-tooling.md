@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | 🟡 Draft, as built on 1 Dec 2026. Marked Done in the sheet. |
+| **Status** | 🟡 Draft, as built. Marked Done in the sheet. |
 | **Decisions** | CW-ADR-006 (React + Vite + TypeScript), CW-ADR-007 (hosting and CI/CD), CW-ADR-015 (testing and quality), CW-ADR-016 (Claude Code) |
 | **Risk tier** | Low |
 

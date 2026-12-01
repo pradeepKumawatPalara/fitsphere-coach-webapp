@@ -200,6 +200,44 @@ export function toInput(d: WorkoutDraft, unit: 'kg' | 'lb'): WorkoutInput {
   }
 }
 
+/** A saved workout sent back exactly as it was (Undo after a delete, Paste): weight in kg with no rounding. */
+export function contentToInput(content: WorkoutContent): WorkoutInput {
+  return {
+    name: content.name,
+    coachNote: content.coachNote,
+    warmup: content.warmup,
+    cooldown: content.cooldown,
+    weightUnit: 'kg',
+    exercises: content.exercises.flatMap((e) => {
+      const ref = e.exercise.code
+        ? { code: e.exercise.code }
+        : e.exercise.customId
+          ? { customId: e.exercise.customId }
+          : null
+      if (!ref) return []
+      return [
+        {
+          exercise: ref,
+          pattern: e.pattern,
+          block: e.block,
+          supersetWithNext: e.supersetWithNext,
+          perSide: e.perSide,
+          note: e.note,
+          sets: e.sets.map((s) => ({
+            reps: s.reps,
+            weight: s.weightGrams === null ? null : s.weightGrams / 1000,
+            rpe: s.rpe,
+            tempo: s.tempo,
+            restSeconds: s.restSeconds,
+            durationSeconds: s.durationSeconds,
+            distanceMetres: s.distanceMetres,
+          })),
+        },
+      ]
+    }),
+  }
+}
+
 /** Letters per block, as the API works them out: A1, A2 for a superset, B for a lone one. */
 export function letters(exercises: Array<Pick<DraftExercise, 'block' | 'supersetWithNext'>>): string[] {
   const out: string[] = []

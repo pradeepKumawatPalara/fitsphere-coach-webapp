@@ -188,7 +188,7 @@ A module `api/src/workouts/` that reads and writes one workout's whole content, 
 | reps (bodyweight, band) | sets, reps, RPE, tempo, rest |
 | time, time only (holds, yoga, sport) | sets, duration, rest |
 | weight × time | sets, weight, duration, rest |
-| distance × time, cardio machine | sets, distance, duration, rest |
+| distance × time, cardio machine, treadmill | sets, distance, duration, rest |
 | custom exercise (no log type) | as weight × reps |
 
 Every exercise also has **per side** ("each leg") and a note. By default every set has the same values ("4 × 8 @ 60 kg"); **Vary by set** shows one row per set.
@@ -256,11 +256,83 @@ A workout the client has marked **done** cannot be edited, moved or deleted (`40
 - Web (Vitest, Testing Library, MSW, axe): picker, editor, prescription text (AC-WRK-10 to 15).
 - Nothing to see in the running app until P3 mounts the editor in the builder; a development-only preview of the editor in the UI gallery (`/dev/ui`) lets you try it in P2.
 
-## 6. Slice P3 · Program builder (outline)
+## 6. Slice P3 · Program builder (D08.4)
 
-- **Standard:** week tabs (name each week, e.g. "Build"), **+ Week**, **Copy week N to…**, Day 1 to 7 columns, a workout card per day (letters, supersets, prescription), rest day with a note, hover toolbar (Edit, Move to another day, Copy, Delete with Undo, Select), empty-day menu (Workout, Rest day, Paste), keyboard alternatives for every drag (WCAG 2.5.7).
-- **Live:** the same columns by calendar date, scrolling by week, with ‹ › and Today.
-- Editing a program never changes a client calendar directly; P4 sends the changes.
+| | |
+|---|---|
+| **Status** | 🟡 Approved by the owner on 1 Dec 2026, with one change: copying a week onto a week that has items **adds** the copies beside them (the coach deletes extras by hand). |
+| **Board** | "04a · Program builder · week tabs, vertical Day 1–7 columns, hover toolbar Day 4, add menu Day 7" (light and dark). |
+| **Uses** | The P2 workout editor and workout content module; tables `program_weeks`, `program_days`, `workout_templates` (migration 0004). **No migration.** |
+| **Rule** | Editing a program never changes a client calendar. Sending changes to assigned clients ("Send my changes…", Option A) is P4. Every builder change raises `programs.version` so P4 knows what changed. |
+
+### 6.1 What the coach can do
+
+**Standard program** (days, not dates):
+- **Week tabs** "Week 1 · Build", "Week 2 · Push"… Rename a week (up to 40 characters, optional). **+ Week** adds one at the end (up to 104). **Delete week** removes it and its days; later weeks move up one. A program keeps at least one week.
+- **Copy week N to…**: to a new week at the end, or onto an existing week, where the copies are **added beside** what is there (owner, 1 Dec 2026); the coach deletes extras by hand.
+- **Day 1 to 7 columns** for the chosen week, with the board's note "Days 1–7, not dates. Each client's Day 1 is the start date picked when assigning."
+
+**Live program** (calendar dates): the same seven columns showing one calendar week (Mon to Sun) with ‹ › and **This week**; no week tabs. A Live program can hold dates up to 2 years ahead.
+
+**In every day column:**
+- **Workout cards** as on the board: name, then one line per exercise "A Bench press 4 × 8 · RPE 7 · rest 2:00" with a link mark between superset exercises (prescription text from P2). A day can hold more than one item; a **rest day** shows "Rest day" and its note.
+- **Empty day: add menu** with **Workout** (opens the editor in the column), **Rest day** (with an optional note, up to 200), **Paste** (greyed out until something is copied).
+- **Toolbar on hover and on keyboard focus**: **Edit**, **Move to another day** (a dialog: week and day, or date; the non-drag alternative, WCAG 2.5.7), **Copy** (then Paste on any day, any week), **Delete** (with **Undo** in a toast), **Select**.
+- **Select** several items, then **Copy** or **Delete** them together.
+- **Drag** an item to another day or to another place in the same day (dnd-kit).
+- **Edit** opens the P2 editor inside the column; Save stores it, Cancel discards.
+
+**Who:** the program's owner and the head coach edit (CW-ADR-036). Anyone else who can see the program (a coach on a head coach's program) and every FitSphere template see the same builder **read-only**: no add menu, no toolbar, no drag.
+
+### 6.2 API
+
+All under `/v1/coach/programs/:id`. Seeing follows the program's visibility (otherwise `404`); every write needs edit rights (`403`, templates `403 TEMPLATE_READ_ONLY`), and an archived program is read-only (`409 PROGRAM_ARCHIVED`).
+
+| Route | Does |
+|---|---|
+| `GET /days?week=N` (Standard) or `GET /days?from=&to=` (Live, at most 62 days) | The items of a week or date range, in day and position order, each with its workout's whole content or its rest note. |
+| `POST /days` | Adds a workout (P2 content) or a rest day on a day (`weekNo` + `dayNo`, or `date`). |
+| `PUT /days/:dayId` | Saves a workout's content, or a rest day's note. |
+| `POST /days/:dayId/move` | To another day (and position); within the program only. |
+| `POST /days/copy {ids, to}` | Copies items to a day (Paste): each copy gets its own workout, so editing one never changes the other. Up to 50. |
+| `DELETE /days/:dayId` | Deletes an item and its workout. Undo re-adds it from what the page kept. |
+| `POST /weeks`, `PATCH /weeks/:n`, `DELETE /weeks/:n` | Add a week at the end, rename, delete (later weeks renumbered). Standard only. |
+| `POST /weeks/:n/copy {toWeek}` | Copies a week to a new week at the end (`toWeek` omitted) or onto an existing week, adding the copies after its items. |
+
+Every write raises `programs.version` by one. Copying a program (P1 "Duplicate" and "Use a copy") already copies all of this.
+
+### 6.3 Acceptance criteria (P3)
+
+| ID | Criterion |
+|---|---|
+| AC-BLD-01 | A Standard program shows its week tabs with names and Day 1 to 7 columns for the chosen week; a Live program shows Mon to Sun of one calendar week with ‹ ›, This week and dates. |
+| AC-BLD-02 | Adding a workout on an empty day opens the editor in that column; Save shows the card with its name, letters and prescription lines; Cancel adds nothing. |
+| AC-BLD-03 | Adding a rest day shows "Rest day" and its note; a day can hold more than one item, in order. |
+| AC-BLD-04 | Edit opens the saved workout in the editor; Save updates the card; the change is stored. |
+| AC-BLD-05 | Move to another day (dialog, keyboard only) and drag move the item; both are stored and survive a reload. |
+| AC-BLD-06 | Copy then Paste puts a copy on the chosen day, in any week; editing the copy does not change the original. Paste is greyed out until something is copied. |
+| AC-BLD-07 | Delete removes the item and shows Undo; Undo brings back the same workout on the same day. |
+| AC-BLD-08 | Select several items, then Copy or Delete applies to all of them. |
+| AC-BLD-09 | + Week adds a week at the end; renaming a week shows on its tab; deleting a week removes its items and renumbers later weeks; the last week cannot be deleted. |
+| AC-BLD-10 | Copy week to a new week makes an exact copy; copying onto a week that has items adds the copies after them and removes nothing. |
+| AC-BLD-11 | The cards on the Programs page show the new length and days a week after building (e.g. 8 WK, 4 days a week). |
+| AC-BLD-12 | A coach viewing a head coach's program, and anyone viewing a FitSphere template, sees the builder read-only; the API refuses their writes (`403`). |
+| AC-BLD-13 | Another gym's program, or a program the caller may not see, answers `404` on every builder route; an archived program refuses writes. |
+| AC-BLD-14 | Every builder write raises the program's version by one; reading does not. |
+| AC-BLD-15 | Building never changes any client calendar or the client plan version. |
+| AC-BLD-16 | Every action works by keyboard alone (toolbar on focus, menus, Move dialog, Select), and axe finds no violations; light and dark, 768 to 1440 px. |
+
+### 6.4 Tests planned (P3)
+
+- API (Vitest, real database, `api/test/program-builder.test.ts`): AC-BLD-02 to 15 at the API level.
+- Web (Vitest, Testing Library, MSW, axe): week tabs, day columns, add menu, toolbar, Move dialog, copy and paste, select, undo, read-only (AC-BLD-01 to 12, 16).
+- Playwright (`e2e/program-builder.spec.ts`, stand-in API): build week 1, copy to week 2, move and undo, 4 widths (AC-BLD-01, 05, 07, 10, 16).
+- Manual test sheet: section 6 added to `docs/MANUAL_TESTS_D08.md`.
+
+### 6.5 Open points (P3)
+
+1. ~~Copy onto a week with items~~: answered 1 Dec 2026, add beside.
+2. ~~Live programs~~: answered 1 Dec 2026, plan up to 2 years ahead; past dates editable.
 
 ## 7. Slice P4 · Assign and sync (outline)
 
@@ -280,6 +352,7 @@ A workout the client has marked **done** cannot be edited, moved or deleted (`40
 7. ~~Movement patterns~~: answered 1 Dec 2026, free text per gym (5.0).
 8. ~~Coach note video~~: answered 1 Dec 2026, with the calendar work.
 9. The client repo: who builds the phone's read path through `coach_client` and the "has anything changed?" call, and which database role reads the views.
+10. Rep ranges ("8–12") are not in the program model; templates keep the range in the note. Add a `reps_max` to sets if coaches need it shown as a range.
 
 ## 9. Built (P1), 1 Dec 2026
 
@@ -297,4 +370,25 @@ A workout the client has marked **done** cannot be edited, moved or deleted (`40
 - Calendar workouts API: `api/src/routes/calendar.ts` (list, create, get, save, publish, publish range, discard, move, copy, delete, restore). Tests `api/test/calendar.test.ts` (AC-WRK-06 to 09, 16 to 25). Compliance numbers in `api/src/routes/client-summary.ts` now count only published, not deleted items.
 - Web: `src/features/workouts/` (exercise picker, workout editor, working copy rules, prescription text, search hook), types in `src/lib/api.ts`, dnd-kit added (CW-D-09). Tests `prescription.test.ts`, `workout-editor.test.tsx` (AC-WRK-10 to 16). Development preview at `/dev-workout` (signed in, local only).
 - Found while testing and fixed: screen readers would have read "Vary by setfor Bench press" (a space inside a hidden span is dropped from the accessible name); the Sets box could not be emptied while typing.
+- Migration 0018 applied to the shared database on the owner's instruction, 1 Dec 2026 (all 45 existing calendar items marked published).
 - For the calendar developer: mount `WorkoutEditor` with a save function that calls `PUT /v1/coach/clients/:id/calendar/:itemId`, show `state` (Draft, Published, Unpublished changes) and offer Publish and Discard changes.
+
+## 11. FitSphere templates loaded
+
+| Template | Source | Seed file |
+|---|---|---|
+| 6-Week Full-Body Hypertrophy (Standard, Beginner, 6 weeks, 5 days a week) | The coach's document "6-Week Full-Body Hypertrophy Program", supplied by the owner on 1 Dec 2026 | `api/seed/templates/6-week-full-body-hypertrophy.sql` (`npm run seed:templates`), tested by `api/test/seed-templates.test.ts`. Applied to the shared database on 1 Dec 2026. |
+
+How the document was mapped, to check with the coach:
+- Mon, Wed, Fri: Sessions A, B, C, five exercises each, with the warm-up text and RPE 8. Tue: Moderate Cardio (incline walk, 30 min). Sat: Long Aerobic Cardio (Easy Run Zone 2, 45 min). Thu: rest day "Active recovery, rest or sport". Sun: rest day "Full rest".
+- **Rep ranges:** the program model holds one number of reps, so "3 x 8–12" is 3 sets of 8 with "3 × 8–12" at the start of the exercise note; "2–3 x 12–15" is 3 sets of 12 with "2–3 sets of 12–15" in the note. A rep range (reps from–to) would need a new column (open point 10).
+- **Not in FitSphere's list under the document's name**, so the closest real exercise is used: "Dumbbell Bicep Curls" → Alternating Dumbbell Curl; "Hanging Knee Raises or Plank" → Hanging knee raise, with "or hold a forearm plank for 30–45 s" in the note (the list has no plain forearm plank); "Standing Calf Raises" → Calf Raise; "Lat Pulldown" → Lat Pulldown (Wide Grip).
+- Weeks 1–6 have the same sessions; week names (Technique & baseline, Rep progression, Load progression) and each workout's note carry the double-progression plan.
+
+## 12. Built (P3), 1 Dec 2026
+
+- API: `api/src/routes/program-builder.ts` (days by week or date range, add, save, move, copy, delete; weeks add, rename, delete with renumbering, copy to a new week or beside an existing one). Each write raises `programs.version`. Tests `api/test/program-builder.test.ts` (11 tests, AC-BLD-01 to 15).
+- Web: `src/features/programs/program-builder.tsx` and `builder-queries.ts`, mounted on the program page. Tests `program-builder.test.tsx` (10 tests with axe).
+- Playwright: `e2e/program-builder.spec.ts` (7 tests: build and copy a week, move by keyboard and Undo, axe with the editor open, 4 widths); the stand-in API now answers the builder and the exercise search.
+- Changes from the board, for the owner: the workout editor opens in a side panel instead of inside the day column (a column is about 150 px wide at 1280 px, too narrow for the editor); on screens narrower than the seven columns need, the board scrolls sideways inside its box.
+- Found by the browser accessibility check and fixed: the add button's visible text was not part of its name (WCAG 2.5.3); the week tabs read as "Week 1Build"; a skipped heading level.

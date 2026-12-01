@@ -2,9 +2,10 @@ import { useState } from 'react'
 import { ChevronLeft, Copy, Pencil, Settings2, Users } from 'lucide-react'
 import { toast } from 'sonner'
 
-import { EmptyState, ErrorState, LoadingState } from '@/components/page-states'
+import { ErrorState, LoadingState } from '@/components/page-states'
 import { Button } from '@/components/ui/button'
 import { ApiRequestError, type ProgramDetail } from '@/lib/api'
+import { ProgramBuilder } from './program-builder'
 import { LEVEL_LABEL, summaryLabel } from './program-labels'
 import { ArchiveProgramDialog, ProgramFormDialog, ProgramSettingsDialog } from './program-dialogs'
 import { programFailureText } from './program-errors'
@@ -12,7 +13,7 @@ import { useCopyProgram, useProgram } from './program-queries'
 
 // The program page: the header of board "04a · Program builder" (type, level, length, rhythm, active clients,
 // name, description, Settings, Clients and Assign program). The week tabs and Day 1 to 7 columns are the next slice
-// (P3); Clients and Assign program arrive with assigning (P4) and are shown disabled until then. A program the
+// (now built: ProgramBuilder); Clients and Assign program arrive with assigning (P4) and are shown disabled until then. A program the
 // caller cannot edit (a head coach's, seen by a coach, or a FitSphere template) opens read-only.
 
 const pill = 'inline-flex h-6 items-center rounded-lg px-2 text-xs font-extrabold'
@@ -183,25 +184,7 @@ function ProgramView({
         </div>
       </header>
 
-      {p.type === 'standard' ? (
-        <nav aria-label="Weeks" className="flex flex-wrap gap-1.5">
-          {p.weekList.map((w) => (
-            <span
-              key={w.weekNo}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border bg-card px-3 text-[0.8125rem] font-extrabold"
-            >
-              Week {w.weekNo}
-              {w.name ? <span className="font-bold text-muted-foreground">{w.name}</span> : null}
-            </span>
-          ))}
-        </nav>
-      ) : null}
-
-      <EmptyState title={p.type === 'live' ? 'The Live calendar comes next' : 'The week builder comes next'}>
-        {p.type === 'live'
-          ? 'Here you will plan workouts by calendar date; everyone on the program does the same workout on the same day.'
-          : 'Here you will build Day 1 to 7 of each week: workouts, rest days, copy a week, and more.'}
-      </EmptyState>
+      <ProgramBuilder program={p} />
 
       {p.canEdit ? (
         <div>

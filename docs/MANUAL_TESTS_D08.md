@@ -72,6 +72,28 @@ Open **Programs** in the side menu.
 | 5.3 | Dark mode (Settings, Appearance) | Cards, dialogs and the program page are readable. |
 | 5.4 | Keyboard only: Tab through the page, open a card menu with Enter, open and close Add program with Escape | Everything works and the focus is always visible. |
 
+## 6. Program builder (D08.4)
+
+Open a program you created (Programs › a card › Edit).
+
+| # | Step | Expected |
+|---|---|---|
+| 6.1 | Look under the header | Week tabs (Week 1 …), **+ Week**, "Week 1 options", the note "Days 1–7, not dates…", and seven day columns. |
+| 6.2 | **Add** on Day 1 › **Workout**; name it, **+ Exercise**, type "squa", pick one, fill sets and reps, **Save** | The panel closes; Day 1 shows the card with the name, the letter, the exercise and e.g. "3 × 8 @ 60 kg · rest 2:00". |
+| 6.3 | **Add** on Day 3 › **Rest day**, with a note | "Rest day" and the note on Day 3. |
+| 6.4 | Hover a card (or Tab to it) | Edit, Move, Copy, Delete and a Select box appear. |
+| 6.5 | **Edit**, change something, **Save**; then **Edit** and **Cancel** | Saved changes show; Cancel changes nothing. |
+| 6.6 | **Move to another day** › Week 1, Day 5 | The card moves to Day 5. Drag a card to another day: it moves too. Reload: it stays. |
+| 6.7 | **Copy**, then **Add** on Day 6 › **Paste** | A copy on Day 6. Edit the copy: the original does not change. Before copying, Paste is greyed out. |
+| 6.8 | **Delete** a card, then **Undo** in the message | It comes back on the same day with the same exercises. |
+| 6.9 | Tick **Select** on two cards › **Delete** | Both go; Undo brings both back. |
+| 6.10 | **+ Week**; Week options › **Rename**; **Copy week 1 to…** a new week; then copy week 1 onto week 2 | New week, new name on the tab, an exact copy; copying onto week 2 adds the copies after what was there, nothing removed. |
+| 6.11 | Week options › **Delete week** on a middle week | It asks first. Later weeks move up one. With one week left, Delete is greyed out. |
+| 6.12 | Back on Programs | The card shows the new length and days a week. |
+| 6.13 | Open a **Live** program | Mon–Sun with dates, ‹ › and This week, no week tabs. Add a workout on a date. |
+| 6.14 | As a coach, open the head coach's program; open the FitSphere template | Same builder, read-only: no Add, no toolbar, "View only". |
+| 6.15 | Show FitSphere templates › **6-Week Full-Body Hypertrophy** | 6 weeks, Mon/Wed/Fri sessions with five exercises, Tue and Sat cardio, Thu and Sun rest days. **Use a copy** gives you an editable version. |
+
 ## Result
 
 | Section | Pass / Fail | Notes |
@@ -81,3 +103,4 @@ Open **Programs** in the side menu.
 | 3 | | |
 | 4 | | |
 | 5 | | |
+| 6 | | |

@@ -52,6 +52,7 @@ describe('fieldsFor (owner-confirmed for weight × reps)', () => {
     expect(fieldsFor('time')).toEqual(['duration', 'rest'])
     expect(fieldsFor('weight_time')).toEqual(['weight', 'duration', 'rest'])
     expect(fieldsFor('distance_time')).toEqual(['distance', 'duration', 'rest'])
+    expect(fieldsFor('treadmill')).toEqual(['distance', 'duration', 'rest'])
     expect(fieldsFor(null)).toEqual(['reps', 'weight', 'rpe', 'tempo', 'rest'])
   })
 })

@@ -29,6 +29,7 @@ export const ERRORS = {
   PROGRAM_ARCHIVED: { status: 409, message: 'This program is archived. Restore it first.' },
   WORKOUT_DONE: { status: 409, message: 'The client has done this workout, so it cannot be changed.' },
   NEVER_PUBLISHED: { status: 409, message: 'This item has never been published. Delete it instead.' },
+  LAST_WEEK: { status: 409, message: 'A program needs at least one week.' },
   NO_TEAM: { status: 409, message: 'Create or join a team first.' },
   ALREADY_IN_TEAM: { status: 409, message: 'You already belong to a team.' },
   RATE_LIMITED: { status: 429, message: 'Too many requests. Try again in a minute.' },

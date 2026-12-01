@@ -96,6 +96,7 @@ export function fieldsFor(logType: LogType | null | undefined): SetField[] {
       return ['weight', 'duration', 'rest']
     case 'distance_time':
     case 'cardio_machine':
+    case 'treadmill':
       return ['distance', 'duration', 'rest']
     default:
       // weight × reps, and the gym's own exercises (no type)

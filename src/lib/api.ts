@@ -197,7 +197,16 @@ export type ProgramDetail = ProgramCard & { settings: ProgramSettings; weekList:
 // ---- exercises and workouts (Programs slice P2, CW-ADR-037) ----
 
 /** How an exercise is logged in the FitSphere app; decides which set fields the editor shows. */
-export type LogType = 'weight_reps' | 'reps' | 'time' | 'time_only' | 'weight_time' | 'distance_time' | 'cardio_machine' | (string & {})
+export type LogType =
+  | 'weight_reps'
+  | 'reps'
+  | 'time'
+  | 'time_only'
+  | 'weight_time'
+  | 'distance_time'
+  | 'cardio_machine'
+  | 'treadmill'
+  | (string & {})
 
 /** One result of GET /v1/coach/exercises: FitSphere's library or the gym's own. */
 export type ExerciseHit = {
@@ -286,7 +295,21 @@ export type CalendarItem = {
   content: ({ kind: 'workout' } & WorkoutContent) | { kind: 'rest'; coachNote: string | null }
 }
 
-export type ProgramCounts ={ all: number; standard: number; live: number; own: number; templates: number }
+/** One item on a program day (GET /v1/coach/programs/:id/days): a workout or a rest day. */
+export type ProgramDayItem = {
+  id: string
+  /** Standard programs: week and day 1–7. Live programs: date. */
+  weekNo: number | null
+  dayNo: number | null
+  date: string | null
+  position: number
+  type: 'workout' | 'rest'
+  restNote: string | null
+  workout: WorkoutContent | null
+}
+export type ProgramWeek = { weekNo: number; name: string | null }
+
+export type ProgramCounts = { all: number; standard: number; live: number; own: number; templates: number }
 export type ProgramListPage = { programs: ProgramCard[]; total: number; counts: ProgramCounts }
 
 export class ApiRequestError extends Error {
@@ -302,7 +325,7 @@ export class ApiRequestError extends Error {
 
 export type GetToken = () => Promise<string | null>
 
-type Options = { method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; body?: unknown; /** Read the answer as text (a CSV file) instead of JSON. */ as?: 'text' }
+type Options = { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown; /** Read the answer as text (a CSV file) instead of JSON. */ as?: 'text' }
 
 export async function apiFetch<T>(getToken: GetToken, path: string, options: Options = {}): Promise<T> {
   const token = await getToken()

@@ -51,9 +51,9 @@ const listSchema = z.object({
   offset: z.coerce.number().int().min(0).default(0),
 })
 
-type Caller = { account: Account; membership: Membership }
+export type Caller = { account: Account; membership: Membership }
 
-function caller(request: { account?: Account | undefined; membership?: Membership | undefined }): Caller {
+export function caller(request: { account?: Account | undefined; membership?: Membership | undefined }): Caller {
   const { account, membership } = request
   if (!account || !membership) throw new Error('context missing')
   return { account, membership }
@@ -168,7 +168,7 @@ function toDetail(row: Row, c: Caller, weekRows: Array<{ week_no: number; name: 
 }
 
 /** One program the caller may see (archived ones too), or 404. */
-async function visibleProgram(q: Queryable, id: string, c: Caller): Promise<Row> {
+export async function visibleProgram(q: Queryable, id: string, c: Caller): Promise<Row> {
   const row = (
     await q.query<Row>(`${CARD_SELECT} where p.id = $3 and ${VISIBLE}`, [
       c.account.id,
@@ -181,7 +181,7 @@ async function visibleProgram(q: Queryable, id: string, c: Caller): Promise<Row>
 }
 
 /** One program the caller may change, or the reason they may not. */
-async function editableProgram(q: Queryable, id: string, c: Caller): Promise<Row> {
+export async function editableProgram(q: Queryable, id: string, c: Caller): Promise<Row> {
   const row = await visibleProgram(q, id, c)
   if (row.gym_id === null) throw new ApiError('TEMPLATE_READ_ONLY')
   if (!canEdit(row, c)) throw new ApiError('FORBIDDEN')

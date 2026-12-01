@@ -334,18 +334,80 @@ Every write raises `programs.version` by one. Copying a program (P1 "Duplicate" 
 1. ~~Copy onto a week with items~~: answered 1 Dec 2026, add beside.
 2. ~~Live programs~~: answered 1 Dec 2026, plan up to 2 years ahead; past dates editable.
 
-## 7. Slice P4 · Assign and sync (outline)
+## 7. Slice P4 · Assign program and sync (D09.1)
 
-- **Assign dialog** (board 04b B): start date, start from (Day N, week N; Standard only, Live starts today or a chosen date), coach filter (head coach), client search by name or tag, selected list, warning when a client already has workouts after the start date (they are replaced), **Assign to N clients**. Rate limited and audited; creates one training per client and their calendar workouts.
-- **Clients on this program** (board 04b D): client, start, week N of M, progress, **Remove** (keeps past workouts, deletes those still to come).
-- **Sync (Option A):** "Send my changes to assigned clients" (on by default). When the program changes, future days of each assigned client update, except days done by the client and days the coach changed on that client's calendar. Needs a migration: each calendar workout records the program day it came from and whether it was edited on the client's calendar.
-- Program settings (comments, messages, videos, visibility) apply to the client app from here.
+| | |
+|---|---|
+| **Status** | 🟡 Approved by the owner on 1 Dec 2026 (all five choices of CW-ADR-038 as proposed). Built the same day. |
+| **Boards** | "04b · B Assign program", "04b · D Clients on this program", the "Send my changes to assigned clients" switch on "04a", "02b · G Assign a program from the calendar" (the calendar developer can call the same API). |
+| **Decision** | [CW-ADR-038](../adr/CW-ADR-038-assign-and-sync.md) (🟡 Proposed). Follows CW-D-36 (Option A) and CW-D-37 (Publish, plan version). |
+| **Migration** | 0019: `calendar_activities.program_day_id` (the program day it came from) and `calendar_activities.coach_edited_at` (set when a coach changes it on the client's calendar, so sync leaves it alone); `programs.sync_to_clients` (the switch, on by default); view `coach_client.plan_trainings` (each client's active programs with their settings, for the client app). |
 
+### 7.1 What the coach can do
+
+**Assign** (program page › **Assign program**, board 04b B):
+- **Standard:** start date and **Start from** (Day 1 of week 1 by default; any day of any week). Each client's Day 1 lands on the start date.
+- **Live:** start date (today by default); the client gets every program date from then on, including dates added later.
+- **Clients:** search by name or tag; the head coach can filter by coach and pick any client of the gym; a coach picks their own clients. Archived clients are not offered. Each row says "No program", "On {program}" or "Has workouts after {date}". A **Selected · N** list with Remove.
+- **When a client already has planned workouts in that period:** **Replace them** (default, as on the board: "Nikhil has workouts after 30 Nov; they'll be replaced") or **Keep both**. Done workouts are never replaced.
+- **Assign to N clients** (up to 50 at a time). Each client gets their workouts and rest days on their calendar, **published** (assigning is the coach's decision to show them), and their plan version goes up once.
+
+**Clients on this program** (program page › **Clients · N**, board 04b D): each client with start date, "week N of M" (Standard) or "since {date}" (Live), progress (days passed out of the program's length) and **Remove**. Remove keeps past workouts and removes the ones still to come that the coach has not changed by hand.
+
+**Send changes to clients (Option A):**
+- The **Send my changes to assigned clients** switch (on by default) sits on the program page.
+- Building never sends anything by itself (CW-D-37: clients see only what the coach publishes). When the program has changed since it was last sent, the page shows **"Changes not sent to N clients"** with **Publish changes**.
+- Publish changes updates every assigned client's **future** days (from today): changed workouts are rewritten, new program days are added, removed or moved ones follow. It never touches days already **done**, days in the **past**, or days the coach **changed on that client's calendar**. Each client's plan version goes up once.
+- With the switch **off**, assigned clients keep what they were given; Publish changes is not offered.
+
+**Program settings reach clients:** comments, messages, videos and how far back and ahead the client sees go to the client app through `coach_client.plan_trainings`.
+
+**Only gym programs are assigned.** A FitSphere template is used through **Use a copy** first.
+
+### 7.2 API
+
+| Route | Who | Does |
+|---|---|---|
+| `GET /v1/coach/programs/:id/assignable?q=&coach=` | can see the program | Clients the caller may assign (head coach: gym; coach: own), with their current program and whether they have planned workouts after a date. |
+| `POST /v1/coach/programs/:id/assign {clientIds, startDate, startFromDay?, onConflict}` | can see the program, and may coach each client | Creates one training per client (same batch id) and their published calendar items. `onConflict`: `replace` or `keep`. Up to 50 clients; 10 a minute per address (the API's rate limits count per address); audit row (program, batch, count; no names). |
+| `GET /v1/coach/programs/:id/clients` | can see the program | Active trainings visible to the caller (a coach sees only their own clients), with progress. |
+| `POST /v1/coach/programs/:id/clients/:trainingId/remove` | the client's coach or the head coach | Ends the training; removes future items not changed by hand; audit row. |
+| `POST /v1/coach/programs/:id/publish-changes` | can edit the program | Sends the program's changes to every active training that follows the program. Returns how many clients were updated. |
+| `PATCH /v1/coach/programs/:id` (existing) | can edit | Gains `syncToClients`. |
+
+The calendar API (P2) marks an item `coach_edited_at` when a coach saves, moves or publishes changes to an item that came from a program.
+
+### 7.3 Acceptance criteria (P4)
+
+| ID | Criterion |
+|---|---|
+| AC-ASG-01 | Assigning a Standard program from Day 1 on 7 Dec puts Day 1 on 7 Dec, Day 3 on 9 Dec and week 2's Day 1 on 14 Dec, with the same workouts and rest days, published, for each chosen client. |
+| AC-ASG-02 | Start from week 2, Day 1 puts week 2's Day 1 on the start date and leaves out week 1. |
+| AC-ASG-03 | A Live program assigned from 7 Dec gives the client every program date from 7 Dec on, and a date added to the program later reaches them when changes are published. |
+| AC-ASG-04 | Replace removes the client's planned (not done) workouts in the program's period before adding; Keep both adds beside them; done workouts are never removed. |
+| AC-ASG-05 | Each assigned client's plan version goes up once per assign and once per Publish changes; other clients' versions do not change. |
+| AC-ASG-06 | A coach can assign only to their own clients; the head coach to any client of the gym; archived clients and other gyms' clients are refused; a template cannot be assigned. |
+| AC-ASG-07 | Assigning is limited to 50 clients a call and 10 calls a minute, and writes an audit row without names. |
+| AC-ASG-08 | Clients on this program lists each active client with start date, week N of M and progress; a coach sees only their own clients there. |
+| AC-ASG-09 | Remove ends the training, keeps past workouts and removes future ones that were not changed by hand. |
+| AC-ASG-10 | After building changes, the program page shows "Changes not sent to N clients"; Publish changes updates future, not done, not hand-changed days for every client, and the notice goes away. |
+| AC-ASG-11 | A day the coach changed on one client's calendar, a done day and a past day are left as they are by Publish changes. |
+| AC-ASG-12 | A program day deleted in the builder disappears from clients' future days after Publish changes; a day moved in the builder moves on their calendars. |
+| AC-ASG-13 | With "Send my changes to assigned clients" off, Publish changes is not offered and the API refuses it; clients keep what they had. |
+| AC-ASG-14 | The client app's view `coach_client.plan_trainings` shows each client's active programs with the program's settings; it is not readable by the coach API role. |
+| AC-ASG-15 | The program card's active clients and the Clients · N button follow assigns and removes. |
+| AC-ASG-16 | The Assign dialog and the Clients dialog work by keyboard alone and axe finds no violations. |
+
+### 7.4 Tests planned (P4)
+
+- API (`api/test/program-assign.test.ts`, real database): AC-ASG-01 to 15.
+- Web (Testing Library, MSW, axe): Assign dialog, Clients dialog, Publish changes notice, switch (AC-ASG-06, 08, 10, 13, 15, 16).
+- Playwright (`e2e/program-assign.spec.ts`, stand-in API): assign to two clients, see Clients · 2, remove one.
 ## 8. Open points
 
 1. ~~Who sees which program~~: answered 1 Dec 2026 (section 1).
 2. P2: which set fields the editor shows: proposed in section 5.4, to confirm.
-3. P4: what archiving a program with active clients does (keep their trainings, or ask to remove them).
+3. P4: archiving a program with active clients (proposed in CW-ADR-038: their trainings and calendars stay; Publish changes and Assign are no longer offered).
 4. The ⋯ card menu and the Archive and Undo flow are not on a board.
 5. Template data: format and number of programs the owner will supply.
 6. Handing over the head coach role hides the former head coach's programs from other coaches (section 1). Confirm that is wanted, or say whether programs should stay visible (for example by marking them "shared with the team").
@@ -392,3 +454,11 @@ How the document was mapped, to check with the coach:
 - Playwright: `e2e/program-builder.spec.ts` (7 tests: build and copy a week, move by keyboard and Undo, axe with the editor open, 4 widths); the stand-in API now answers the builder and the exercise search.
 - Changes from the board, for the owner: the workout editor opens in a side panel instead of inside the day column (a column is about 150 px wide at 1280 px, too narrow for the editor); on screens narrower than the seven columns need, the board scrolls sideways inside its box.
 - Found by the browser accessibility check and fixed: the add button's visible text was not part of its name (WCAG 2.5.3); the week tabs read as "Week 1Build"; a skipped heading level.
+
+## 13. Built (P4), 1 Dec 2026
+
+- Migration `api/migrations/0019_assign_and_sync.sql`: `calendar_activities.program_day_id` and `coach_edited_at`, `programs.sync_to_clients`, a pause for the plan-version trigger during a whole assign or publish (`coach.defer_plan_bump`) with `coach.bump_plan_version_for()` to raise each client once, and the view `coach_client.plan_trainings`. **Not applied to the shared database yet** (`npm run migrate` in `api/` when the team agrees, as with 0018).
+- API: `api/src/routes/program-assign.ts` (assignable, assign, clients, remove, publish changes); `programs.ts` gains `syncToClients` and `pendingClients`; `calendar.ts` marks a coach's own changes to a program workout (save, move, delete). Tests `api/test/program-assign.test.ts` (13 tests, AC-ASG-01 to 15).
+- Web: `src/features/programs/assign-dialogs.tsx` (Assign program, Clients on this program) and the "Send my changes to assigned clients" bar with **Publish changes** on the program page. Tests `program-assign.test.tsx` (9 tests with axe).
+- Playwright: `e2e/program-assign.spec.ts` (assign two, list, remove one, axe); the stand-in API answers the assign calls.
+- Rate limits count per address (the API's existing setting), not per person; the spec says so now.

@@ -73,6 +73,8 @@ const program = (over: Partial<ProgramDetail> = {}): ProgramDetail => ({
     { weekNo: 1, name: 'Build' },
     { weekNo: 2, name: null },
   ],
+  syncToClients: true,
+  pendingClients: 0,
   ...over,
 })
 

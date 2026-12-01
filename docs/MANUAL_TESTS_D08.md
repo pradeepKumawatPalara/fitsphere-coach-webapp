@@ -94,6 +94,24 @@ Open a program you created (Programs › a card › Edit).
 | 6.14 | As a coach, open the head coach's program; open the FitSphere template | Same builder, read-only: no Add, no toolbar, "View only". |
 | 6.15 | Show FitSphere templates › **6-Week Full-Body Hypertrophy** | 6 weeks, Mon/Wed/Fri sessions with five exercises, Tue and Sat cardio, Thu and Sun rest days. **Use a copy** gives you an editable version. |
 
+## 7. Assign program and send changes (D09.1)
+
+Needs migration 0019 (`npm run migrate` in `api/`). Use a program with workouts in week 1 and week 2, and two clients of yours.
+
+| # | Step | Expected |
+|---|---|---|
+| 7.1 | Program page › **Assign program** | Start date, Start from week and day, Find clients, the list with "No program", "On …" or "Has workouts", and Selected · 0. |
+| 7.2 | Tick two clients, start next Monday, **Assign to 2 clients** | The dialog closes. **Clients · 2** on the page and "2 active" on the card. Each client's calendar has Day 1 on that Monday, Day 3 on Wednesday, week 2 a week later. |
+| 7.3 | Assign to a client who already has planned workouts in that period | "… has workouts after …" with **Replace them** (default) and **Keep both**. Replace removes the planned ones (done ones stay); Keep both keeps them. |
+| 7.4 | **Clients · 2** | Each client with "Started …", "week N of M" and a progress bar. |
+| 7.5 | **Remove** a client, confirm | They leave the list. Their past workouts stay; future ones from this program are gone. |
+| 7.6 | Change a workout in the builder | The bar shows "Changes not sent to N clients" and **Publish changes**. Clients' calendars have not changed yet. |
+| 7.7 | On one client's calendar (calendar API or screen), change that day by hand; then **Publish changes** | Other clients' future days show the change; the hand-changed day and any done day stay as they were. The notice goes away. |
+| 7.8 | Delete a day in the builder, move another, **Publish changes** | The deleted day disappears from clients' future calendars; the moved one moves. |
+| 7.9 | Turn **Send my changes to assigned clients** off | "Off: clients keep the workouts they were given." No Publish changes. |
+| 7.10 | As a coach, open Assign | Only your own clients; no Coach filter. |
+| 7.11 | A FitSphere template; an archived program | No Assign on the template; Assign greyed out on the archived program. |
+
 ## Result
 
 | Section | Pass / Fail | Notes |
@@ -104,3 +122,4 @@ Open a program you created (Programs › a card › Edit).
 | 4 | | |
 | 5 | | |
 | 6 | | |
+| 7 | | |

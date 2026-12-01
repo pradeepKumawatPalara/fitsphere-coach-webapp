@@ -49,6 +49,7 @@ Related docs: `CLAUDE.md` (rules for Claude Code), `docs/FITSPHERE_COACH_WEBAPP.
 | [CW-D-35](adr/CW-ADR-035-client-page-and-private-notes.md) | Client page (black header, tabs, Profile and settings) and private coach notes with pin (task D05.2) | 🟡 Proposed | Nov 2026 |
 | [CW-D-36](adr/CW-ADR-036-programs.md) | Programs: Standard and Live, owner or head coach edits, FitSphere templates used as copies, program edits sync to clients' future unedited days (tasks D08.3, D08.4, D09.1) | 🟡 Proposed | Dec 2026 |
 | [CW-D-37](adr/CW-ADR-037-workouts-publish-and-sync.md) | Workouts: real exercises only, free-text movement pattern per gym, Publish with held changes, soft deletes, per-client plan version, `coach_client` read views for the client app (Programs slice P2) | 🟡 Proposed | Dec 2026 |
+| [CW-D-38](adr/CW-ADR-038-assign-and-sync.md) | Assign programs (published at once, Replace or Keep both); program edits sent by Publish changes to future, not done, not hand-changed days; Remove keeps the past (Programs slice P4) | 🟡 Proposed | Dec 2026 |
 
 ---
 
@@ -526,6 +527,19 @@ Google Cloud budget alerts are set up from day one.
 **Rejected:** free-text exercises; edits live on Save; two sets of normalised rows; time-based sync; push messages for now.
 
 **To confirm** with the business owner and the client repo team: who builds the phone's read path and which role reads `coach_client`.
+
+---
+
+## CW-D-38 · Assign programs and send changes to clients
+**Status:** 🟡 Proposed (see [CW-ADR-038](adr/CW-ADR-038-assign-and-sync.md))
+
+**Context:** D09.1 needs Assign, Clients on this program and Option A sync (CW-D-36) under the Publish rule (CW-D-37).
+
+**Proposal:** assigning creates published calendar items (Replace or Keep both); each item records its program day and whether a coach changed it; program edits are sent by Publish changes when the program's switch is on, to future, planned, not hand-changed days; Remove keeps the past; templates are copied before assigning.
+
+**Rejected:** sending on every save; per-client sync; assigning as drafts.
+
+**To confirm** with the business owner: that assigning publishes at once, and Publish changes rather than automatic sending.
 
 ---
 

@@ -7,7 +7,15 @@ import {
 } from '@tanstack/react-query'
 
 import { useApi } from '@/features/auth/auth-context'
-import type { ProgramDetail, ProgramLevel, ProgramListPage, ProgramSettings, ProgramType } from '@/lib/api'
+import type {
+  ProgramAssignableClient,
+  ProgramClient,
+  ProgramDetail,
+  ProgramLevel,
+  ProgramListPage,
+  ProgramSettings,
+  ProgramType,
+} from '@/lib/api'
 
 // Data hooks for the Programs page (D08.3, CW-ADR-036). Who may see or change a program is decided by the API:
 // the head coach every program, a coach their own and the head coach's (editing their own only).
@@ -70,7 +78,12 @@ function useRefreshPrograms() {
 }
 
 export type NewProgram = { name: string; description?: string; type: ProgramType; level: ProgramLevel }
-export type ProgramChange = Partial<{ name: string; description: string | null; level: ProgramLevel }> &
+export type ProgramChange = Partial<{
+  name: string
+  description: string | null
+  level: ProgramLevel
+  syncToClients: boolean
+}> &
   Partial<ProgramSettings>
 
 export function useCreateProgram() {
@@ -98,6 +111,86 @@ export function useCopyProgram() {
   const refresh = useRefreshPrograms()
   return useMutation({
     mutationFn: (id: string) => api.post<{ program: ProgramDetail }>(`/v1/coach/programs/${id}/copy`, {}),
+    onSuccess: refresh,
+  })
+}
+
+// ---- assigning (P4) ----
+
+export function useAssignable(
+  programId: string,
+  params: { q: string; coach: string | null; from: string },
+  enabled: boolean,
+) {
+  const api = useApi()
+  return useQuery({
+    queryKey: ['program-assignable', programId, params.q.trim(), params.coach, params.from] as const,
+    queryFn: () => {
+      const qs = new URLSearchParams({ from: params.from })
+      if (params.q.trim()) qs.set('q', params.q.trim())
+      if (params.coach) qs.set('coach', params.coach)
+      return api.get<{ clients: ProgramAssignableClient[] }>(
+        `/v1/coach/programs/${programId}/assignable?${qs.toString()}`,
+      )
+    },
+    enabled,
+    placeholderData: keepPreviousData,
+  })
+}
+
+export function useProgramClients(programId: string, enabled = true) {
+  const api = useApi()
+  return useQuery({
+    queryKey: ['program-clients', programId] as const,
+    queryFn: () => api.get<{ clients: ProgramClient[] }>(`/v1/coach/programs/${programId}/clients`),
+    enabled,
+  })
+}
+
+function useRefreshAssignments(programId: string) {
+  const queryClient = useQueryClient()
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['program-clients', programId] }),
+      queryClient.invalidateQueries({ queryKey: ['program-assignable', programId] }),
+      queryClient.invalidateQueries({ queryKey: ['program', programId] }),
+      queryClient.invalidateQueries({ queryKey: ['programs'] }),
+    ])
+}
+
+export type AssignInput = {
+  clientIds: string[]
+  startDate: string
+  startFromDay?: number
+  onConflict: 'replace' | 'keep'
+}
+
+export function useAssignProgram(programId: string) {
+  const api = useApi()
+  const refresh = useRefreshAssignments(programId)
+  return useMutation({
+    mutationFn: (input: AssignInput) =>
+      api.post<{ assigned: number }>(`/v1/coach/programs/${programId}/assign`, input),
+    onSuccess: refresh,
+  })
+}
+
+export function useRemoveFromProgram(programId: string) {
+  const api = useApi()
+  const refresh = useRefreshAssignments(programId)
+  return useMutation({
+    mutationFn: (trainingId: string) =>
+      api.post<void>(`/v1/coach/programs/${programId}/clients/${trainingId}/remove`, {}),
+    onSuccess: refresh,
+  })
+}
+
+export function usePublishChanges(programId: string) {
+  const api = useApi()
+  const refresh = useRefreshAssignments(programId)
+  return useMutation({
+    mutationFn: () =>
+      api.post<{ clients: number; updated: number }>(`/v1/coach/programs/${programId}/publish-changes`, {}),
     onSuccess: refresh,
   })
 }

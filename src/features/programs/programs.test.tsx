@@ -35,6 +35,8 @@ const detail = (c: ProgramCard): ProgramDetail => ({
     showUpcomingDays: null,
   },
   weekList: c.type === 'standard' ? [{ weekNo: 1, name: 'Build' }] : [],
+  syncToClients: true,
+  pendingClients: 0,
 })
 
 const HYPER = card({
@@ -373,7 +375,7 @@ describe('Program page', () => {
     expect(await screen.findByRole('heading', { name: 'Hypertrophy Block A' })).toBeInTheDocument()
     expect(screen.getByText('8 weeks · 4 days a week')).toBeInTheDocument()
     expect(screen.getByText('4 active clients')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Assign program' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Assign program' })).toBeEnabled() // P4
     expect(await axe(container)).toHaveNoViolations()
     await user.click(screen.getByRole('button', { name: 'Edit details' }))
     const dialog = await screen.findByRole('dialog', { name: 'Edit details' })

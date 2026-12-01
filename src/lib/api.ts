@@ -192,7 +192,28 @@ export type ProgramSettings = {
   showUpcomingDays: number | null
 }
 
-export type ProgramDetail = ProgramCard & { settings: ProgramSettings; weekList: Array<{ weekNo: number; name: string | null }> }
+export type ProgramDetail = ProgramCard & {
+  settings: ProgramSettings
+  weekList: Array<{ weekNo: number; name: string | null }>
+  /** "Send my changes to assigned clients" (P4). */
+  syncToClients: boolean
+  /** Active clients following the program who have not been sent its latest changes. */
+  pendingClients: number
+}
+
+/** A client the coach may assign a program to (GET /v1/coach/programs/:id/assignable). */
+export type ProgramAssignableClient = { userId: string; name: string | null; coachUserId: string | null; currentProgram: string | null; plannedAfter: number }
+
+/** One client on a program (GET /v1/coach/programs/:id/clients). */
+export type ProgramClient = {
+  trainingId: string
+  userId: string
+  name: string | null
+  startDate: string
+  week: number | null
+  ofWeeks: number | null
+  progress: number | null
+}
 
 // ---- exercises and workouts (Programs slice P2, CW-ADR-037) ----
 

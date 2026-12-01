@@ -287,7 +287,7 @@ export function registerCalendarRoutes(app: FastifyInstance, deps: Deps) {
         // its published title until Publish.
         const fresh = (
           await q.query<Row>(
-            `update coach.calendar_activities set draft = $2::jsonb${row.published_at === null ? ', title = $3' : ''} where id = $1 returning ${COLUMNS}`,
+            `update coach.calendar_activities set draft = $2::jsonb, coach_edited_at = case when program_day_id is not null then now() else coach_edited_at end${row.published_at === null ? ', title = $3' : ''} where id = $1 returning ${COLUMNS}`,
             row.published_at === null
               ? [row.id, JSON.stringify(content), content.kind === 'workout' ? content.name : 'Rest day']
               : [row.id, JSON.stringify(content)],
@@ -377,7 +377,7 @@ export function registerCalendarRoutes(app: FastifyInstance, deps: Deps) {
         )
         const fresh = (
           await q.query<Row>(
-            `update coach.calendar_activities set day = $2, position = $3, moved_from_day = case when day <> $2::date then day else moved_from_day end
+            `update coach.calendar_activities set day = $2, position = $3, coach_edited_at = case when program_day_id is not null then now() else coach_edited_at end, moved_from_day = case when day <> $2::date then day else moved_from_day end
             where id = $1 returning ${COLUMNS}`,
             [row.id, body.data.day, position],
           )
@@ -434,7 +434,7 @@ export function registerCalendarRoutes(app: FastifyInstance, deps: Deps) {
       await onClient(c, request.params.clientId, true, async (q) => {
         const row = await item(q, request.params.clientId, request.params.id)
         notDone(row)
-        await q.query('update coach.calendar_activities set deleted_at = now() where id = $1', [row.id])
+        await q.query('update coach.calendar_activities set deleted_at = now(), coach_edited_at = case when program_day_id is not null then now() else coach_edited_at end where id = $1', [row.id])
       })
       return reply.status(204).send()
     },

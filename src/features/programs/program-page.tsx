@@ -5,11 +5,15 @@ import { toast } from 'sonner'
 import { ErrorState, LoadingState } from '@/components/page-states'
 import { Button } from '@/components/ui/button'
 import { ApiRequestError, type ProgramDetail } from '@/lib/api'
+import { cn } from '@/lib/utils'
+import { Switch } from '@/components/ui/switch'
+import { useMe } from '@/features/auth/use-me'
+import { AssignDialog, ProgramClientsDialog } from './assign-dialogs'
 import { ProgramBuilder } from './program-builder'
 import { LEVEL_LABEL, summaryLabel } from './program-labels'
 import { ArchiveProgramDialog, ProgramFormDialog, ProgramSettingsDialog } from './program-dialogs'
 import { programFailureText } from './program-errors'
-import { useCopyProgram, useProgram } from './program-queries'
+import { useCopyProgram, useProgram, usePublishChanges, useUpdateProgram } from './program-queries'
 
 // The program page: the header of board "04a · Program builder" (type, level, length, rhythm, active clients,
 // name, description, Settings, Clients and Assign program). The week tabs and Day 1 to 7 columns are the next slice
@@ -75,7 +79,10 @@ function ProgramView({
   const [editing, setEditing] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [archiving, setArchiving] = useState(false)
+  const [assigning, setAssigning] = useState(false)
+  const [clientsOpen, setClientsOpen] = useState(false)
   const [more, setMore] = useState(false)
+  const me = useMe()
   const longText = (p.description?.length ?? 0) > 180
 
   async function doCopy() {
@@ -165,8 +172,7 @@ function ProgramView({
               <Button
                 variant="outline"
                 className="h-11 rounded-[0.875rem] font-extrabold"
-                disabled
-                title="Coming next: assigning programs"
+                onClick={() => setClientsOpen(true)}
               >
                 <Users aria-hidden="true" className="size-4" />
                 Clients · {p.activeClients}
@@ -174,8 +180,9 @@ function ProgramView({
               <Button
                 variant="action"
                 className="h-11 rounded-[0.875rem] font-extrabold"
-                disabled
-                title="Coming next: assigning programs"
+                disabled={p.archived}
+                title={p.archived ? 'Restore the program to assign it' : undefined}
+                onClick={() => setAssigning(true)}
               >
                 Assign program
               </Button>
@@ -184,6 +191,7 @@ function ProgramView({
         </div>
       </header>
 
+      {!p.isTemplate && p.canEdit && !p.archived ? <SyncBar program={p} /> : null}
       <ProgramBuilder program={p} />
 
       {p.canEdit ? (
@@ -199,12 +207,85 @@ function ProgramView({
       ) : null}
 
       <ProgramFormDialog open={editing} onOpenChange={setEditing} program={p} />
+      {p.isTemplate ? null : (
+        <>
+          <AssignDialog
+            program={p}
+            isHead={me.data?.team?.role === 'head_coach'}
+            open={assigning}
+            onOpenChange={setAssigning}
+          />
+          <ProgramClientsDialog program={p} open={clientsOpen} onOpenChange={setClientsOpen} />
+        </>
+      )}
       <ProgramSettingsDialog programId={settingsOpen ? p.id : null} onClose={() => setSettingsOpen(false)} />
       <ArchiveProgramDialog
         program={archiving ? { id: p.id, name: p.name, activeClients: p.activeClients } : null}
         onClose={() => setArchiving(false)}
         onDone={onBack}
       />
+    </div>
+  )
+}
+
+/** "Send my changes to assigned clients" and, when changes are waiting, "Publish changes" (CW-ADR-038). */
+function SyncBar({ program: p }: { program: ProgramDetail }) {
+  const update = useUpdateProgram()
+  const publish = usePublishChanges(p.id)
+  const waiting = p.syncToClients && p.pendingClients > 0
+  return (
+    <div
+      className={cn(
+        'flex flex-wrap items-center gap-3 rounded-2xl border px-4 py-2.5',
+        waiting ? 'border-primary bg-accent/50' : 'border-border bg-card',
+      )}
+    >
+      <label className="flex cursor-pointer items-center gap-2 text-sm font-bold">
+        <Switch
+          checked={p.syncToClients}
+          disabled={update.isPending}
+          onCheckedChange={(on) =>
+            update.mutate(
+              { id: p.id, change: { syncToClients: on } },
+              {
+                onError: (e) =>
+                  toast.error(programFailureText(e, 'We could not change the setting. Try again.')),
+              },
+            )
+          }
+          aria-describedby={`${p.id}-sync-help`}
+        />
+        Send my changes to assigned clients
+      </label>
+      <span id={`${p.id}-sync-help`} className="text-xs text-muted-foreground">
+        {p.syncToClients
+          ? "Changes reach clients' future days when you publish them. Days a client has done, or that you changed on their calendar, stay as they are."
+          : 'Off: clients keep the workouts they were given.'}
+      </span>
+      {waiting ? (
+        <span className="ml-auto flex items-center gap-2.5">
+          <span role="status" className="text-sm font-extrabold">
+            Changes not sent to {p.pendingClients === 1 ? '1 client' : `${p.pendingClients} clients`}
+          </span>
+          <Button
+            variant="action"
+            size="sm"
+            disabled={publish.isPending}
+            onClick={() =>
+              publish.mutate(undefined, {
+                onSuccess: (r) =>
+                  toast.success(
+                    r.updated === 1 ? 'Changes sent to 1 client' : `Changes sent to ${r.updated} clients`,
+                  ),
+                onError: (e) =>
+                  toast.error(programFailureText(e, 'We could not send the changes. Try again.')),
+              })
+            }
+          >
+            {publish.isPending ? 'Publishing…' : 'Publish changes'}
+          </Button>
+        </span>
+      ) : null}
     </div>
   )
 }

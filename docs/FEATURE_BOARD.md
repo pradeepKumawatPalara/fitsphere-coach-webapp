@@ -101,7 +101,7 @@ Specs: CW-ADR-019, CW-ADR-012
 
 | ID | Task | Tab | Hrs | Depends on | Status in the sheet | Built here |
 |---|---|---|---|---|---|---|
-| D09.1 | Assign program: API creating calendar entries (replace or keep on conflict), Assign modal, Clients on this program, sync changes to future unedited... | Programs | 2.5 | D08.4 | To do | not started |
+| D09.1 | Assign program: API creating calendar entries (replace or keep on conflict), Assign modal, Clients on this program, sync changes to future unedited... | Programs | 2.5 | D08.4 | To do | Built 1 Dec 2026 (Programs slice P4), awaiting your test: `api/src/routes/program-assign.ts`, migration 0019 (not yet applied to the shared database), `src/features/programs/assign-dialogs.tsx`, tests `api/test/program-assign.test.ts`, `program-assign.test.tsx`, `e2e/program-assign.spec.ts`. Decision CW-D-38 🟡 Proposed. Program edits reach clients through Publish changes (Option A). Spec section 7 (AC-ASG-01 to 16). Manual test: `docs/MANUAL_TESTS_D08.md` section 7. |
 | D09.2 | Needs attention: alert rules and snooze API, dashboard tiles, list with filters and expand, row menu, 'Showing' coach switcher. | Dashboard | 2.5 | D04.1, D08.1 | To do | not started |
 | D09.3 | Rest of the dashboard: tasks (manual and automatic) with Add task, live feed with expandable items, touchpoints card and goal setting. | Dashboard | 3 | D07.2, D09.2 | To do | not started |
 

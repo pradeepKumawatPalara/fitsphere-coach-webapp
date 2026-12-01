@@ -39,6 +39,7 @@ const updateSchema = z
     clientsCanUploadVideos: z.boolean(),
     showPastDays: days,
     showUpcomingDays: days,
+    syncToClients: z.boolean(),
   })
   .partial()
 
@@ -70,7 +71,9 @@ const VISIBLE = `(
 const CARD_SELECT = `
   select p.id, p.name, p.description, p.type, p.level, p.is_template, p.gym_id, p.owner_user_id,
          p.clients_can_comment, p.clients_can_message_coach, p.clients_can_upload_videos,
-         p.show_past_days, p.show_upcoming_days, p.archived_at, p.created_at,
+         p.show_past_days, p.show_upcoming_days, p.archived_at, p.created_at, p.sync_to_clients,
+         (select count(*)::int from coach.trainings t where t.program_id = p.id and t.status = 'active' and t.keep_in_sync
+            and coalesce(t.program_version_synced, 0) < p.version) as pending_clients,
          o.display_name as owner_name, o.email as owner_email,
          (select count(*)::int from coach.program_weeks w where w.program_id = p.id) as weeks,
          wd.min_days, wd.max_days,
@@ -102,6 +105,8 @@ type Row = {
   clients_can_upload_videos: boolean
   show_past_days: number | null
   show_upcoming_days: number | null
+  sync_to_clients: boolean
+  pending_clients: number
   archived_at: Date | null
   created_at: Date
   owner_name: string | null
@@ -163,6 +168,9 @@ function toDetail(row: Row, c: Caller, weekRows: Array<{ week_no: number; name: 
       showPastDays: row.show_past_days,
       showUpcomingDays: row.show_upcoming_days,
     },
+    syncToClients: row.sync_to_clients,
+    /** Active clients following the program who have not been sent its latest changes. */
+    pendingClients: row.sync_to_clients ? row.pending_clients : 0,
     weekList: weekRows.map((w) => ({ weekNo: w.week_no, name: w.name })),
   }
 }
@@ -399,6 +407,7 @@ export function registerProgramRoutes(app: FastifyInstance, deps: Deps) {
         if (b.clientsCanUploadVideos !== undefined) set('clients_can_upload_videos', b.clientsCanUploadVideos)
         if (b.showPastDays !== undefined) set('show_past_days', b.showPastDays)
         if (b.showUpcomingDays !== undefined) set('show_upcoming_days', b.showUpcomingDays)
+      if (b.syncToClients !== undefined) set('sync_to_clients', b.syncToClients)
         if (sets.length > 0)
           await tx.query(`update coach.programs set ${sets.join(', ')} where id = $1`, [id.data, ...values])
         const fresh = await visibleProgram(tx, id.data, c)

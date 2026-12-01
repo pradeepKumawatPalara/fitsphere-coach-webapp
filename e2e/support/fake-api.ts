@@ -397,6 +397,8 @@ export class FakeApi {
         showUpcomingDays: null,
       },
       weekList: p.type === 'standard' ? this.weeksOf(p).map((name, i) => ({ weekNo: i + 1, name })) : [],
+      syncToClients: true,
+      pendingClients: 0,
     }
   }
 
@@ -547,7 +549,7 @@ export class FakeApi {
       date: null,
       position,
       type: b.type === 'rest' ? 'rest' : 'workout',
-      restNote: b.type === 'rest' ? typeof b.restNote === 'string' ? b.restNote : '' : null,
+      restNote: b.type === 'rest' ? (typeof b.restNote === 'string' ? b.restNote : '') : null,
       workout: b.type === 'rest' ? null : this.toContent((b.content as Record<string, unknown>) ?? {}),
     })
     if (m[2] === 'days') {
@@ -650,6 +652,66 @@ export class FakeApi {
     return null
   }
 
+  /** Assigning (Programs slice P4): who may get the program, who is on it, assign and remove. */
+  private trainings = new Map<
+    string,
+    Array<{ trainingId: string; userId: string; name: string | null; startDate: string }>
+  >()
+
+  private assignAnswer(
+    method: string,
+    path: string,
+    body: Record<string, unknown>,
+  ): { status?: number; json: unknown } | null {
+    const m =
+      /^\/v1\/coach\/programs\/([^/]+)\/(assignable|assign|clients|publish-changes)(?:\/([^/]+)\/remove)?$/.exec(
+        path,
+      )
+    const program = this.programs.find((p) => p.id === m?.[1])
+    if (!m || !program) return { status: 404, json: { error: { code: 'NOT_FOUND', message: 'x' } } }
+    const on = this.trainings.get(program.id) ?? []
+    const save = (next: typeof on) => {
+      this.trainings.set(program.id, next)
+      program.activeClients = next.length
+    }
+    if (method === 'GET' && m[2] === 'assignable') {
+      const mine =
+        this.role === 'head_coach' ? this.active() : this.active().filter((c) => c.coach?.userId === 'u1')
+      return {
+        json: {
+          clients: mine.map((c) => ({
+            userId: c.userId,
+            name: c.name,
+            coachUserId: c.coach?.userId ?? null,
+            currentProgram: null,
+            plannedAfter: 0,
+          })),
+        },
+      }
+    }
+    if (method === 'POST' && m[2] === 'assign') {
+      const ids = (body.clientIds as string[] | undefined) ?? []
+      const added = ids.map((userId) => ({
+        trainingId: `t${this.next++}`,
+        userId,
+        name: this.clients.find((c) => c.userId === userId)?.name ?? null,
+        startDate: String(body.startDate),
+      }))
+      save([...on, ...added])
+      return { status: 201, json: { batch: 'b1', assigned: ids.length } }
+    }
+    if (method === 'GET' && m[2] === 'clients') {
+      return { json: { clients: on.map((t) => ({ ...t, week: 1, ofWeeks: program.weeks, progress: 0 })) } }
+    }
+    if (method === 'POST' && m[2] === 'clients' && m[3]) {
+      save(on.filter((t) => t.trainingId !== m[3]))
+      return { status: 204, json: null }
+    }
+    if (method === 'POST' && m[2] === 'publish-changes')
+      return { json: { clients: on.length, updated: on.length } }
+    return null
+  }
+
   /** Programs: list, one, create, change, copy, archive and restore. */
   private programAnswer(
     method: string,
@@ -725,6 +787,8 @@ export class FakeApi {
     if (path === '/v1/coach/exercises' && method === 'GET') return { json: this.exerciseSearch(url) }
     if (/^\/v1\/coach\/programs\/[^/]+\/(days|weeks)/.test(path))
       return this.builderAnswer(method, path, url, body)
+    if (/^\/v1\/coach\/programs\/[^/]+\/(assignable|assign|clients|publish-changes)/.test(path))
+      return this.assignAnswer(method, path, body)
     if (path.startsWith('/v1/coach/programs')) return this.programAnswer(method, path, url, body)
     if (method === 'GET') {
       if (path === '/v1/coach/me') return { json: me }

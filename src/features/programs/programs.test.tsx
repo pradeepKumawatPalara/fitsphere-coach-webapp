@@ -197,6 +197,34 @@ describe('Programs page', () => {
     expect(screen.getByRole('switch', { name: 'Show FitSphere templates' })).toBeChecked()
   })
 
+  it('keeps the filters when coming back from a program or the side menu, until a reload', async () => {
+    const { user, router } = openPage('/programs', headCoach, { templates: [TEMPLATE] })
+    await screen.findByText('Hypertrophy Block A')
+    await user.click(screen.getByRole('switch', { name: 'Show FitSphere templates' }))
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Level' }), 'beginner')
+    await screen.findByRole('button', { name: 'Use a copy Couch to 5K' })
+
+    // into a program and back with "‹ Programs"
+    await user.click(screen.getByRole('button', { name: 'Hypertrophy Block A' }))
+    await screen.findByRole('heading', { name: 'Hypertrophy Block A' })
+    await user.click(screen.getByRole('button', { name: 'Programs' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/programs'))
+    expect(await screen.findByRole('switch', { name: 'Show FitSphere templates' })).toBeChecked()
+    expect(screen.getByRole('combobox', { name: 'Level' })).toHaveValue('beginner')
+
+    // away to another page and back from the side menu
+    await router.navigate({ to: '/coaches' })
+    await router.navigate({ to: '/programs' })
+    expect(await screen.findByRole('switch', { name: 'Show FitSphere templates' })).toBeChecked()
+    expect(router.state.location.search).toMatchObject({ templates: true, level: 'beginner' })
+
+    // turning the switch off is remembered too
+    await user.click(screen.getByRole('switch', { name: 'Show FitSphere templates' }))
+    await router.navigate({ to: '/coaches' })
+    await router.navigate({ to: '/programs' })
+    expect(await screen.findByRole('switch', { name: 'Show FitSphere templates' })).not.toBeChecked()
+  })
+
   it('AC-PRG-18: "/" focuses the search', async () => {
     const { user } = openPage()
     await screen.findByText('Hypertrophy Block A')

@@ -40,8 +40,10 @@ const LIBRARY: NavItem[] = [
   { to: '/library/conditioning', label: 'Conditioning', icon: List },
 ]
 
+// The aria-current variants win over the base colours whatever the order of the generated CSS: without them the
+// active item showed light grey text on orange (contrast 1.96, WCAG 1.4.3).
 const linkClass =
-  'group flex h-11 items-center gap-3 rounded-[0.875rem] px-3 text-sm font-bold text-sidebar-muted hover:bg-white/10 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none'
+  'group flex h-11 items-center gap-3 rounded-[0.875rem] px-3 text-sm font-bold text-sidebar-muted hover:bg-white/10 aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-accent-foreground aria-[current=page]:hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none'
 const activeLinkClass = 'bg-sidebar-accent text-sidebar-accent-foreground hover:bg-sidebar-accent'
 
 function NavLink({ item, summary, onNavigate, small }: { item: NavItem; summary: Summary | undefined; onNavigate?: () => void; small?: boolean }) {
@@ -95,7 +97,6 @@ function SidebarContent({ onNavigate, onOpenNotifications }: { onNavigate?: () =
         <DropdownMenuTrigger asChild>
           <button
             type="button"
-            aria-label={`Team: ${teamName}. Switch team`}
             className="flex w-full items-center gap-2.5 rounded-2xl border border-white/14 bg-white/5 p-2.5 text-left text-white focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
           >
             <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-sidebar-accent text-[0.8125rem] font-extrabold text-sidebar-accent-foreground">
@@ -104,6 +105,7 @@ function SidebarContent({ onNavigate, onOpenNotifications }: { onNavigate?: () =
             <span className="min-w-0 flex-1 leading-[17px]">
               <span className="block truncate text-sm font-extrabold">{teamName}</span>
               <span className="block text-xs font-semibold text-sidebar-muted">{role === 'head_coach' ? "You're the head coach" : "You're a coach"}</span>
+              <span className="sr-only">. Switch team</span>
             </span>
             <ChevronDown aria-hidden="true" className="size-4" />
           </button>
@@ -146,13 +148,13 @@ function SidebarContent({ onNavigate, onOpenNotifications }: { onNavigate?: () =
           <DropdownMenuTrigger asChild>
             <button
               type="button"
-              aria-label={`Account menu for ${personName}`}
               className="flex h-[3.25rem] w-full items-center gap-3 rounded-[0.875rem] px-3 text-left hover:bg-white/10 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
             >
               <UserAvatar name={personName} photoUrl={settings.data?.photoUrl} className="size-8" tone="orange" />
               <span className="min-w-0 flex-1 leading-4">
                 <span className="block truncate text-[0.8125rem] font-extrabold text-white">{personName}</span>
                 <span className="block text-[0.6875rem] text-sidebar-muted">Settings</span>
+                <span className="sr-only">. Account menu</span>
               </span>
             </button>
           </DropdownMenuTrigger>

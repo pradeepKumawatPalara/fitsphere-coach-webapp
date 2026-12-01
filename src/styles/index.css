@@ -233,3 +233,23 @@
     font-size: 14px;
   }
 }
+
+/* The three theme previews on Settings > Appearance. Each shows its own theme whichever one is active. */
+.theme-pv[data-pv='light'] {
+  --pv-page: #f7f7f5;
+  --pv-side: #111111;
+  --pv-card: #ffffff;
+  --pv-line: #e0dfda;
+}
+.theme-pv[data-pv='dark'] {
+  --pv-page: #121212;
+  --pv-side: #0a0a0a;
+  --pv-card: #1c1c1c;
+  --pv-line: #2f2f2f;
+}
+.theme-pv[data-pv='system'] {
+  --pv-page: linear-gradient(90deg, #f7f7f5 50%, #121212 50%);
+  --pv-side: #111111;
+  --pv-card: #1c1c1c;
+  --pv-line: #2f2f2f;
+}

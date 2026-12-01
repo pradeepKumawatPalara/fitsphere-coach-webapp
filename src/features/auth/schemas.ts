@@ -23,12 +23,12 @@ export const signUpSchema = z.object({
 export type SignUpValues = z.infer<typeof signUpSchema>
 
 // The create-account tab of the sign-in design. Only email, password and the two confirmations are
-// sent to the account service today (the backend is unchanged); the role, name, gym name and invite
-// code are checked here the way the design shows them and are not saved yet.
+// sent to the account service today (the backend is unchanged); the role, name and gym name are
+// checked here the way the design shows them and are not saved yet. There is no invite code: a coach
+// joins with the link in the invitation email, and the API checks the email matches the invitation.
 export const signUpFormSchema = z
   .object({
     role: z.enum(['head', 'coach']),
-    inviteCode: z.string().trim(),
     fullName: z.string().trim().min(1, 'Enter your name.').max(80, 'Use at most 80 characters.'),
     email: emailSchema,
     gymName: z.string().trim().max(80, 'Use at most 80 characters.'),
@@ -42,13 +42,6 @@ export const signUpFormSchema = z
         code: 'custom',
         path: ['gymName'],
         message: 'Enter your gym or business name. Your coaches will see it.',
-      })
-    }
-    if (values.role === 'coach' && !/^[A-Za-z0-9]{6}$/.test(values.inviteCode)) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['inviteCode'],
-        message: 'Enter the 6-character code from your invite email.',
       })
     }
   })

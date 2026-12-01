@@ -28,30 +28,87 @@ function mockAcceptance(reply: 'ok' | { code: string; status: number }) {
   return accepted
 }
 
+/** What the public preview route answers for the test link. */
+function mockPreview(reply: 'ok' | { code: string; status: number } = 'ok') {
+  server.use(
+    http.get(`${API}/v1/coach/invitations/preview`, () =>
+      reply === 'ok'
+        ? HttpResponse.json({ gymName: 'Iron Gym', invitedName: 'Priya Nair', email: 'priya@example.test', role: 'coach' })
+        : HttpResponse.json({ error: { code: reply.code, message: 'x' } }, { status: reply.status }),
+    ),
+  )
+}
+
 describe('the link in the invitation email', () => {
   it('joins the team and opens the dashboard when the person is signed in', async () => {
     const accepted = mockAcceptance('ok')
     renderApp(`/accept-invite?token=${TOKEN}`, signedIn())
     expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
     expect(accepted).toEqual([{ token: TOKEN }])
-    expect(await screen.findByText('You joined Iron Gym')).toBeInTheDocument()
+    // The toast appears after the redirect; allow for a slow full-suite run.
+    expect(await screen.findByText('You joined Iron Gym', undefined, { timeout: 4000 })).toBeInTheDocument()
     expect(readInviteToken()).toBeNull()
   })
 
   it('keeps the link through log-in and joins right after', async () => {
     const accepted = mockAcceptance('ok')
+    mockPreview()
     const auth = createFakeAuth()
     renderApp(`/accept-invite?token=${TOKEN}`, auth)
+    // an invited person who already has an account uses the Sign in link on the Create account screen
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('link', { name: 'Sign in' }))
     expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument()
     expect(readInviteToken()).toBe(TOKEN)
 
-    const user = userEvent.setup()
     await user.type(screen.getByLabelText('Email'), 'priya@example.test')
     await user.type(screen.getByLabelText('Password'), 'longenough1')
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
     expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
     expect(accepted).toEqual([{ token: TOKEN }])
     expect(readInviteToken()).toBeNull()
+  })
+
+  it('opens Create account for that invitation: email filled and locked, no role to choose, no gym name', async () => {
+    mockPreview()
+    renderApp(`/accept-invite?token=${TOKEN}`, createFakeAuth())
+    expect(await screen.findByRole('heading', { name: 'Join Iron Gym' })).toBeInTheDocument()
+    const email = screen.getByLabelText('Work email')
+    expect(email).toHaveValue('priya@example.test')
+    expect(email).toHaveAttribute('readonly')
+    expect(screen.getByLabelText('Full name')).toHaveValue('Priya Nair')
+    expect(screen.queryByRole('radio', { name: /Head coach/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('radio', { name: /^Coach/ })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Gym or business name')).not.toBeInTheDocument()
+    expect(screen.getByText(/You are joining Iron Gym as a coach/)).toBeInTheDocument()
+    expect(readInviteToken()).toBe(TOKEN)
+  })
+
+  it('signs up with the invited email and keeps the link for after the email is confirmed', async () => {
+    mockPreview()
+    const auth = createFakeAuth()
+    renderApp(`/accept-invite?token=${TOKEN}`, auth)
+    const user = userEvent.setup()
+    await user.type(await screen.findByLabelText('Password'), 'longenough1')
+    await user.click(screen.getByLabelText(/18 years old/i))
+    await user.click(screen.getByLabelText(/terms of use/i))
+    await user.click(screen.getByRole('button', { name: 'Join Iron Gym' }))
+    await waitFor(() => expect(auth.signUp).toHaveBeenCalledWith('priya@example.test', 'longenough1'))
+    expect(readInviteToken()).toBe(TOKEN)
+  })
+
+  it('says so when the link in the address does not work, instead of showing a form', async () => {
+    mockPreview({ code: 'INVITE_EXPIRED', status: 410 })
+    renderApp(`/accept-invite?token=${TOKEN}`, createFakeAuth())
+    expect(await screen.findByRole('heading', { name: 'We could not open this invitation' })).toBeInTheDocument()
+    expect(screen.getByText(/This invitation has expired/)).toBeInTheDocument()
+    expect(screen.queryByLabelText('Work email')).not.toBeInTheDocument()
+  })
+
+  it('still shows the normal sign-up form, with the role choice, when there is no invitation', async () => {
+    renderApp('/signup', createFakeAuth())
+    expect(await screen.findByRole('heading', { name: 'Create your account' })).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: /Head coach/ })).toBeInTheDocument()
   })
 
   it.each([

@@ -183,6 +183,16 @@ erDiagram
     uuid client_user_id PK,FK
     uuid tag_id PK,FK
   }
+  client_notes {
+    uuid id PK
+    uuid gym_id FK
+    uuid client_user_id FK
+    uuid author_user_id FK
+    text body
+    boolean pinned
+    timestamptz created_at
+    timestamptz edited_at
+  }
   exercises {
     uuid id PK
     uuid gym_id FK
@@ -213,6 +223,7 @@ erDiagram
   client_tag_links }o--|| gym_clients : "gym_id, client_user_id (cascade)"
   client_tag_links }o--|| client_tags : "tag_id (cascade)"
   client_tags }o--|| gyms : "gym_id (cascade)"
+  client_notes }o--|| gym_clients : "gym_id, client_user_id (cascade)"
   exercise_synonyms }o--o| gyms : "gym_id (cascade)"
   exercises }o--|| gyms : "gym_id (cascade)"
   exercises }o--o| app_users : "owner_user_id (set null)"

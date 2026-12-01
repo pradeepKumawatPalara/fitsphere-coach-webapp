@@ -27,7 +27,8 @@ export function forgetInviteToken(): void {
 }
 
 export const INVITE_MESSAGES: Record<string, string> = {
-  INVITE_INVALID: 'This invitation is not valid. It may have been used or cancelled, or it was sent to a different email address.',
+  INVITE_INVALID:
+    'This invitation is not valid. It may have been used or cancelled, or it was sent to a different email address. Sign in with the email address your head coach invited, then open the link again.',
   INVITE_EXPIRED: 'This invitation has expired. Ask your head coach to send a new one.',
   ALREADY_IN_TEAM: 'You already belong to a team, so you cannot join another with this account.',
 }

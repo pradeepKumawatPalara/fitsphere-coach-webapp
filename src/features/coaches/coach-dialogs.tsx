@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { TextField } from '@/components/form-field'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { useCoachClients, useDeactivateCoach, useMakeHeadCoach, useMoveClient } from '@/features/app/queries'
+import { useAssignableClients, useAssignClient, useCoachClients, useDeactivateCoach, useMakeHeadCoach, useMoveClient } from '@/features/app/queries'
 import { useAuth } from '@/features/auth/auth-context'
 import { AuthFlowError } from '@/features/auth/auth-service'
 import { ApiRequestError, type CoachClient, type CoachMember } from '@/lib/api'
@@ -92,6 +92,109 @@ export function MoveClientDialog({ client, from, coaches, onClose }: { client: C
           </Button>
           <Button variant="action" disabled={!target || move.isPending} onClick={() => void submit()}>
             Move client
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+const ASSIGN_PAGE = { limit: 50, offset: 0 }
+
+// "Assign client": pick one of the gym's active clients for this coach. A client who has another coach
+// is moved (that coach loses access); a client with nobody just gets this coach.
+export function AssignClientDialog({ coach, coaches, open, onClose }: { coach: CoachMember; coaches: CoachMember[]; open: boolean; onClose: () => void }) {
+  const assign = useAssignClient()
+  const [search, setSearch] = useState('')
+  const [picked, setPicked] = useState('')
+  const [failure, setFailure] = useState<string | null>(null)
+  const list = useAssignableClients(open ? coach.userId : null, search, ASSIGN_PAGE)
+  const clients = list.data?.clients ?? []
+  const total = list.data?.total ?? 0
+  const chosen = clients.find((c) => c.userId === picked)
+  const coachLabel = (userId: string | null) => {
+    const found = coaches.find((c) => c.userId === userId)
+    return found ? coachName(found) : null
+  }
+
+  function close() {
+    setSearch('')
+    setPicked('')
+    setFailure(null)
+    onClose()
+  }
+
+  async function submit() {
+    if (!chosen) return
+    setFailure(null)
+    try {
+      await assign.mutateAsync({ coachUserId: coach.userId, clientUserId: chosen.userId })
+      toast.success(`${chosen.name ?? 'The client'} assigned to ${coachName(coach)}`)
+      close()
+    } catch (error) {
+      setFailure(messageFor(error, 'We could not assign the client. Try again.'))
+    }
+  }
+
+  const from = chosen ? coachLabel(chosen.currentCoachUserId) : null
+
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && close()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Assign a client to {coachName(coach)}</DialogTitle>
+          <DialogDescription>
+            Pick a client. If another coach has them now, that coach loses access straight away. The client keeps their targets, plans and history.
+          </DialogDescription>
+        </DialogHeader>
+        {failure ? <Failure>{failure}</Failure> : null}
+        <label className="flex h-10 items-center gap-2 rounded-xl border border-input bg-background px-3 text-sm">
+          <span className="sr-only">Search clients</span>
+          <input
+            placeholder="Search clients"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value)
+              setPicked('')
+            }}
+            className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground"
+          />
+        </label>
+        {list.isPending ? (
+          <p className="text-sm text-muted-foreground">Loading clients…</p>
+        ) : list.isError ? (
+          <Failure>We could not load the clients. Close this and try again.</Failure>
+        ) : clients.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{search.trim() ? 'No clients match. Clear the search to see everyone.' : `Every active client already has ${firstName(coachName(coach))}, or the gym has no clients yet.`}</p>
+        ) : (
+          <fieldset className="max-h-72 overflow-y-auto rounded-xl border border-border">
+            <legend className="sr-only">Clients you can assign</legend>
+            {clients.map((c) => {
+              const withCoach = coachLabel(c.currentCoachUserId)
+              return (
+                <label key={c.userId} className="flex cursor-pointer items-center gap-3 border-b border-border px-3 py-2.5 last:border-b-0 has-[:checked]:bg-accent">
+                  <input type="radio" name="assign-client" value={c.userId} checked={picked === c.userId} onChange={() => setPicked(c.userId)} />
+                  <span className="min-w-0 flex-1">
+                    <b className="block truncate text-sm">{c.name ?? 'Unnamed client'}</b>
+                    <span className="block truncate text-xs font-semibold text-muted-foreground">{withCoach ? `With ${withCoach}` : 'No coach yet'}</span>
+                  </span>
+                </label>
+              )
+            })}
+          </fieldset>
+        )}
+        {total > clients.length ? <p className="text-xs text-muted-foreground">Showing the first {clients.length} of {total}. Search to find the others.</p> : null}
+        {chosen && from ? (
+          <p className="text-sm font-semibold">
+            {from} → {coachName(coach)}
+          </p>
+        ) : null}
+        <DialogFooter>
+          <Button variant="outline" onClick={close}>
+            Cancel
+          </Button>
+          <Button variant="action" disabled={!chosen || assign.isPending} onClick={() => void submit()}>
+            Assign client
           </Button>
         </DialogFooter>
       </DialogContent>

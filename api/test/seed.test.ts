@@ -79,7 +79,9 @@ describe('dummy data', () => {
     expect(await count("select count(*)::int n from coach.invitations where gym_id = $1 and status = 'pending'", gym)).toBe(2)
     expect(await count("select count(*)::int n from app.workouts w join app.users u on u.id = w.user_id where u.email like '%@seed.fitsphere.test'")).toBeGreaterThan(80)
     expect(await count("select count(*)::int n from app.meals m join app.users u on u.id = m.user_id where u.email like '%@seed.fitsphere.test'")).toBeGreaterThan(300)
-    expect(await count('select count(*)::int n from coach.calendar_activities where gym_id = $1', gym)).toBeGreaterThan(40)
+    // 3 clients x (Mon, Tue, Wed, Thu) over a 25-day window: 12 to 15 each depending on today's weekday,
+    // so 36 is the lowest it can ever be.
+    expect(await count('select count(*)::int n from coach.calendar_activities where gym_id = $1', gym)).toBeGreaterThanOrEqual(36)
   })
 
   it('gives every calendar workout its own copy of the exercises and sets', async () => {

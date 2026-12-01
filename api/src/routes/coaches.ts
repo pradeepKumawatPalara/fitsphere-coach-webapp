@@ -12,7 +12,8 @@ const clientsQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
   offset: z.coerce.number().int().min(0).default(0),
 })
-const moveSchema = z.strictObject({ toCoachUserId: uuid })
+const assignSchema = z.strictObject({ clientUserId: uuid })
+const moveSchema =z.strictObject({ toCoachUserId: uuid })
 const deactivateSchema = z.union([
   z.strictObject({ allTo: uuid }),
   z.strictObject({ assignments: z.array(z.strictObject({ clientUserId: uuid, toCoachUserId: uuid })).max(500) }),
@@ -78,6 +79,64 @@ export function registerCoachRoutes(app: FastifyInstance, deps: Deps) {
         clients: rows.rows.map((r) => ({ userId: r.client_user_id, name: r.name, goal: r.goal, since: r.started_at })),
       }
     }, membership.gymId)
+  })
+
+  // The gym's active clients this coach does not look after yet, with who has them now (null = nobody).
+  // This is the pick list behind "Assign client".
+  app.get('/v1/coach/coaches/:userId/assignable-clients', head, async (request) => {
+    const membership = request.membership
+    if (!membership) throw new Error('membership missing')
+    const params = paramsSchema.safeParse(request.params)
+    const query = clientsQuerySchema.safeParse(request.query)
+    if (!params.success || !query.success) throw new ApiError('VALIDATION_FAILED')
+    const { q, limit, offset } = query.data
+    const like = q ? `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null
+
+    return deps.db.run(async (tx) => {
+      if (!(await activeMember(tx, params.data.userId))) throw new ApiError('INVALID_COACH')
+      const from = `coach.gym_clients c
+        left join coach_read.client_names n on n.client_user_id = c.client_user_id
+        left join coach.client_links l on l.client_user_id = c.client_user_id and l.status = 'active'`
+      const where = `c.status = 'active' and l.coach_user_id is distinct from $1 and ($2::text is null or n.name ilike $2 escape '\\')`
+      const total = await tx.query<{ n: number }>(`select count(*)::int as n from ${from} where ${where}`, [params.data.userId, like])
+      const rows = await tx.query<{ client_user_id: string; name: string | null; goal: string | null; coach_user_id: string | null }>(
+        `select c.client_user_id, n.name, c.goal, l.coach_user_id from ${from} where ${where}
+         order by lower(coalesce(n.name, '')), c.client_user_id limit $3 offset $4`,
+        [params.data.userId, like, limit, offset],
+      )
+      return {
+        total: total.rows[0]?.n ?? 0,
+        clients: rows.rows.map((r) => ({ userId: r.client_user_id, name: r.name, goal: r.goal, currentCoachUserId: r.coach_user_id })),
+      }
+    }, membership.gymId)
+  })
+
+  // Give a client to this coach. A client with another coach is moved (that coach loses access at once);
+  // a client with nobody simply gets this coach.
+  app.post('/v1/coach/coaches/:userId/clients', head, async (request) => {
+    const membership = request.membership
+    const actor = request.account?.id
+    if (!membership || !actor) throw new Error('membership missing')
+    const params = paramsSchema.safeParse(request.params)
+    const body = assignSchema.safeParse(request.body)
+    if (!params.success || !body.success) throw new ApiError('VALIDATION_FAILED')
+    const coachId = params.data.userId
+    const clientId = body.data.clientUserId
+
+    await deps.db.run(async (tx) => {
+      if (!(await activeMember(tx, coachId))) throw new ApiError('INVALID_COACH')
+      const client = await tx.query("select 1 from coach.gym_clients where client_user_id = $1 and status = 'active'", [clientId])
+      if (!client.rows[0]) throw new ApiError('NOT_FOUND')
+      const current = (await tx.query<{ coach_user_id: string }>("select coach_user_id from coach.client_links where client_user_id = $1 and status = 'active'", [clientId])).rows[0]
+      if (current?.coach_user_id === coachId) throw new ApiError('INVALID_COACH')
+      if (current) {
+        await reassign(tx, membership.gymId, actor, clientId, coachId, 'reassigned')
+      } else {
+        await tx.query('insert into coach.client_links (gym_id, coach_user_id, client_user_id) values ($1, $2, $3)', [membership.gymId, coachId, clientId])
+        await audit(tx, membership.gymId, actor, 'client.assign', 'client', clientId, { to: coachId })
+      }
+    }, membership.gymId, actor)
+    return { ok: true }
   })
 
   // Move one client to another coach. The old coach loses access at once.

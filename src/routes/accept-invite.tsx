@@ -7,10 +7,13 @@ export const Route = createFileRoute('/accept-invite')({
   validateSearch: (search: Record<string, unknown>): { token?: string } =>
     typeof search.token === 'string' && search.token.length > 0 ? { token: search.token } : {},
   beforeLoad: async ({ context, search }) => {
-    // Signed out: keep the link through log-in or sign-up, then the welcome page joins the team.
+    // Signed out: keep the link, then open Create account with the invitation filled in (the email and
+    // role come from the invitation). Joining happens after sign-up or log-in. Without a token there is
+    // nothing to join, so it is the log-in screen.
     if (!(await context.auth.getSession())) {
-      if (search.token) rememberInviteToken(search.token)
-      throw redirect({ to: '/login' })
+      if (!search.token) throw redirect({ to: '/login' })
+      rememberInviteToken(search.token)
+      throw redirect({ to: '/signup', search: { invite: search.token } })
     }
   },
   component: function AcceptInvite() {

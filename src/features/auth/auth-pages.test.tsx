@@ -90,24 +90,22 @@ describe('sign-in screen (design 00)', () => {
     expect(screen.getByRole('checkbox', { name: /Keep me signed in/ })).toBeDisabled()
   })
 
-  it('asks for a gym name as head coach and for an invite code as coach', async () => {
+  it('asks for a gym name as head coach, and as coach has no invite code but a note about the invitation link', async () => {
     const auth = createFakeAuth()
     renderApp('/signup', auth)
     const user = userEvent.setup()
     expect(await screen.findByLabelText('Gym or business name')).toBeInTheDocument()
-    expect(screen.queryByLabelText('Invite code')).not.toBeInTheDocument()
     await user.click(screen.getByRole('radio', { name: /^Coach/ }))
-    expect(screen.getByLabelText('Invite code')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Invite code')).not.toBeInTheDocument()
     expect(screen.queryByLabelText('Gym or business name')).not.toBeInTheDocument()
-    await user.type(screen.getByLabelText('Invite code'), 'ab')
+    expect(screen.getByText(/Use the email address your head coach sent the invitation to/)).toBeInTheDocument()
     await user.type(screen.getByLabelText('Full name'), 'Rahul Mehra')
     await user.type(screen.getByLabelText('Work email'), 'coach@example.com')
     await user.type(screen.getByLabelText('Password'), 'longenough1')
     await user.click(screen.getByLabelText(/18 years old/i))
     await user.click(screen.getByLabelText(/terms of use/i))
     await user.click(screen.getByRole('button', { name: 'Join my gym' }))
-    expect(await screen.findByText('Enter the 6-character code from your invite email.')).toBeInTheDocument()
-    expect(auth.signUp).not.toHaveBeenCalled()
+    await waitFor(() => expect(auth.signUp).toHaveBeenCalledWith('coach@example.com', 'longenough1'))
   })
 
   it('requires the gym name as head coach', async () => {

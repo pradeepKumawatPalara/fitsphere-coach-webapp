@@ -62,21 +62,31 @@ export function registerTeamRoutes(app: FastifyInstance, deps: Deps) {
   })
 
 
-  // Head coach only: the people in the team, with the name each set and their email.
+  // Head coach only: the people in the team, with the name each set and their email. `status=deactivated` lists the
+  // coaches who left instead (they have no clients: those were handed over when they were deactivated).
+  // `counts` is for the Active / Deactivated filter.
   app.get('/v1/coach/coaches', { config: { access: 'member', roles: ['head_coach'] } }, async (request) => {
     const membership = request.membership
     if (!membership) throw new Error('membership missing')
-    const { result, counts } = await deps.db.run(async (q) => {
-      const people = await q.query<{ member_id: string; user_id: string; role: string; status: string; display_name: string | null; email: string }>(
-        'select member_id, user_id, role, status, display_name, email from coach.team_members()',
+    const query = z.object({ status: z.enum(['active', 'deactivated']).default('active') }).safeParse(request.query)
+    if (!query.success) throw new ApiError('VALIDATION_FAILED')
+    type Person = { member_id: string; user_id: string; role: string; status: string; display_name: string | null; email: string; deactivated_at?: Date | null }
+    const { people, counts, tally } = await deps.db.run(async (q) => {
+      const members = await q.query<Person>(
+        query.data.status === 'deactivated'
+          ? 'select member_id, user_id, role, status, display_name, email, deactivated_at from coach.deactivated_members()'
+          : 'select member_id, user_id, role, status, display_name, email from coach.team_members()',
       )
       const clients = await q.query<{ coach_user_id: string; n: number }>(
         "select coach_user_id, count(*)::int as n from coach.client_links where status = 'active' group by coach_user_id",
       )
-      return { result: people, counts: new Map(clients.rows.map((r) => [r.coach_user_id, r.n])) }
+      const tally = await q.query<{ active: number; deactivated: number }>(
+        "select (count(*) filter (where status <> 'deactivated'))::int as active, (count(*) filter (where status = 'deactivated'))::int as deactivated from coach.gym_members",
+      )
+      return { people: members, counts: new Map(clients.rows.map((r) => [r.coach_user_id, r.n])), tally: tally.rows[0] ?? { active: 0, deactivated: 0 } }
     }, membership.gymId)
     return {
-      coaches: result.rows.map((r) => ({
+      coaches: people.rows.map((r) => ({
         id: r.member_id,
         userId: r.user_id,
         role: r.role,
@@ -84,7 +94,9 @@ export function registerTeamRoutes(app: FastifyInstance, deps: Deps) {
         displayName: r.display_name,
         email: r.email,
         clientCount: counts.get(r.user_id) ?? 0,
+        deactivatedAt: r.deactivated_at ? new Date(r.deactivated_at).toISOString() : null,
       })),
+      counts: { active: tally.active, deactivated: tally.deactivated },
     }
   })
 }

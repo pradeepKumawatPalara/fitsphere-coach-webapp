@@ -46,15 +46,110 @@ export type CoachMember = {
   id: string
   userId: string
   role: TeamRole
-  status: 'invited' | 'active'
+  status: 'invited' | 'active' | 'deactivated'
   displayName: string | null
   email: string
   clientCount: number
+  /** Only for a deactivated coach: the day they were deactivated. */
+  deactivatedAt?: string | null
 }
 
-export type CoachClient = { userId: string; name: string | null; goal: string | null; since: string }
+/** The team list. `counts` is for the Active / Deactivated filter. */
+export type CoachList = { coaches: CoachMember[]; counts?: { active: number; deactivated: number } }
 
-export type MyInvitation = { id: string; teamName: string; role: string; expiresAt: string }
+/** A client a coach invited who has not accepted yet (a pending or expired invitation, not a client). */
+export type CoachInvitedClient = { invitationId: string; name: string | null; email: string; status: 'pending' | 'expired'; sentAt: string; expiresAt: string }
+
+export type CoachClient = { userId: string; name: string | null; goal: string | null; since: string }
+/** A client who could be given to a coach; `currentCoachUserId` is null when nobody has them yet. */
+export type AssignableClient = { userId: string; name: string | null; goal: string | null; currentCoachUserId: string | null }
+
+/** One row of the Clients list (GET /v1/coach/clients). No compliance numbers yet: they wait for CW-ADR-029. */
+/** The three windows of a percentage; null = nothing to measure yet (not 0). */
+export type Windows = { d7: number | null; d30: number | null; d90: number | null }
+/** The numbers of CW-ADR-029 for one client. A part is null when that module is switched off for the client. */
+export type ClientCompliance = {
+  training: Windows | null
+  nutrition: Windows | null
+  streak: { current: number; best: number } | null
+  touchpoints: { thisWeek: number; goal: number; met: boolean | null } | null
+  nextDue: { type: 'workout' | 'meal'; title: string | null; day: string } | null
+  due: { count: number; oldestDay: string | null } | null
+  asOf: string
+}
+export type NeedKey = 'overdue' | 'due_soon' | 'no_plan' | 'no_touchpoint'
+
+export type ClientListItem = {
+  userId: string
+  name: string | null
+  goal: string | null
+  status: 'active' | 'archived'
+  startedAt: string
+  archivedAt?: string | null
+  timeZone?: string | null
+  referredBy?: string | null
+  coach: { userId: string; displayName: string | null; email: string } | null
+  tags: Array<{ id: string; name: string }>
+  /** null for an archived client. */
+  compliance: ClientCompliance | null
+  needs: NeedKey[]
+}
+/** An invited client: a pending invitation, no client row yet (userId is null until they accept). */
+export type InvitedClientItem = {
+  userId: null
+  invitationId: string
+  name: string | null
+  email: string
+  goal: null
+  status: 'pending' | 'expired'
+  startedAt: string
+  expiresAt: string
+  resendCount: number
+  coach: ClientListItem['coach']
+  tags: []
+}
+export type ClientListRow = ClientListItem | InvitedClientItem
+export type ClientListPage = { total: number; clients: ClientListRow[] }
+/** The numbers of the Clients tiles and of the NEEDS filter, over every active client the caller can see. */
+export type ClientOverview = {
+  compliance: { both: number | null; training: number | null; nutrition: number | null }
+  touchpoints: { met: number; of: number }
+  needs: Record<NeedKey, number>
+}
+export type ClientServices = { training: boolean; nutrition: boolean; checkins: boolean; touchpoints: boolean; autonomy: boolean }
+export type ClientCounts = { active: number; invited: number; archived: number }
+/** 'link': share inviteLink. 'none': no link is set up yet (CLIENT_INVITE_URL), the invitation still exists. */
+export type ClientInvitation = {
+  id: string
+  email: string
+  invitedName: string | null
+  coachUserId: string | null
+  status: string
+  sentAt: string
+  expiresAt: string
+  resendCount: number
+  services: { training: boolean; nutrition: boolean; checkins: boolean; touchpoints: boolean; autonomy: boolean }
+}
+export type ClientInviteResult = { invitation: ClientInvitation; delivery: 'link' | 'none'; inviteLink?: string }
+export type ClientTag = { id: string; name: string; clientCount: number }
+/** One client for the client page (GET /v1/coach/clients/:id): the list row plus the coaching services. */
+export type ClientDetail = { client: ClientListItem; services: ClientServices }
+/** A private coach note about a client (CW-ADR-035). `author` is null when the author has left; `name` when unknown. */
+export type ClientNote = {
+  id: string
+  body: string
+  pinned: boolean
+  createdAt: string
+  editedAt: string | null
+  author: { userId: string; name: string | null } | null
+  mine: boolean
+}
+export type ClientNotesPage = { total: number; notes: ClientNote[] }
+
+/** What an invitation link says (GET /v1/coach/invitations/preview), shown before the person has an account. */
+export type InvitationPreview = { gymName: string; invitedName: string | null; email: string; role: string }
+
+export type MyInvitation ={ id: string; teamName: string; role: string; expiresAt: string }
 
 export type NotificationItem = { id: string; kind: string; text: string; createdAt: string; read: boolean }
 
@@ -71,17 +166,26 @@ export class ApiRequestError extends Error {
 
 export type GetToken = () => Promise<string | null>
 
-type Options = { method?: 'GET' | 'POST' | 'PATCH'; body?: unknown }
+type Options = { method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; body?: unknown; /** Read the answer as text (a CSV file) instead of JSON. */ as?: 'text' }
 
 export async function apiFetch<T>(getToken: GetToken, path: string, options: Options = {}): Promise<T> {
   const token = await getToken()
   if (!token) throw new ApiRequestError('AUTH_REQUIRED', 401)
+  return send<T>(path, options, token)
+}
+
+/** A call to a public API route, for someone who is not signed in (for example the invitation preview). */
+export function apiFetchPublic<T>(path: string): Promise<T> {
+  return send<T>(path, {}, null)
+}
+
+async function send<T>(path: string, options: Options, token: string | null): Promise<T> {
   let response: Response
   try {
     response = await fetch(`${loadEnv().VITE_API_BASE_URL.replace(/\/+$/, '')}${path}`, {
       method: options.method ?? 'GET',
       headers: {
-        authorization: `Bearer ${token}`,
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
         ...(options.body === undefined ? {} : { 'content-type': 'application/json' }),
       },
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
@@ -95,5 +199,8 @@ export async function apiFetch<T>(getToken: GetToken, path: string, options: Opt
     const code = typeof body?.error?.code === 'string' ? body.error.code : 'SERVICE_UNAVAILABLE'
     throw new ApiRequestError(code, response.status)
   }
+  // 204: the call worked and there is nothing to read (archive, delete a note...)
+  if (response.status === 204) return undefined as T
+  if (options.as === 'text') return (await response.text()) as T
   return (await response.json()) as T
 }

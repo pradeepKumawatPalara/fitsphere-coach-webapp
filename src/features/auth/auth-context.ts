@@ -26,6 +26,9 @@ export function useApi() {
       get: <T>(path: string) => apiFetch<T>(getToken, path),
       post: <T>(path: string, body: unknown) => apiFetch<T>(getToken, path, { method: 'POST', body }),
       patch: <T>(path: string, body: unknown) => apiFetch<T>(getToken, path, { method: 'PATCH', body }),
+      del: (path: string) => apiFetch<void>(getToken, path, { method: 'DELETE' }),
+      /** A file the API builds (the CSV export), read as text. */
+      text: (path: string) => apiFetch<string>(getToken, path, { as: 'text' }),
     }),
     [getToken],
   )

@@ -5,6 +5,7 @@
 | **Status** | 🟡 Proposed. Revised 27 Nov 2026 with the owner's answers (an unanswered workout becomes **due**, not missed; protein is in nutrition %; days with nothing planned count in the streak; 10-minute touchpoint cap; head coach actions count); still awaiting the owner's formal approval |
 | **Log entry** | CW-D-29 in `docs/DECISIONS.md` |
 | **Date** | Nov 2026 |
+| **Build authorised** | 30 Nov 2026: the user approved the formulas "as written" (recommended values for every open point) and asked for D04.1 to be built. The user did not state they are the business owner, so the status stays 🟡 Proposed until the owner's name and approval date are recorded. |
 | **Owner / approver** | Business owner *(name and approval date to be filled in)* |
 | **Scope** | Task D04.1: the numbers shown for each client (training %, nutrition %, streak, touchpoint this week, next due) and the summary endpoint. Blocks AC-CLI-06 and F-05. |
 | **Risk tier** | Medium (wrong numbers mislead coaches, but they are advisory; no money or access effect) |

@@ -31,6 +31,13 @@ describe('loadConfig', () => {
     expect(config.EMAIL_FROM).toBe('FitSphere <a@b.test>')
   })
 
+  it('refuses to start with the simulated client accept on in production (AC-CIV-12)', () => {
+    expect(loadConfig({ ...required, ALLOW_SIMULATED_ACCEPT: 'true', NODE_ENV: 'development' }).ALLOW_SIMULATED_ACCEPT).toBe('true')
+    expect(loadConfig({ ...required, NODE_ENV: 'production' }).ALLOW_SIMULATED_ACCEPT).toBe('false')
+    expect(loadConfig({ ...required, ALLOW_SIMULATED_ACCEPT: '' }).ALLOW_SIMULATED_ACCEPT).toBe('false')
+    expect(() => loadConfig({ ...required, ALLOW_SIMULATED_ACCEPT: 'true', NODE_ENV: 'production' })).toThrow('ALLOW_SIMULATED_ACCEPT')
+  })
+
   it('names the missing or invalid settings, never their values', () => {
     let message = ''
     try {

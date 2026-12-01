@@ -83,14 +83,14 @@ describe('sidebar', () => {
   it('shows the team and the person\'s role, and the person\'s saved name', async () => {
     mockMe(headCoach, { settings: { displayName: 'Rahul Mehra' } })
     renderApp('/dashboard', signedIn())
-    expect(await screen.findByRole('button', { name: 'Team: Iron Gym. Switch team' })).toHaveTextContent("You're the head coach")
-    expect(await screen.findByRole('button', { name: 'Account menu for Rahul Mehra' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /Iron Gym.*You're the head coach.*Switch team/ })).toHaveTextContent("You're the head coach")
+    expect(await screen.findByRole('button', { name: /Rahul Mehra.*Account menu/ })).toBeInTheDocument()
   })
 
   it('shows a coach as a coach', async () => {
     mockMe(coach)
     renderApp('/dashboard', signedIn())
-    expect(await screen.findByRole('button', { name: /Team: Iron Gym/ })).toHaveTextContent("You're a coach")
+    expect(await screen.findByRole('button', { name: /Iron Gym.*Switch team/ })).toHaveTextContent("You're a coach")
   })
 
   it('shows the counts next to the tabs', async () => {
@@ -198,7 +198,7 @@ describe('shell', () => {
     const auth = signedIn()
     renderApp('/dashboard', auth)
     const user = userEvent.setup()
-    await user.click(await screen.findByRole('button', { name: /Account menu for/ }))
+    await user.click(await screen.findByRole('button', { name: /Account menu/ }))
     await user.click(await screen.findByRole('menuitem', { name: 'Log out' }))
     expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument()
     expect(auth.signOut).toHaveBeenCalled()

@@ -4,18 +4,55 @@ import { http, HttpResponse } from 'msw'
 import { axe } from 'vitest-axe'
 
 import { AuthFlowError } from '@/features/auth/auth-service'
-import type { CoachClient, CoachMember } from '@/lib/api'
+import type { CoachClient, CoachInvitedClient, CoachMember } from '@/lib/api'
 import { createFakeAuth } from '@/test/fake-auth'
 import { API, coach, headCoach, mockMe, renderApp } from '@/test/render-app'
 import { server } from '@/test/server'
 
-const head: CoachMember = { id: 'm1', userId: 'u1', role: 'head_coach', status: 'active', displayName: 'Rahul Mehra', email: 'head@example.test', clientCount: 0 }
-const neha: CoachMember = { id: 'm2', userId: 'u2', role: 'coach', status: 'active', displayName: 'Neha Kapoor', email: 'neha@example.test', clientCount: 2 }
-const arjun: CoachMember = { id: 'm3', userId: 'u3', role: 'coach', status: 'active', displayName: 'Arjun Rao', email: 'arjun@example.test', clientCount: 1 }
-const aisha: CoachClient = { userId: 'c1', name: 'Aisha Khan', goal: 'Lose 5 kg', since: '2026-10-01T00:00:00Z' }
+const head: CoachMember = {
+  id: 'm1',
+  userId: 'u1',
+  role: 'head_coach',
+  status: 'active',
+  displayName: 'Rahul Mehra',
+  email: 'head@example.test',
+  clientCount: 0,
+}
+const neha: CoachMember = {
+  id: 'm2',
+  userId: 'u2',
+  role: 'coach',
+  status: 'active',
+  displayName: 'Neha Kapoor',
+  email: 'neha@example.test',
+  clientCount: 2,
+}
+const arjun: CoachMember = {
+  id: 'm3',
+  userId: 'u3',
+  role: 'coach',
+  status: 'active',
+  displayName: 'Arjun Rao',
+  email: 'arjun@example.test',
+  clientCount: 1,
+}
+const aisha: CoachClient = {
+  userId: 'c1',
+  name: 'Aisha Khan',
+  goal: 'Lose 5 kg',
+  since: '2026-10-01T00:00:00Z',
+}
 const rohan: CoachClient = { userId: 'c2', name: 'Rohan Das', goal: null, since: '2026-10-02T00:00:00Z' }
 const meera: CoachClient = { userId: 'c3', name: 'Meera Iyer', goal: null, since: '2026-10-03T00:00:00Z' }
 const byCoach: Record<string, CoachClient[]> = { u2: [aisha, rohan], u3: [meera], u1: [] }
+const days = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString()
+const pooja: CoachInvitedClient = { invitationId: 'i1', name: 'Pooja Verma', email: 'pooja@example.test', status: 'pending', sentAt: days(-2), expiresAt: days(5) }
+const zoya: CoachInvitedClient = { invitationId: 'i2', name: null, email: 'zoya@example.test', status: 'expired', sentAt: days(-9), expiresAt: days(-2) }
+/** The invited clients of each coach. A test can change this before it opens the page. */
+let invitedBy: Record<string, CoachInvitedClient[]> = {}
+beforeEach(() => {
+  invitedBy = {}
+})
 
 const auth = () => createFakeAuth({ accessToken: 'token', email: 'head@example.test' })
 
@@ -25,6 +62,11 @@ async function openSplit(coachUserId = 'u2', service = auth()) {
   server.use(
     http.get(`${API}/v1/coach/coaches`, () => HttpResponse.json({ coaches: [head, neha, arjun] })),
     http.get(`${API}/v1/coach/invitations`, () => HttpResponse.json({ invitations: [] })),
+    http.get(`${API}/v1/coach/coaches/:userId/invited-clients`, ({ params, request }) => {
+      const q = new URL(request.url).searchParams.get('q')?.toLowerCase() ?? ''
+      const rows = (invitedBy[String(params.userId)] ?? []).filter((c) => `${c.name ?? ''} ${c.email}`.toLowerCase().includes(q))
+      return HttpResponse.json({ total: rows.length, clients: rows })
+    }),
     http.get(`${API}/v1/coach/coaches/:userId/clients`, ({ params, request }) => {
       const q = new URL(request.url).searchParams.get('q')?.toLowerCase() ?? ''
       const all = byCoach[String(params.userId)] ?? []
@@ -43,8 +85,55 @@ const record = (url: string, seen: Array<{ url: string; body: unknown }>, respon
     return HttpResponse.json(response)
   })
 
+describe('the invited clients under a coach', () => {
+  it('lists the clients a coach invited who have not accepted yet, below their clients', async () => {
+    invitedBy = { u2: [pooja, zoya] }
+    await openSplit()
+    const section = await screen.findByRole('region', { name: "Neha's invited clients" })
+    expect(within(section).getByRole('heading', { name: 'Invited · 2' })).toBeInTheDocument()
+    const rows = within(within(section).getByRole('list', { name: 'Invited clients' })).getAllByRole('listitem')
+    expect(rows).toHaveLength(2)
+    expect(within(rows[0] as HTMLElement).getByText('Pooja Verma')).toBeInTheDocument()
+    expect(within(rows[0] as HTMLElement).getByText('pooja@example.test')).toBeInTheDocument()
+    expect(within(rows[0] as HTMLElement).getByText('Invited · sent 2 days ago')).toBeInTheDocument()
+    // no name: the email is the name; an invitation that ran out says so
+    expect(within(rows[1] as HTMLElement).getAllByText('zoya@example.test').length).toBeGreaterThan(0)
+    expect(within(rows[1] as HTMLElement).getByText('Invite expired')).toBeInTheDocument()
+    // they are not clients: the list of clients and its count are unchanged
+    expect(within(await screen.findByRole('list', { name: 'Clients' })).queryByText('Pooja Verma')).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Clients · 2' })).toBeInTheDocument()
+  })
+
+  it('shows nothing for a coach with no invited clients', async () => {
+    invitedBy = { u3: [pooja] } // another coach has an invited client, Neha has none
+    await openSplit()
+    await screen.findByRole('list', { name: 'Clients' })
+    expect(screen.queryByRole('region', { name: /invited clients/ })).not.toBeInTheDocument()
+  })
+
+  it('narrows the invited clients with the search above the clients', async () => {
+    invitedBy = { u2: [pooja, zoya] }
+    const user = userEvent.setup()
+    await openSplit()
+    await screen.findByRole('region', { name: "Neha's invited clients" })
+    await user.type(screen.getByRole('textbox', { name: "Search Neha's clients" }), 'pooja')
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Invited · 1' })).toBeInTheDocument())
+    expect(screen.queryByText('Invite expired')).not.toBeInTheDocument()
+  })
+
+  it('offers Retry when the invited clients cannot be loaded, and still shows the clients', async () => {
+    const user = userEvent.setup()
+    await openSplit()
+    server.use(http.get(`${API}/v1/coach/coaches/:userId/invited-clients`, () => HttpResponse.json({ error: { code: 'INTERNAL', message: 'x' } }, { status: 500 })))
+    await user.type(screen.getByRole('textbox', { name: "Search Neha's clients" }), 'a')
+    expect(await screen.findByText(/We could not load Neha's invited clients/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'Clients' })).toBeInTheDocument()
+  })
+})
+
 describe('click a coach to see their clients', () => {
-  it('folds the list to the left and shows that coach\'s clients on the right', async () => {
+  it("folds the list to the left and shows that coach's clients on the right", async () => {
     await openSplit()
     expect(screen.getByRole('button', { name: 'Back to full coach list' })).toBeInTheDocument()
     const clients = await screen.findByRole('list', { name: 'Clients' })
@@ -53,7 +142,10 @@ describe('click a coach to see their clients', () => {
     expect(within(clients).getByText('Rohan Das')).toBeInTheDocument()
     expect(within(clients).queryByText('Meera Iyer')).not.toBeInTheDocument()
     // the chosen coach is marked in the narrow list
-    expect(screen.getByRole('button', { name: /^Neha Kapoor, 2 clients/ })).toHaveAttribute('aria-current', 'true')
+    expect(screen.getByRole('button', { name: /^Neha Kapoor, 2 clients/ })).toHaveAttribute(
+      'aria-current',
+      'true',
+    )
   })
 
   it('opens from the full list by clicking a row, and goes back', async () => {
@@ -61,17 +153,95 @@ describe('click a coach to see their clients', () => {
     server.use(
       http.get(`${API}/v1/coach/coaches`, () => HttpResponse.json({ coaches: [head, neha] })),
       http.get(`${API}/v1/coach/invitations`, () => HttpResponse.json({ invitations: [] })),
-      http.get(`${API}/v1/coach/coaches/:userId/clients`, () => HttpResponse.json({ total: 2, clients: [aisha, rohan] })),
+      http.get(`${API}/v1/coach/coaches/:userId/clients`, () =>
+        HttpResponse.json({ total: 2, clients: [aisha, rohan] }),
+      ),
     )
     renderApp('/coaches', auth())
     const user = userEvent.setup()
-    await user.click(await screen.findByRole('button', { name: "Open Neha Kapoor's clients" }))
+    await user.click(await screen.findByRole('button', { name: /^Open clients of\s*.*Neha Kapoor/ }))
     expect(await screen.findByRole('heading', { level: 2, name: 'Neha Kapoor' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Back to full coach list' }))
-    expect(await screen.findByText('Click a coach to see their clients. The list folds into a narrow column on the left.')).toBeInTheDocument()
+    expect(
+      await screen.findByText(
+        'Click a coach to see their clients. The list folds into a narrow column on the left.',
+      ),
+    ).toBeInTheDocument()
   })
 
-  it('searches the coach\'s clients', async () => {
+  it('assigns a client from the pick list to the open coach', async () => {
+    mockMe(headCoach)
+    const posted: unknown[] = []
+    server.use(
+      http.get(`${API}/v1/coach/coaches`, () => HttpResponse.json({ coaches: [head, neha, arjun] })),
+      http.get(`${API}/v1/coach/invitations`, () => HttpResponse.json({ invitations: [] })),
+      http.get(`${API}/v1/coach/coaches/u2/clients`, () => HttpResponse.json({ total: 2, clients: [aisha, rohan] })),
+      http.get(`${API}/v1/coach/coaches/u2/assignable-clients`, () =>
+        HttpResponse.json({
+          total: 2,
+          clients: [
+            { userId: 'c3', name: 'Meera Iyer', goal: null, currentCoachUserId: 'u3' },
+            { userId: 'c9', name: 'Zoya Ali', goal: null, currentCoachUserId: null },
+          ],
+        }),
+      ),
+      http.post(`${API}/v1/coach/coaches/u2/clients`, async ({ request }) => {
+        posted.push(await request.json())
+        return HttpResponse.json({ ok: true })
+      }),
+    )
+    renderApp('/coaches?coach=u2', auth())
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Assign client' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(await within(dialog).findByText('With Arjun Rao')).toBeInTheDocument()
+    expect(within(dialog).getByText('No coach yet')).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Assign client' })).toBeDisabled()
+
+    await user.click(within(dialog).getByRole('radio', { name: /Zoya Ali/ }))
+    await user.click(within(dialog).getByRole('button', { name: 'Assign client' }))
+    await waitFor(() => expect(posted).toEqual([{ clientUserId: 'c9' }]))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('shows 5 clients at a time and pages through the rest', async () => {
+    const many: CoachClient[] = Array.from({ length: 12 }, (_, i) => ({
+      userId: `p${i + 1}`,
+      name: `Client ${String(i + 1).padStart(2, '0')}`,
+      goal: null,
+      since: '2026-10-01T00:00:00Z',
+    }))
+    mockMe(headCoach)
+    server.use(
+      http.get(`${API}/v1/coach/coaches`, () =>
+        HttpResponse.json({ coaches: [head, { ...neha, clientCount: 12 }] }),
+      ),
+      http.get(`${API}/v1/coach/invitations`, () => HttpResponse.json({ invitations: [] })),
+      http.get(`${API}/v1/coach/coaches/:userId/clients`, ({ request }) => {
+        const params = new URL(request.url).searchParams
+        const limit = Number(params.get('limit'))
+        const offset = Number(params.get('offset'))
+        return HttpResponse.json({ total: many.length, clients: many.slice(offset, offset + limit) })
+      }),
+    )
+    renderApp('/coaches?coach=u2', auth())
+    const user = userEvent.setup()
+    const list = await screen.findByRole('list', { name: 'Clients' })
+    expect(within(list).getAllByRole('listitem')).toHaveLength(5)
+    expect(screen.getByText('Showing 1–5 of 12')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Previous' })).toBeDisabled()
+
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    expect(await screen.findByText('Client 06')).toBeInTheDocument()
+    expect(screen.getByText('Showing 6–10 of 12')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    expect(await screen.findByText('Client 11')).toBeInTheDocument()
+    expect(screen.getByText('Showing 11–12 of 12')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled()
+  })
+
+  it("searches the coach's clients", async () => {
     await openSplit()
     const user = userEvent.setup()
     await screen.findByText('Aisha Khan')
@@ -117,12 +287,18 @@ describe('move a client', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Move client' }))
     expect(await screen.findByText('Aisha Khan moved to Arjun Rao')).toBeInTheDocument()
     expect(seen).toEqual([{ url: '/v1/coach/clients/c1/move', body: { toCoachUserId: 'u3' } }])
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Move Aisha Khan' })).not.toBeInTheDocument())
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Move Aisha Khan' })).not.toBeInTheDocument(),
+    )
   })
 
   it('keeps the dialog open and says what went wrong', async () => {
     await openSplit()
-    server.use(http.post(`${API}/v1/coach/clients/c1/move`, () => HttpResponse.json({ error: { code: 'INVALID_COACH', message: 'x' } }, { status: 400 })))
+    server.use(
+      http.post(`${API}/v1/coach/clients/c1/move`, () =>
+        HttpResponse.json({ error: { code: 'INVALID_COACH', message: 'x' } }, { status: 400 }),
+      ),
+    )
     const user = userEvent.setup()
     await user.click(await screen.findByRole('button', { name: 'Move Aisha Khan to another coach' }))
     const dialog = await screen.findByRole('dialog', { name: 'Move Aisha Khan' })
@@ -176,10 +352,16 @@ describe('deactivate a coach', () => {
 
   it('explains a refusal from the server', async () => {
     const { user, dialog } = await openDeactivate()
-    server.use(http.post(`${API}/v1/coach/coaches/u2/deactivate`, () => HttpResponse.json({ error: { code: 'REASSIGNMENT_REQUIRED', message: 'x' } }, { status: 409 })))
+    server.use(
+      http.post(`${API}/v1/coach/coaches/u2/deactivate`, () =>
+        HttpResponse.json({ error: { code: 'REASSIGNMENT_REQUIRED', message: 'x' } }, { status: 409 }),
+      ),
+    )
     await user.selectOptions(within(dialog).getByLabelText('New coach for all clients'), 'u3')
     await user.click(within(dialog).getByRole('button', { name: 'Move 2 clients and deactivate' }))
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Choose a new coach for every client first.')
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'Choose a new coach for every client first.',
+    )
   })
 })
 

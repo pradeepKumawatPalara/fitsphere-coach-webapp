@@ -31,7 +31,13 @@ const storage =
 const app = await buildApp({
   auth: createAuth({ supabaseUrl: config.SUPABASE_URL }),
   db: createPgDb(pool),
-  config: { corsOrigin: config.CORS_ORIGIN, clientApiUrl: config.CLIENT_API_URL, logLevel: config.LOG_LEVEL },
+  config: {
+    corsOrigin: config.CORS_ORIGIN,
+    clientApiUrl: config.CLIENT_API_URL,
+    logLevel: config.LOG_LEVEL,
+    ...(config.CLIENT_INVITE_URL ? { clientInviteUrl: config.CLIENT_INVITE_URL } : {}),
+    allowSimulatedAccept: config.ALLOW_SIMULATED_ACCEPT === 'true',
+  },
   email,
   storage,
 })

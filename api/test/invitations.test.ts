@@ -77,6 +77,35 @@ describe('accepting an invitation', () => {
     return { id: res.json<CreateBody>().invitation.id, linkToken: tokenFromEmail(lastEmail(mail.sent)) }
   }
 
+  it('previews a valid link without signing in: gym, name, email and role only', async () => {
+    const { linkToken } = await inviteAndGetToken('preview@example.test')
+    const res = await h.get(`/v1/coach/invitations/preview?token=${linkToken}`)
+    expect(res.statusCode).toBe(200)
+    expect(res.json()).toEqual({ gymName: 'Iron Gym', invitedName: 'Priya Nair', email: 'preview@example.test', role: 'coach' })
+    expect(res.body).not.toContain(linkToken)
+  })
+
+  it('gives the same answer to an unknown, malformed, used, cancelled or expired link as accepting does', async () => {
+    expect(h.errorCode(await h.get(`/v1/coach/invitations/preview?token=${'x'.repeat(43)}`))).toBe('INVITE_INVALID')
+    expect(h.errorCode(await h.get('/v1/coach/invitations/preview?token=short'))).toBe('INVITE_INVALID')
+    expect(h.errorCode(await h.get('/v1/coach/invitations/preview'))).toBe('INVITE_INVALID')
+
+    const used = await inviteAndGetToken('used-preview@example.test')
+    await h.seedUser('s-used-preview', 'used-preview@example.test')
+    expect((await h.post('/v1/coach/invitations/accept', { token: used.linkToken }, await h.tokenFor('s-used-preview'))).statusCode).toBe(200)
+    expect(h.errorCode(await h.get(`/v1/coach/invitations/preview?token=${used.linkToken}`))).toBe('INVITE_INVALID')
+
+    const cancelled = await inviteAndGetToken('cancelled-preview@example.test')
+    await h.post(`/v1/coach/invitations/${cancelled.id}/cancel`, {}, head.token)
+    expect(h.errorCode(await h.get(`/v1/coach/invitations/preview?token=${cancelled.linkToken}`))).toBe('INVITE_INVALID')
+
+    const late = await inviteAndGetToken('late-preview@example.test')
+    await h.pglite.query("update coach.invitations set expires_at = now() - interval '1 minute' where id = $1", [late.id])
+    const expired = await h.get(`/v1/coach/invitations/preview?token=${late.linkToken}`)
+    expect(expired.statusCode).toBe(410)
+    expect(h.errorCode(expired)).toBe('INVITE_EXPIRED')
+  })
+
   it('lets the invited person join the team as a coach by the link', async () => {
     const { linkToken } = await inviteAndGetToken('priya@example.test')
     const priyaId = await h.seedUser('s-priya', 'priya@example.test')
@@ -163,6 +192,17 @@ describe('accepting an invitation', () => {
     expect(h.errorCode(await h.post(`/v1/coach/invitations/${id}/resend`, {}, other.token))).toBe('NOT_FOUND')
     const theirs = (await h.get('/v1/coach/invitations', other.token)).json<{ invitations: unknown[] }>().invitations
     expect(theirs).toHaveLength(0)
+  })
+})
+
+describe('the public link preview', () => {
+  it('is rate limited, so it cannot be used to guess links', async () => {
+    const h = await createHarness({ email: null })
+    const codes: number[] = []
+    for (let i = 0; i < 32; i++) codes.push((await h.get(`/v1/coach/invitations/preview?token=${'a'.repeat(20 + (i % 5))}`)).statusCode)
+    await h.close()
+    expect(codes.slice(0, 30).every((c) => c === 400)).toBe(true)
+    expect(codes[31]).toBe(429)
   })
 })
 

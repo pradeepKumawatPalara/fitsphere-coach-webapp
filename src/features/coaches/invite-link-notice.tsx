@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import type { InviteResult } from '@/lib/api'
 
 /** Shown when no email went out: the head coach copies the link and sends it themselves. */
-export function InviteLinkNotice({ result }: { result: InviteResult }) {
+export function InviteLinkNotice({ result }: { result: { delivery: InviteResult['delivery'] | 'none'; inviteLink?: string | undefined } }) {
   const [copied, setCopied] = useState(false)
   if (result.delivery === 'email' || !result.inviteLink) return null
   const link = result.inviteLink

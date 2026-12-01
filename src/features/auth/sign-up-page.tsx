@@ -4,7 +4,11 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { useForm, useWatch } from 'react-hook-form'
 
 import { CheckField, PasswordField, TextField } from '@/components/form-field'
+import { LoadingState } from '@/components/page-states'
 import { Button } from '@/components/ui/button'
+import { INVITE_MESSAGES, readInviteToken, rememberInviteToken } from '@/features/invitations/pending-invite'
+import { useInvitationPreview } from '@/features/invitations/use-invitation-preview'
+import { ApiRequestError, type InvitationPreview } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { AuthLayout, FormError } from './auth-layout'
 import { useAuth } from './auth-context'
@@ -17,7 +21,43 @@ const ROLES = [
   { value: 'coach', title: 'Coach', text: 'I have an invite from my gym' },
 ] as const
 
-export function SignUpPage() {
+// Create account. Opened from an invitation link (CW-ADR-031) it is "Join {gym}": the email and the role
+// come from the invitation, so the person cannot pick another email or choose to be a head coach. The
+// API still refuses to let any other email accept the invitation. Without an invitation it is the normal
+// form with the Head coach / Coach choice.
+export function SignUpPage({ invite }: { invite?: string | undefined }) {
+  // The link in the address, or the one the person opened earlier in this tab (before choosing Create account).
+  const token = invite ?? readInviteToken() ?? undefined
+  const preview = useInvitationPreview(token)
+
+  if (token && preview.isPending) {
+    return (
+      <AuthLayout tab="signup" title="Create your account">
+        <LoadingState label="Opening your invitation" />
+      </AuthLayout>
+    )
+  }
+  if (token && preview.isSuccess) return <SignUpForm invitation={preview.data} token={token} />
+  // A link in the address that does not work says so. An old link left in this tab is ignored: the
+  // person is just creating an account.
+  if (invite && preview.isError) {
+    const code = preview.error instanceof ApiRequestError ? preview.error.code : ''
+    return (
+      <AuthLayout
+        tab="signup"
+        title="We could not open this invitation"
+        subtitle={INVITE_MESSAGES[code] ?? 'We could not open this invitation. Check your connection and try again.'}
+      >
+        <Link to="/login" className="text-sm font-bold underline">
+          Go to sign in
+        </Link>
+      </AuthLayout>
+    )
+  }
+  return <SignUpForm />
+}
+
+function SignUpForm({ invitation, token }: { invitation?: InvitationPreview; token?: string }) {
   const { service } = useAuth()
   const navigate = useNavigate()
   const [failure, setFailure] = useState<string | null>(null)
@@ -28,7 +68,9 @@ export function SignUpPage() {
     formState: { errors, isSubmitting },
   } = useForm<SignUpFormValues>({
     resolver: zodResolver(signUpFormSchema),
-    defaultValues: { role: 'head', inviteCode: '', gymName: '' },
+    defaultValues: invitation
+      ? { role: 'coach', gymName: '', email: invitation.email, fullName: invitation.invitedName ?? '' }
+      : { role: 'head', gymName: '' },
   })
   const role = useWatch({ control, name: 'role' })
   const password = useWatch({ control, name: 'password' }) ?? ''
@@ -40,11 +82,14 @@ export function SignUpPage() {
 
   async function onSubmit(values: SignUpFormValues) {
     setFailure(null)
+    // From an invitation the email is the invited one, whatever the field holds.
+    const email = (invitation?.email ?? values.email).toLowerCase()
     try {
-      // Only the email and password go to the account service. The role, name, gym name and
-      // invite code are not saved yet (the backend is unchanged): the team is still named on the
-      // next screen after the email is confirmed.
-      await service.signUp(values.email.toLowerCase(), values.password)
+      // Only the email and password go to the account service. The role, name and gym name are not
+      // saved yet (the backend is unchanged): the team is still named on the next screen after the
+      // email is confirmed. A coach joins through the invitation; the API lets only the account with
+      // the invited email accept it.
+      await service.signUp(email, values.password)
     } catch (error) {
       setFailure(
         error instanceof AuthFlowError && error.failure === 'weak_password'
@@ -54,14 +99,20 @@ export function SignUpPage() {
       return
     }
     rememberAgeConfirmed()
-    await navigate({ to: '/check-email', search: { email: values.email.toLowerCase() } })
+    // After the email is confirmed the welcome page joins the team with this link.
+    if (token) rememberInviteToken(token)
+    await navigate({ to: '/check-email', search: { email } })
   }
 
   return (
     <AuthLayout
       tab="signup"
-      title="Create your account"
-      subtitle="Pick how you're joining FitSphere Coach."
+      title={invitation ? `Join ${invitation.gymName}` : 'Create your account'}
+      subtitle={
+        invitation
+          ? `You are joining ${invitation.gymName} as a coach. Create your account with the email your head coach invited.`
+          : "Pick how you're joining FitSphere Coach."
+      }
       footer={
         <>
           Already have an account?{' '}
@@ -73,31 +124,27 @@ export function SignUpPage() {
     >
       <form onSubmit={(e) => void handleSubmit(onSubmit)(e)} noValidate className="flex flex-col gap-[18px]">
         <FormError>{failure}</FormError>
-        <fieldset className="grid grid-cols-2 gap-2.5 max-md:grid-cols-1">
-          <legend className="sr-only">I am</legend>
-          {ROLES.map((option) => (
-            <label
-              key={option.value}
-              className={cn(
-                'flex cursor-pointer flex-col gap-[3px] rounded-2xl border-[1.5px] border-border bg-background px-3.5 py-3 has-[:checked]:border-primary has-[:checked]:bg-secondary has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50',
-              )}
-            >
-              <input type="radio" value={option.value} className="sr-only" {...register('role')} />
-              <b className="text-sm">{option.title}</b>
-              <span className="text-xs leading-4 font-semibold text-muted-foreground">{option.text}</span>
-            </label>
-          ))}
-        </fieldset>
-        {role === 'coach' ? (
-          <TextField
-            variant="auth"
-            label="Invite code"
-            autoComplete="one-time-code"
-            placeholder="6 characters, e.g. IRN4K2"
-            hint="It's in the invite email from your head coach. Opening the link in that email fills this in."
-            error={errors.inviteCode?.message}
-            {...register('inviteCode')}
-          />
+        {invitation ? null : (
+          <fieldset className="grid grid-cols-2 gap-2.5 max-md:grid-cols-1">
+            <legend className="sr-only">I am</legend>
+            {ROLES.map((option) => (
+              <label
+                key={option.value}
+                className={cn(
+                  'flex cursor-pointer flex-col gap-[3px] rounded-2xl border-[1.5px] border-border bg-background px-3.5 py-3 has-[:checked]:border-primary has-[:checked]:bg-secondary has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50',
+                )}
+              >
+                <input type="radio" value={option.value} className="sr-only" {...register('role')} />
+                <b className="text-sm">{option.title}</b>
+                <span className="text-xs leading-4 font-semibold text-muted-foreground">{option.text}</span>
+              </label>
+            ))}
+          </fieldset>
+        )}
+        {!invitation && role === 'coach' ? (
+          <p className="rounded-2xl bg-field px-3.5 py-3 text-xs leading-4 font-semibold text-muted-foreground">
+            Use the email address your head coach sent the invitation to, then open the link in that email to join the gym.
+          </p>
         ) : null}
         <TextField
           variant="auth"
@@ -114,9 +161,10 @@ export function SignUpPage() {
           autoComplete="email"
           placeholder="you@yourgym.com"
           error={errors.email?.message}
+          {...(invitation ? { readOnly: true, hint: 'This is the email your head coach invited. It cannot be changed.' } : {})}
           {...register('email')}
         />
-        {role === 'head' ? (
+        {!invitation && role === 'head' ? (
           <TextField
             variant="auth"
             label="Gym or business name"
@@ -167,9 +215,11 @@ export function SignUpPage() {
         >
           {isSubmitting
             ? 'Creating account…'
-            : role === 'head'
-              ? 'Create account and set up gym'
-              : 'Join my gym'}
+            : invitation
+              ? `Join ${invitation.gymName}`
+              : role === 'head'
+                ? 'Create account and set up gym'
+                : 'Join my gym'}
         </Button>
       </form>
     </AuthLayout>

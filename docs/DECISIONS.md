@@ -41,6 +41,12 @@ Related docs: `CLAUDE.md` (rules for Claude Code), `docs/FITSPHERE_COACH_WEBAPP.
 | [CW-D-27](adr/CW-ADR-027-media-presigned-links.md) | Media: private bucket and presigned links, same flow as the client app (proposes to supersede CW-D-13) | 🟡 Proposed | Nov 2026 |
 | [CW-D-28](adr/CW-ADR-028-own-client-link-and-read-views.md) | Own client link in schema coach, shared user identity, read-only views over app | 🟡 Proposed | Nov 2026 |
 | [CW-D-29](adr/CW-ADR-029-compliance-streak-touchpoint-formulas.md) | Compliance %, streak, touchpoint and next-due formulas (task D04.1), drafted for owner approval | 🟡 Proposed | Nov 2026 |
+| [CW-D-30](adr/CW-ADR-030-client-invitations-and-simulated-accept.md) | Client invitations, the accept function and the dev-only simulated accept (task D04.3) | 🟡 Proposed | Nov 2026 |
+| [CW-D-31](adr/CW-ADR-031-invitation-link-preview-and-invite-led-sign-up.md) | Coach invitation link preview (public route) and invitation-led sign-up: locked email, role from the invitation, land on create account (task D03.5) | 🟡 Proposed | Nov 2026 |
+| [CW-D-32](adr/CW-ADR-032-client-details-on-invitation.md) | Client details the coach can fill when adding a client: kept on the invitation, coach-owned ones applied on accept, the rest offered to the client app (task D04.3) | 🟡 Proposed | Nov 2026 |
+| [CW-D-33](adr/CW-ADR-033-add-client-directly.md) | Add a client directly: active at once, joins the app on first login, one active client per email per gym; partly replaces CW-D-30 and CW-D-32 (task D04.3) | 🟡 Proposed | Nov 2026 |
+| [CW-D-34](adr/CW-ADR-034-client-tags-archive-export.md) | Client tags (gym-wide), archive and restore, CSV export column picker and audit row (task D05.1) | 🟡 Proposed | Nov 2026 |
+| [CW-D-35](adr/CW-ADR-035-client-page-and-private-notes.md) | Client page (black header, tabs, Profile and settings) and private coach notes with pin (task D05.2) | 🟡 Proposed | Nov 2026 |
 
 ---
 
@@ -414,6 +420,84 @@ Google Cloud budget alerts are set up from day one.
 **Rejected:** counting today as missed; auto-marking a workout missed after 6 hours or at the end of the day (replaced by "due"); stored numbers updated by jobs (revisit if lists are slow).
 
 **To confirm** with the business owner: the nine open points at the end of the ADR.
+
+---
+
+## CW-D-30 · Client invitations, accept function, dev-only simulated accept
+**Status:** 🟡 Proposed (see [CW-ADR-030](adr/CW-ADR-030-client-invitations-and-simulated-accept.md))
+
+**Context:** The Clients board needs an Invited view and an Add client dialog. The schema already holds client invitations; how a real client accepts (C-D7) is open; rule 10 forbids emails for now.
+
+**Proposal:** An invited client is a pending `coach.invitations` row; one database function turns an acceptance into an active client; the simulated accept is a dev-only SQL file plus a route gated by `ALLOW_SIMULATED_ACCEPT` that the API refuses to start with in production; no email and no invented link (`CLIENT_INVITE_URL` optional); one shared limit of 20 invitations a day.
+
+**Rejected:** a new `invited` client status; the simulated accept as a normal migration; email; guessing the client app's accept URL.
+
+**To confirm** with the business owner: C-D7 (how a real client accepts), keeping the "simulate accept" switch (a seed script alone is simpler).
+
+---
+
+## CW-D-31 · Coach invitation link preview and invitation-led sign-up
+**Status:** 🟡 Proposed (see [CW-ADR-031](adr/CW-ADR-031-invitation-link-preview-and-invite-led-sign-up.md))
+
+**Context:** Opening a coach invitation link lets anyone create an account with any email, asks the invited person to choose Head coach or Coach, and lands on log-in instead of create-account. The sign-up screen cannot read the invitation because every route that does needs a signed-in account.
+
+**Proposal:** A public, rate-limited `GET /v1/coach/invitations/preview?token=` returns the gym name, invited name, email and role of a pending, unexpired invitation (generic errors otherwise). The link opens `/signup?invite=<token>`, where the email is filled and locked, the role choice and gym name are hidden ("You are joining {gym} as a coach"), and a "Sign in" link remains. The accept-time email check stays as the real lock.
+
+**Rejected:** an invite code the person types; the email and role inside the URL; asking the API whether an email already has an account.
+
+**To confirm** with the business owner: exposing the invited email to the holder of the link (fallback: show name and gym only and let the person type the email).
+
+---
+
+## CW-D-32 · Client details the coach can fill when adding a client
+**Status:** 🟡 Proposed (see [CW-ADR-032](adr/CW-ADR-032-client-details-on-invitation.md))
+
+**Context:** The Add client dialog collected only name, email, coach and the service switches. The client app holds a profile (date of birth, sex, height, phone, address) and nine kinds of target, and coaches want to fill them in. The client owns their profile (private, Q-059) and the coach API never writes the client app's tables.
+
+**Proposal:** Every detail is optional. They are kept in one new column, `coach.invitations.details`. The coach-owned ones (goal, referred by, time zone) are copied to `coach.gym_clients` on acceptance. The profile and targets are only suggestions: they are checked against the client app's own limits, never shown back or logged, and removed when the invitation is accepted or cancelled. How the client app receives them is part of C-D7.
+
+**Rejected:** writing `app.profiles` / `app.targets` from the coach API; collecting and discarding; showing a pending client's details in the Invited list.
+
+**To confirm** with the business owner: that personal details (date of birth, phone, address) may be collected this way; the hand-over to the client app (C-D7); the safer alternative of collecting only goal, referred by and time zone.
+
+---
+
+## CW-D-33 · Add a client directly
+**Status:** 🟡 Proposed (see [CW-ADR-033](adr/CW-ADR-033-add-client-directly.md))
+
+**Context:** No invitation link or email can be sent yet (rule 10, C-D7). The owner wants a client to be active as soon as the coach adds them, so the coach can plan their calendar, and to see the coach's details when they log in with the same email. One email may be an active client only once inside a gym, but may belong to several gyms.
+
+**Proposal:** `POST /v1/coach/clients` creates the client in one transaction: a pending user made by a function the client repo provides (not by the coach API), then the active client row, link and audit entry. The client claims the pending user when they log in with that confirmed email. A person who already has an account still needs to accept. In development a stand-in function plays the client repo's, for `@seed.fitsphere.test` emails only; in production the API answers 503 until the client repo ships the real one.
+
+**Rejected:** the coach API inserting `app.users` with an invented age confirmation; dropping the foreign keys to `app.users`; linking a coach to an existing account by email alone.
+
+**To confirm** with the business owner and the client app team: the pending-user function and claim step, an expiry for clients who never log in, and how an existing account is added.
+
+---
+
+## CW-D-34 · Client tags, archive and restore, export audit
+**Status:** 🟡 Proposed (see [CW-ADR-034](adr/CW-ADR-034-client-tags-archive-export.md))
+
+**Context:** D05.1 needs tags, archiving and a CSV export with a column picker. No document says who manages tags, what archiving does to the coach link, or what an export audit row holds. CW-D-12 (Accepted) already splits the export between browser and API.
+
+**Proposal:** gym-wide tags (any member tags own clients, only the head coach renames or deletes); archive ends the coach link and keeps the client, restore returns them to the previous coach or one the head coach picks; export columns come from a fixed list with no email, phone or health data, and every export writes an audit row without names or values.
+
+**Rejected:** tags per coach; deleting clients; exporting contact details.
+
+**To confirm** with the business owner: who may rename or delete tags, and whether the head coach may export contact details.
+
+---
+
+## CW-D-35 · Client page and private coach notes
+**Status:** 🟡 Proposed (see [CW-ADR-035](adr/CW-ADR-035-client-page-and-private-notes.md))
+
+**Context:** D05.2 needs the client page of board "ClientCalendar2" and private notes with pin. The data model has no table for notes about a client.
+
+**Proposal:** one page per client with ten tabs, two of them live (Profile and settings, Check-ins and notes) and the rest "Coming soon"; a new table `coach.client_notes`, private to the gym's coaches who can see the client and never shown to the client.
+
+**Rejected:** reusing `activity_comments`; showing the client's phone, birth date or health details; a Message button.
+
+**To confirm** with the business owner: whether a new coach sees earlier notes, and which tab holds the notes.
 
 ---
 

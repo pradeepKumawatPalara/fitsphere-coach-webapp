@@ -20,7 +20,9 @@ export default defineConfig({
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
     css: false,
-    exclude: ['api/**', 'node_modules/**', 'dist/**'],
+    // Each file starts its own jsdom; with all cores in use, workers time out or crash on this machine.
+    maxWorkers: 2,
+    exclude: ['api/**', 'e2e/**', 'node_modules/**', 'dist/**'],
     // The first screen in a test file loads its routes lazily, which can take a few seconds.
     testTimeout: 20_000,
     hookTimeout: 20_000,

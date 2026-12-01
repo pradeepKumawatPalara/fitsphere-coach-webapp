@@ -9,6 +9,17 @@ import type { EmailSender } from './email.ts'
 import { ApiError, ERRORS, type ErrorCode } from './errors.ts'
 import type { ObjectStorage } from './storage.ts'
 import { registerAccountRoutes } from './routes/account.ts'
+import { registerAddClientRoutes } from './routes/add-client.ts'
+import { registerCoachInvitedClientRoutes } from './routes/coach-invited-clients.ts'
+import { registerClientInvitationRoutes } from './routes/client-invitations.ts'
+import { registerClientServiceRoutes } from './routes/client-services.ts'
+import { registerClientSummaryRoutes } from './routes/client-summary.ts'
+import { registerClientArchiveRoutes } from './routes/client-archive.ts'
+import { registerClientDetailRoutes } from './routes/client-detail.ts'
+import { registerClientExportRoutes } from './routes/client-export.ts'
+import { registerClientNoteRoutes } from './routes/client-notes.ts'
+import { registerClientTagRoutes } from './routes/client-tags.ts'
+import { registerClientRoutes } from './routes/clients.ts'
 import { registerInvitationRoutes } from './routes/invitations.ts'
 import { registerMeRoutes } from './routes/me.ts'
 import { registerSettingsRoutes } from './routes/settings.ts'
@@ -36,12 +47,14 @@ declare module 'fastify' {
 export type Deps = {
   auth: Auth
   db: Db
-  config: { corsOrigin: string; clientApiUrl: string; logLevel?: string }
+  config: { corsOrigin: string; clientApiUrl: string; logLevel?: string; clientInviteUrl?: string; allowSimulatedAccept?: boolean }
   fetch?: typeof fetch
   /** Sends invitation emails. Without it the head coach is given the link to share. */
   email?: EmailSender | null
   /** Signed links for coach photos. Without it, photo upload answers "not set up". */
   storage?: ObjectStorage | null
+  /** The clock. Only tests set it, to fix "today"; the server uses the real time. */
+  now?: () => Date
   /** Tests read the log from here, to prove it holds no token or personal data. */
   logStream?: NodeJS.WritableStream
 }
@@ -130,6 +143,17 @@ export async function buildApp(deps: Deps): Promise<FastifyInstance> {
   registerAccountRoutes(app, deps)
   registerTeamRoutes(app, deps)
   registerCoachRoutes(app, deps)
+  const listClients = registerClientRoutes(app, deps)
+  registerClientExportRoutes(app, deps, listClients)
+  registerClientTagRoutes(app, deps)
+  registerClientArchiveRoutes(app, deps)
+  registerClientNoteRoutes(app, deps)
+  registerClientDetailRoutes(app, deps)
+  registerAddClientRoutes(app, deps)
+  registerClientInvitationRoutes(app, deps)
+  registerCoachInvitedClientRoutes(app, deps)
+  registerClientServiceRoutes(app, deps)
+  registerClientSummaryRoutes(app, deps)
   registerInvitationRoutes(app, deps)
   registerSettingsRoutes(app, deps)
   registerSummaryRoutes(app, deps)

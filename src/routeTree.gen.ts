@@ -20,15 +20,21 @@ import { Route as SetupRouteImport } from './routes/setup'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as VerifiedRouteImport } from './routes/verified'
 import { Route as WelcomeRouteImport } from './routes/welcome'
-import { Route as AppClientsRouteImport } from './routes/_app/clients'
 import { Route as AppCoachesRouteImport } from './routes/_app/coaches'
 import { Route as AppDashboardRouteImport } from './routes/_app/dashboard'
 import { Route as AppProgramsRouteImport } from './routes/_app/programs'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as DevUiRouteImport } from './routes/dev.ui'
+import { Route as AppClientsIndexRouteImport } from './routes/_app/clients.index'
+import { Route as AppClientsClientIdRouteImport } from './routes/_app/clients.$clientId'
 import { Route as AppLibraryConditioningRouteImport } from './routes/_app/library.conditioning'
 import { Route as AppLibraryExercisesRouteImport } from './routes/_app/library.exercises'
 import { Route as AppLibraryWarmupsRouteImport } from './routes/_app/library.warmups'
+import { Route as AppClientsClientIdIndexRouteImport } from './routes/_app/clients.$clientId.index'
+import { Route as AppClientsClientIdTabRouteImport } from './routes/_app/clients.$clientId.$tab'
+import { Route as AppClientsClientIdCalendarRouteImport } from './routes/_app/clients.$clientId.calendar'
+import { Route as AppClientsClientIdNotesRouteImport } from './routes/_app/clients.$clientId.notes'
+import { Route as AppClientsClientIdProfileRouteImport } from './routes/_app/clients.$clientId.profile'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -84,11 +90,6 @@ const WelcomeRoute = WelcomeRouteImport.update({
   path: '/welcome',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AppClientsRoute = AppClientsRouteImport.update({
-  id: '/clients',
-  path: '/clients',
-  getParentRoute: () => AppRoute,
-} as any)
 const AppCoachesRoute = AppCoachesRouteImport.update({
   id: '/coaches',
   path: '/coaches',
@@ -114,6 +115,16 @@ const DevUiRoute = DevUiRouteImport.update({
   path: '/dev/ui',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AppClientsIndexRoute = AppClientsIndexRouteImport.update({
+  id: '/clients/',
+  path: '/clients/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppClientsClientIdRoute = AppClientsClientIdRouteImport.update({
+  id: '/clients/$clientId',
+  path: '/clients/$clientId',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppLibraryConditioningRoute = AppLibraryConditioningRouteImport.update({
   id: '/library/conditioning',
   path: '/library/conditioning',
@@ -129,6 +140,33 @@ const AppLibraryWarmupsRoute = AppLibraryWarmupsRouteImport.update({
   path: '/library/warmups',
   getParentRoute: () => AppRoute,
 } as any)
+const AppClientsClientIdIndexRoute = AppClientsClientIdIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppClientsClientIdRoute,
+} as any)
+const AppClientsClientIdTabRoute = AppClientsClientIdTabRouteImport.update({
+  id: '/$tab',
+  path: '/$tab',
+  getParentRoute: () => AppClientsClientIdRoute,
+} as any)
+const AppClientsClientIdCalendarRoute =
+  AppClientsClientIdCalendarRouteImport.update({
+    id: '/calendar',
+    path: '/calendar',
+    getParentRoute: () => AppClientsClientIdRoute,
+  } as any)
+const AppClientsClientIdNotesRoute = AppClientsClientIdNotesRouteImport.update({
+  id: '/notes',
+  path: '/notes',
+  getParentRoute: () => AppClientsClientIdRoute,
+} as any)
+const AppClientsClientIdProfileRoute =
+  AppClientsClientIdProfileRouteImport.update({
+    id: '/profile',
+    path: '/profile',
+    getParentRoute: () => AppClientsClientIdRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -141,15 +179,21 @@ export interface FileRoutesByFullPath {
   '/signup': typeof SignupRoute
   '/verified': typeof VerifiedRoute
   '/welcome': typeof WelcomeRoute
-  '/clients': typeof AppClientsRoute
   '/coaches': typeof AppCoachesRoute
   '/dashboard': typeof AppDashboardRoute
   '/programs': typeof AppProgramsRoute
   '/settings': typeof AppSettingsRoute
   '/dev/ui': typeof DevUiRoute
+  '/clients/$clientId': typeof AppClientsClientIdRouteWithChildren
   '/library/conditioning': typeof AppLibraryConditioningRoute
   '/library/exercises': typeof AppLibraryExercisesRoute
   '/library/warmups': typeof AppLibraryWarmupsRoute
+  '/clients/': typeof AppClientsIndexRoute
+  '/clients/$clientId/$tab': typeof AppClientsClientIdTabRoute
+  '/clients/$clientId/calendar': typeof AppClientsClientIdCalendarRoute
+  '/clients/$clientId/notes': typeof AppClientsClientIdNotesRoute
+  '/clients/$clientId/profile': typeof AppClientsClientIdProfileRoute
+  '/clients/$clientId/': typeof AppClientsClientIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -162,7 +206,6 @@ export interface FileRoutesByTo {
   '/signup': typeof SignupRoute
   '/verified': typeof VerifiedRoute
   '/welcome': typeof WelcomeRoute
-  '/clients': typeof AppClientsRoute
   '/coaches': typeof AppCoachesRoute
   '/dashboard': typeof AppDashboardRoute
   '/programs': typeof AppProgramsRoute
@@ -171,6 +214,12 @@ export interface FileRoutesByTo {
   '/library/conditioning': typeof AppLibraryConditioningRoute
   '/library/exercises': typeof AppLibraryExercisesRoute
   '/library/warmups': typeof AppLibraryWarmupsRoute
+  '/clients': typeof AppClientsIndexRoute
+  '/clients/$clientId/$tab': typeof AppClientsClientIdTabRoute
+  '/clients/$clientId/calendar': typeof AppClientsClientIdCalendarRoute
+  '/clients/$clientId/notes': typeof AppClientsClientIdNotesRoute
+  '/clients/$clientId/profile': typeof AppClientsClientIdProfileRoute
+  '/clients/$clientId': typeof AppClientsClientIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -185,15 +234,21 @@ export interface FileRoutesById {
   '/signup': typeof SignupRoute
   '/verified': typeof VerifiedRoute
   '/welcome': typeof WelcomeRoute
-  '/_app/clients': typeof AppClientsRoute
   '/_app/coaches': typeof AppCoachesRoute
   '/_app/dashboard': typeof AppDashboardRoute
   '/_app/programs': typeof AppProgramsRoute
   '/_app/settings': typeof AppSettingsRoute
   '/dev/ui': typeof DevUiRoute
+  '/_app/clients/$clientId': typeof AppClientsClientIdRouteWithChildren
   '/_app/library/conditioning': typeof AppLibraryConditioningRoute
   '/_app/library/exercises': typeof AppLibraryExercisesRoute
   '/_app/library/warmups': typeof AppLibraryWarmupsRoute
+  '/_app/clients/': typeof AppClientsIndexRoute
+  '/_app/clients/$clientId/$tab': typeof AppClientsClientIdTabRoute
+  '/_app/clients/$clientId/calendar': typeof AppClientsClientIdCalendarRoute
+  '/_app/clients/$clientId/notes': typeof AppClientsClientIdNotesRoute
+  '/_app/clients/$clientId/profile': typeof AppClientsClientIdProfileRoute
+  '/_app/clients/$clientId/': typeof AppClientsClientIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -208,15 +263,21 @@ export interface FileRouteTypes {
     | '/signup'
     | '/verified'
     | '/welcome'
-    | '/clients'
     | '/coaches'
     | '/dashboard'
     | '/programs'
     | '/settings'
     | '/dev/ui'
+    | '/clients/$clientId'
     | '/library/conditioning'
     | '/library/exercises'
     | '/library/warmups'
+    | '/clients/'
+    | '/clients/$clientId/$tab'
+    | '/clients/$clientId/calendar'
+    | '/clients/$clientId/notes'
+    | '/clients/$clientId/profile'
+    | '/clients/$clientId/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -229,7 +290,6 @@ export interface FileRouteTypes {
     | '/signup'
     | '/verified'
     | '/welcome'
-    | '/clients'
     | '/coaches'
     | '/dashboard'
     | '/programs'
@@ -238,6 +298,12 @@ export interface FileRouteTypes {
     | '/library/conditioning'
     | '/library/exercises'
     | '/library/warmups'
+    | '/clients'
+    | '/clients/$clientId/$tab'
+    | '/clients/$clientId/calendar'
+    | '/clients/$clientId/notes'
+    | '/clients/$clientId/profile'
+    | '/clients/$clientId'
   id:
     | '__root__'
     | '/'
@@ -251,15 +317,21 @@ export interface FileRouteTypes {
     | '/signup'
     | '/verified'
     | '/welcome'
-    | '/_app/clients'
     | '/_app/coaches'
     | '/_app/dashboard'
     | '/_app/programs'
     | '/_app/settings'
     | '/dev/ui'
+    | '/_app/clients/$clientId'
     | '/_app/library/conditioning'
     | '/_app/library/exercises'
     | '/_app/library/warmups'
+    | '/_app/clients/'
+    | '/_app/clients/$clientId/$tab'
+    | '/_app/clients/$clientId/calendar'
+    | '/_app/clients/$clientId/notes'
+    | '/_app/clients/$clientId/profile'
+    | '/_app/clients/$clientId/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -356,13 +428,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WelcomeRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_app/clients': {
-      id: '/_app/clients'
-      path: '/clients'
-      fullPath: '/clients'
-      preLoaderRoute: typeof AppClientsRouteImport
-      parentRoute: typeof AppRoute
-    }
     '/_app/coaches': {
       id: '/_app/coaches'
       path: '/coaches'
@@ -398,6 +463,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DevUiRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_app/clients/': {
+      id: '/_app/clients/'
+      path: '/clients'
+      fullPath: '/clients/'
+      preLoaderRoute: typeof AppClientsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/clients/$clientId': {
+      id: '/_app/clients/$clientId'
+      path: '/clients/$clientId'
+      fullPath: '/clients/$clientId'
+      preLoaderRoute: typeof AppClientsClientIdRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/library/conditioning': {
       id: '/_app/library/conditioning'
       path: '/library/conditioning'
@@ -419,29 +498,85 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppLibraryWarmupsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/clients/$clientId/': {
+      id: '/_app/clients/$clientId/'
+      path: '/'
+      fullPath: '/clients/$clientId/'
+      preLoaderRoute: typeof AppClientsClientIdIndexRouteImport
+      parentRoute: typeof AppClientsClientIdRoute
+    }
+    '/_app/clients/$clientId/$tab': {
+      id: '/_app/clients/$clientId/$tab'
+      path: '/$tab'
+      fullPath: '/clients/$clientId/$tab'
+      preLoaderRoute: typeof AppClientsClientIdTabRouteImport
+      parentRoute: typeof AppClientsClientIdRoute
+    }
+    '/_app/clients/$clientId/calendar': {
+      id: '/_app/clients/$clientId/calendar'
+      path: '/calendar'
+      fullPath: '/clients/$clientId/calendar'
+      preLoaderRoute: typeof AppClientsClientIdCalendarRouteImport
+      parentRoute: typeof AppClientsClientIdRoute
+    }
+    '/_app/clients/$clientId/notes': {
+      id: '/_app/clients/$clientId/notes'
+      path: '/notes'
+      fullPath: '/clients/$clientId/notes'
+      preLoaderRoute: typeof AppClientsClientIdNotesRouteImport
+      parentRoute: typeof AppClientsClientIdRoute
+    }
+    '/_app/clients/$clientId/profile': {
+      id: '/_app/clients/$clientId/profile'
+      path: '/profile'
+      fullPath: '/clients/$clientId/profile'
+      preLoaderRoute: typeof AppClientsClientIdProfileRouteImport
+      parentRoute: typeof AppClientsClientIdRoute
+    }
   }
 }
 
+interface AppClientsClientIdRouteChildren {
+  AppClientsClientIdTabRoute: typeof AppClientsClientIdTabRoute
+  AppClientsClientIdCalendarRoute: typeof AppClientsClientIdCalendarRoute
+  AppClientsClientIdNotesRoute: typeof AppClientsClientIdNotesRoute
+  AppClientsClientIdProfileRoute: typeof AppClientsClientIdProfileRoute
+  AppClientsClientIdIndexRoute: typeof AppClientsClientIdIndexRoute
+}
+
+const AppClientsClientIdRouteChildren: AppClientsClientIdRouteChildren = {
+  AppClientsClientIdTabRoute: AppClientsClientIdTabRoute,
+  AppClientsClientIdCalendarRoute: AppClientsClientIdCalendarRoute,
+  AppClientsClientIdNotesRoute: AppClientsClientIdNotesRoute,
+  AppClientsClientIdProfileRoute: AppClientsClientIdProfileRoute,
+  AppClientsClientIdIndexRoute: AppClientsClientIdIndexRoute,
+}
+
+const AppClientsClientIdRouteWithChildren =
+  AppClientsClientIdRoute._addFileChildren(AppClientsClientIdRouteChildren)
+
 interface AppRouteChildren {
-  AppClientsRoute: typeof AppClientsRoute
   AppCoachesRoute: typeof AppCoachesRoute
   AppDashboardRoute: typeof AppDashboardRoute
   AppProgramsRoute: typeof AppProgramsRoute
   AppSettingsRoute: typeof AppSettingsRoute
+  AppClientsClientIdRoute: typeof AppClientsClientIdRouteWithChildren
   AppLibraryConditioningRoute: typeof AppLibraryConditioningRoute
   AppLibraryExercisesRoute: typeof AppLibraryExercisesRoute
   AppLibraryWarmupsRoute: typeof AppLibraryWarmupsRoute
+  AppClientsIndexRoute: typeof AppClientsIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
-  AppClientsRoute: AppClientsRoute,
   AppCoachesRoute: AppCoachesRoute,
   AppDashboardRoute: AppDashboardRoute,
   AppProgramsRoute: AppProgramsRoute,
   AppSettingsRoute: AppSettingsRoute,
+  AppClientsClientIdRoute: AppClientsClientIdRouteWithChildren,
   AppLibraryConditioningRoute: AppLibraryConditioningRoute,
   AppLibraryExercisesRoute: AppLibraryExercisesRoute,
   AppLibraryWarmupsRoute: AppLibraryWarmupsRoute,
+  AppClientsIndexRoute: AppClientsIndexRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

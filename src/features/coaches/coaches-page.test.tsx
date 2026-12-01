@@ -196,7 +196,7 @@ describe('resend and cancel', () => {
       }),
     )
     const user = userEvent.setup()
-    await user.click(screen.getByRole('button', { name: /Open Late Person/ }))
+    await user.click(screen.getByRole('button', { name: /Open clients of\s*.*Late Person/ }))
     await user.click(await screen.findByRole('button', { name: 'Resend invite' }))
     expect(await screen.findByText('Invitation sent again to late@example.test')).toBeInTheDocument()
     expect(resent).toBe(true)
@@ -210,7 +210,7 @@ describe('resend and cancel', () => {
       ),
     )
     const user = userEvent.setup()
-    await user.click(screen.getByRole('button', { name: /Open Priya Nair/ }))
+    await user.click(screen.getByRole('button', { name: /Open clients of\s*.*Priya Nair/ }))
     await user.click(await screen.findByRole('button', { name: 'Resend invite' }))
     expect(await screen.findByRole('dialog', { name: 'Invitation renewed' })).toBeInTheDocument()
     expect(screen.getByLabelText('Invitation link')).toHaveValue('https://coach.example.test/accept-invite?token=new')
@@ -259,3 +259,84 @@ describe('resend and cancel', () => {
     await waitFor(() => expect(screen.queryByText('Priya Nair')).not.toBeInTheDocument())
   })
 })
+
+describe('the Active / Deactivated filter', () => {
+  const neha: CoachMember = { id: 'm3', userId: 'u3', role: 'coach', status: 'deactivated', displayName: 'Neha Kapoor', email: 'neha@example.test', clientCount: 0, deactivatedAt: '2026-11-12T08:00:00.000Z' }
+  const old: CoachMember = { id: 'm4', userId: 'u4', role: 'coach', status: 'deactivated', displayName: null, email: 'old@example.test', clientCount: 0, deactivatedAt: '2026-09-01T08:00:00.000Z' }
+
+  /** The team, answering for each status; records every request. */
+  async function open(left: CoachMember[] = [neha, old], options: { failLeft?: boolean } = {}) {
+    mockMe(headCoach)
+    const requests: string[] = []
+    server.use(
+      http.get(`${API}/v1/coach/coaches`, ({ request }) => {
+        const status = new URL(request.url).searchParams.get('status') ?? 'active'
+        requests.push(status)
+        if (status === 'deactivated' && options.failLeft) return HttpResponse.json({ error: { code: 'INTERNAL', message: 'x' } }, { status: 500 })
+        return HttpResponse.json({ coaches: status === 'deactivated' ? left : [head, arjun], counts: { active: 2, deactivated: left.length } })
+      }),
+      http.get(`${API}/v1/coach/invitations`, () => HttpResponse.json({ invitations: [] })),
+    )
+    renderApp('/coaches', signedIn())
+    await screen.findByRole('heading', { name: 'Your team' })
+    return { requests, user: userEvent.setup() }
+  }
+  const filter = () => screen.getByRole('group', { name: 'Show coaches' })
+
+  it('starts on the active team and asks only for it, with the number of each kind on the buttons', async () => {
+    const { requests } = await open()
+    expect(within(filter()).getByRole('button', { name: /^Active\s*2$/ })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(filter()).getByRole('button', { name: /^Deactivated\s*2$/ })).toHaveAttribute('aria-pressed', 'false')
+    expect(within(screen.getByRole('list', { name: 'Coaches' })).getByText('Rahul Mehra (you)')).toBeInTheDocument()
+    expect(requests).toEqual(['active'])
+  })
+
+  it('shows the deactivated coaches, with when they left, and no way into their clients', async () => {
+    const { user, requests } = await open()
+    await user.click(within(filter()).getByRole('button', { name: /^Deactivated/ }))
+    const list = await screen.findByRole('list', { name: 'Coaches' })
+    expect(within(list).getByText('Neha Kapoor')).toBeInTheDocument()
+    expect(within(list).getByText('old@example.test', { selector: 'b' })).toBeInTheDocument() // no name set: the email
+    expect(within(list).getAllByText('Deactivated')).toHaveLength(2)
+    expect(within(list).getByText(/Deactivated 12 Nov 2026/)).toBeInTheDocument()
+    expect(within(list).getByText(/Deactivated 1 Sept? 2026/)).toBeInTheDocument()
+    // they left with no clients: nothing to open, no menu
+    expect(within(list).queryByRole('button')).not.toBeInTheDocument()
+    expect(screen.queryByText('Rahul Mehra (you)')).not.toBeInTheDocument()
+    expect(screen.getByText(/Their plans and notes still show them as the author/)).toBeInTheDocument()
+    expect(requests).toEqual(['active', 'deactivated'])
+  })
+
+  it('goes back to the active team, and keeps the choice from asking again for what it has', async () => {
+    const { user } = await open()
+    await user.click(within(filter()).getByRole('button', { name: /^Deactivated/ }))
+    await screen.findByText('Neha Kapoor')
+    await user.click(within(filter()).getByRole('button', { name: /^Active/ }))
+    expect(within(await screen.findByRole('list', { name: 'Coaches' })).getByText('Rahul Mehra (you)')).toBeInTheDocument()
+    expect(screen.queryByText('Neha Kapoor')).not.toBeInTheDocument()
+    expect(within(filter()).getByRole('button', { name: /^Active/ })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('says so when nobody has been deactivated', async () => {
+    const { user } = await open([])
+    await user.click(within(filter()).getByRole('button', { name: /^Deactivated/ }))
+    expect(await screen.findByText('No deactivated coaches')).toBeInTheDocument()
+  })
+
+  it('offers Retry when the deactivated coaches cannot be loaded', async () => {
+    const { user } = await open([neha], { failLeft: true })
+    await user.click(within(filter()).getByRole('button', { name: /^Deactivated/ }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('We could not load the deactivated coaches')
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+  })
+
+  it('has no accessibility violations on either list', async () => {
+    const { user } = await open()
+    const { container } = { container: document.body }
+    expect(await axe(container)).toHaveNoViolations()
+    await user.click(within(filter()).getByRole('button', { name: /^Deactivated/ }))
+    await screen.findByText('Neha Kapoor')
+    expect(await axe(container)).toHaveNoViolations()
+  })
+})
+

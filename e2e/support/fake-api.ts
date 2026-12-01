@@ -1,0 +1,347 @@
+import type { Page, Request, Route } from '@playwright/test'
+
+import type {
+  ClientCompliance,
+  ClientCounts,
+  ClientInvitation,
+  ClientListItem,
+  ClientOverview,
+  ClientServices,
+  ClientTag,
+  CoachMember,
+  InvitedClientItem,
+  Me,
+  NeedKey,
+  Settings,
+  Summary,
+} from '../../src/lib/api'
+
+// A stand-in for the coach API for the browser tests (see playwright.config.ts). It answers the requests the
+// app makes with data in the shape of the real API (the types come from src/lib/api.ts), keeps what the
+// tests change (an invitation, a service switch) and records every call. A request it does not know is
+// answered 404 and listed in `unhandled`, so a test can fail on a call nobody planned for.
+//
+// The filter, sort and needs rules below copy api/src/routes/clients.ts closely enough for the screens; they
+// are NOT the real rules (those have their own tests in api/test).
+
+export const API = 'http://api.e2e.test'
+const CORS = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-headers': 'authorization,content-type',
+  'access-control-allow-methods': 'GET,POST,PATCH,DELETE,OPTIONS',
+}
+const NEEDS: readonly NeedKey[] = ['overdue', 'due_soon', 'no_plan', 'no_touchpoint']
+const AS_OF = '2026-11-27'
+const DAY = 86_400_000
+
+type Spec = { name: string; coach?: 'u2' | 'u3' | null; goal?: string | null; t30?: number | null; n30?: number | null; due?: [number, string]; next?: string | null; touch?: number; tags?: string[]; joined?: string }
+
+const COACHES: Record<string, { userId: string; displayName: string; email: string }> = {
+  u2: { userId: 'u2', displayName: 'Neha Kapoor', email: 'neha@example.test' },
+  u3: { userId: 'u3', displayName: 'Arjun Rao', email: 'arjun@example.test' },
+}
+const TAGS: ClientTag[] = [
+  { id: 't1', name: 'Fat loss', clientCount: 0 },
+  { id: 't2', name: 'Knee injury', clientCount: 0 },
+]
+
+/** The JSON the app sent, or an empty object when it sent none. */
+function readBody(request: Request): Record<string, unknown> {
+  try {
+    return (request.postDataJSON() ?? {}) as Record<string, unknown>
+  } catch {
+    return {}
+  }
+}
+
+const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / DAY)
+
+function compliance(s: Spec): ClientCompliance {
+  const t = s.t30 === undefined ? 70 : s.t30
+  const n = s.n30 === undefined ? 60 : s.n30
+  const win = (v: number | null) => ({ d7: v === null ? null : Math.max(0, v - 5), d30: v, d90: v === null ? null : Math.min(100, v + 4) })
+  return {
+    training: win(t),
+    nutrition: win(n),
+    streak: { current: 3, best: 9 },
+    touchpoints: { thisWeek: s.touch ?? 1, goal: 1, met: (s.touch ?? 1) >= 1 },
+    nextDue: s.next === null ? null : { type: 'workout', title: 'Upper A', day: s.next ?? '2026-12-04' },
+    due: s.due ? { count: s.due[0], oldestDay: s.due[1] } : { count: 0, oldestDay: null },
+    asOf: AS_OF,
+  }
+}
+
+function needsOf(c: ClientCompliance): NeedKey[] {
+  const out: NeedKey[] = []
+  if (c.due && c.due.count > 0) out.push('overdue')
+  if (c.nextDue && daysBetween(c.nextDue.day, c.asOf) <= 2) out.push('due_soon')
+  if (!c.nextDue) out.push('no_plan')
+  if (c.touchpoints && c.touchpoints.thisWeek === 0) out.push('no_touchpoint')
+  return out
+}
+
+const SPECS: Spec[] = [
+  { name: 'Aisha Khan', coach: 'u2', goal: 'Fat loss', t30: 42, n30: 56, due: [1, '2026-11-16'], next: '2026-11-28', tags: ['t1'], joined: '2026-10-02' },
+  { name: 'Aditya Verma', coach: 'u3', goal: 'Strength', t30: 91, n30: 88, joined: '2026-10-20' },
+  { name: 'Anjali Ghosh', coach: 'u2', goal: 'Muscle gain', t30: 88, n30: 79, tags: ['t1'], joined: '2026-10-05' },
+  { name: 'Dev Patel', coach: 'u3', goal: 'Strength', t30: 60, n30: null, next: '2026-11-27', joined: '2026-10-11' },
+  { name: 'Harsh Mehta', coach: 'u3', goal: 'Muscle gain', t30: 87, n30: 76, joined: '2026-11-02' },
+  { name: 'Isha Sen', coach: 'u2', goal: 'Wedding prep', t30: 92, n30: 85, joined: '2026-10-14' },
+  { name: 'Kabir Shah', coach: 'u3', goal: 'Recomp', t30: 71, n30: 64, tags: ['t2'], joined: '2026-10-08' },
+  { name: 'Meera Iyer', coach: 'u2', goal: 'Fat loss', t30: 74, n30: 52, next: null, joined: '2026-10-18' },
+  { name: 'Nikhil Jain', coach: null, goal: 'General fitness', t30: null, n30: 68, next: null, touch: 0, joined: '2026-10-22' },
+  { name: 'Priya Nair', coach: 'u2', goal: 'Fat loss', t30: 84, n30: 70, tags: ['t1'], joined: '2026-10-26' },
+  { name: 'Rhea Kapoor', coach: 'u2', goal: 'Postnatal', t30: 63, n30: 58, tags: ['t2'], joined: '2026-11-04' },
+  { name: 'Rohan Sharma', coach: 'u3', goal: 'Muscle gain', t30: 90, n30: 72, joined: '2026-10-29' },
+  { name: 'Sana Ali', coach: 'u3', goal: 'General fitness', t30: 96, n30: 91, joined: '2026-11-06' },
+  { name: 'Tarun Jain', coach: 'u3', goal: 'Fat loss', t30: 18, n30: 25, due: [3, '2026-11-09'], next: '2026-12-02', touch: 0, joined: '2026-10-01' },
+]
+
+const DEFAULT_SERVICES: ClientServices = { training: true, nutrition: true, checkins: true, touchpoints: true, autonomy: false }
+
+export type FakeOptions = {
+  role?: 'head_coach' | 'coach'
+  /** This many more active clients ("Bulk 01" ...), to fill more than a screen and test scrolling. */
+  extra?: number
+}
+
+export class FakeApi {
+  /** Every call as "METHOD /path?query", in order. */
+  calls: string[] = []
+  /** Calls the stand-in has no answer for. A test can assert this stays empty. */
+  unhandled: string[] = []
+  clients: ClientListItem[]
+  invited: InvitedClientItem[]
+  private services = new Map<string, ClientServices>()
+  private next = 1
+  readonly role: 'head_coach' | 'coach'
+
+  constructor(options: FakeOptions = {}) {
+    this.role = options.role ?? 'head_coach'
+    this.clients = SPECS.map((s, i) => this.build(s, `c${i + 1}`))
+    for (let i = 1; i <= (options.extra ?? 0); i++) {
+      this.clients.push(this.build({ name: `Bulk ${String(i).padStart(2, '0')}`, coach: i % 2 === 0 ? 'u2' : 'u3', goal: 'General fitness', t30: 50 + (i % 40), n30: 40 + (i % 50), joined: `2026-09-${String(1 + (i % 28)).padStart(2, '0')}` }, `b${i}`))
+    }
+    this.clients.push({ ...this.build({ name: 'Old Timer', coach: 'u2', goal: null }, 'c99'), status: 'archived', compliance: null, needs: [] })
+    this.invited = [
+      this.invitation('i1', 'Pooja Verma', 'pooja@example.test', 'u2', 'pending'),
+      this.invitation('i2', 'Zoya Khan', 'zoya@example.test', null, 'expired'),
+    ]
+  }
+
+  private build(s: Spec, userId: string): ClientListItem {
+    const c = compliance(s)
+    this.services.set(userId, { ...DEFAULT_SERVICES })
+    return {
+      userId,
+      name: s.name,
+      goal: s.goal ?? null,
+      status: 'active',
+      startedAt: `${s.joined ?? '2026-10-01'}T00:00:00.000Z`,
+      coach: s.coach ? COACHES[s.coach] ?? null : null,
+      tags: (s.tags ?? []).map((id) => ({ id, name: TAGS.find((t) => t.id === id)?.name ?? id })),
+      compliance: c,
+      needs: needsOf(c),
+    }
+  }
+
+  private invitation(id: string, name: string, email: string, coach: 'u2' | null, status: 'pending' | 'expired'): InvitedClientItem {
+    const sent = status === 'pending' ? Date.parse('2026-11-25T04:00:00Z') : Date.parse('2026-11-18T04:00:00Z')
+    return {
+      userId: null,
+      invitationId: id,
+      name,
+      email,
+      goal: null,
+      status,
+      startedAt: new Date(sent).toISOString(),
+      expiresAt: new Date(sent + 7 * DAY).toISOString(),
+      resendCount: 0,
+      coach: coach ? COACHES[coach] ?? null : null,
+      tags: [],
+    }
+  }
+
+  private active() {
+    return this.clients.filter((c) => c.status === 'active')
+  }
+
+  private overview(): ClientOverview {
+    const active = this.active()
+    const mean = (v: number[]) => (v.length === 0 ? null : Math.floor((2 * v.reduce((a, b) => a + b, 0) + v.length) / (2 * v.length)))
+    const training = active.flatMap((c) => (c.compliance?.training?.d30 == null ? [] : [c.compliance.training.d30]))
+    const nutrition = active.flatMap((c) => (c.compliance?.nutrition?.d30 == null ? [] : [c.compliance.nutrition.d30]))
+    const needs: Record<NeedKey, number> = { overdue: 0, due_soon: 0, no_plan: 0, no_touchpoint: 0 }
+    for (const c of active) for (const n of c.needs) needs[n] += 1
+    const goal = active.filter((c) => c.compliance?.touchpoints && c.compliance.touchpoints.goal > 0)
+    return {
+      compliance: { both: mean([...training, ...nutrition]), training: mean(training), nutrition: mean(nutrition) },
+      touchpoints: { met: goal.filter((c) => c.compliance?.touchpoints?.met).length, of: goal.length },
+      needs,
+    }
+  }
+
+  private list(url: URL) {
+    const p = url.searchParams
+    const status = p.get('status') ?? 'active'
+    const q = (p.get('q') ?? '').toLowerCase()
+    const limit = Number(p.get('limit') ?? 9)
+    const offset = Number(p.get('offset') ?? 0)
+    const sort = p.get('sort') ?? 'name'
+    if (status === 'invited') {
+      const rows = this.invited.filter((i) => `${i.name ?? ''} ${i.email}`.toLowerCase().includes(q))
+      rows.sort((a, b) => (sort === 'newest' ? b.startedAt.localeCompare(a.startedAt) : (a.name ?? '').localeCompare(b.name ?? '')))
+      return { total: rows.length, clients: rows.slice(offset, offset + limit) }
+    }
+    const coaches = p.get('coaches')?.split(',') ?? null
+    const tags = p.get('tags')?.split(',') ?? null
+    const needs = p.get('needs')?.split(',').filter(Boolean) ?? null
+    let rows = this.clients.filter((c) => c.status === status)
+    rows = rows.filter((c) => (c.name ?? '').toLowerCase().includes(q))
+    if (coaches) rows = rows.filter((c) => c.coach !== null && coaches.includes(c.coach.userId))
+    if (tags) rows = rows.filter((c) => c.tags.some((t) => tags.includes(t.id)))
+    if (needs && status === 'active') rows = rows.filter((c) => c.needs.some((n) => needs.includes(n)))
+    if (needs && status !== 'active') rows = []
+    const byName = (a: ClientListItem, b: ClientListItem) => (a.name ?? '').localeCompare(b.name ?? '')
+    if (sort === 'newest') rows.sort((a, b) => b.startedAt.localeCompare(a.startedAt) || byName(a, b))
+    else if (sort === 'urgent' && status === 'active') {
+      const rank = (c: ClientListItem) => {
+        const first = NEEDS.findIndex((k) => c.needs.includes(k))
+        return first === -1 ? NEEDS.length : first
+      }
+      const day = (c: ClientListItem) => (rank(c) === 0 ? (c.compliance?.due?.oldestDay ?? '') : rank(c) === 1 ? (c.compliance?.nextDue?.day ?? '') : '')
+      rows.sort((a, b) => rank(a) - rank(b) || day(a).localeCompare(day(b)) || byName(a, b))
+    } else rows.sort(byName)
+    return { total: rows.length, clients: rows.slice(offset, offset + limit) }
+  }
+
+  /** The answer to one request, or null when there is none (the caller then answers 404). */
+  private answer(method: string, path: string, url: URL, body: Record<string, unknown>): { status?: number; json: unknown } | null {
+    const me: Me = { user: { id: 'u1', email: 'head@example.test', onboardedAt: '2026-10-01T00:00:00Z' }, team: { id: 'g1', name: 'Iron Gym', role: this.role } }
+    if (method === 'GET') {
+      if (path === '/v1/coach/me') return { json: me }
+      if (path === '/v1/coach/summary') return { json: { clients: this.active().length, coaches: this.role === 'head_coach' ? 3 : null, programs: 0, needsAttention: 0, unreadNotifications: 0 } satisfies Summary }
+      if (path === '/v1/coach/settings') return { json: { email: 'head@example.test', displayName: 'Rahul Mehra', theme: 'system', weightUnit: 'kg', timeZone: 'Asia/Kolkata', photoUrl: null } satisfies Settings }
+      if (path === '/v1/coach/notifications') return { json: { notifications: [] } }
+      if (path === '/v1/coach/invitations/mine' || path === '/v1/coach/invitations') return { json: { invitations: [] } }
+      if (path === '/v1/coach/coaches') {
+        if (this.role !== 'head_coach') return { status: 403, json: { error: { code: 'FORBIDDEN', message: 'x' } } }
+        if (url.searchParams.get('status') === 'deactivated') {
+          const left: CoachMember[] = [{ id: 'm9', userId: 'u9', role: 'coach', status: 'deactivated', displayName: 'Priya Nair', email: 'priya@example.test', clientCount: 0, deactivatedAt: '2026-11-12T08:00:00.000Z' }]
+          return { json: { coaches: left, counts: { active: 3, deactivated: 1 } } }
+        }
+        const people: CoachMember[] = [
+          { id: 'm1', userId: 'u1', role: 'head_coach', status: 'active', displayName: 'Rahul Mehra', email: 'head@example.test', clientCount: 0 },
+          { id: 'm2', userId: 'u2', role: 'coach', status: 'active', displayName: 'Neha Kapoor', email: 'neha@example.test', clientCount: this.active().filter((c) => c.coach?.userId === 'u2').length },
+          { id: 'm3', userId: 'u3', role: 'coach', status: 'active', displayName: 'Arjun Rao', email: 'arjun@example.test', clientCount: this.active().filter((c) => c.coach?.userId === 'u3').length },
+        ]
+        return { json: { coaches: people, counts: { active: 3, deactivated: 1 } } }
+      }
+      const coachClients = /^\/v1\/coach\/coaches\/([^/]+)\/clients$/.exec(path)
+      if (coachClients?.[1]) {
+        const q = (url.searchParams.get('q') ?? '').toLowerCase()
+        const limit = Number(url.searchParams.get('limit') ?? 100)
+        const offset = Number(url.searchParams.get('offset') ?? 0)
+        const rows = this.active().filter((c) => c.coach?.userId === coachClients[1] && (c.name ?? '').toLowerCase().includes(q))
+        return { json: { total: rows.length, clients: rows.slice(offset, offset + limit).map((c) => ({ userId: c.userId, name: c.name, goal: c.goal, since: c.startedAt })) } }
+      }
+      const coachInvited = /^\/v1\/coach\/coaches\/([^/]+)\/invited-clients$/.exec(path)
+      if (coachInvited?.[1]) {
+        const q = (url.searchParams.get('q') ?? '').toLowerCase()
+        const rows = this.invited.filter((i) => i.coach?.userId === coachInvited[1] && `${i.name ?? ''} ${i.email}`.toLowerCase().includes(q))
+        return { json: { total: rows.length, clients: rows.map((i) => ({ invitationId: i.invitationId, name: i.name, email: i.email, status: i.status, sentAt: i.startedAt, expiresAt: i.expiresAt })) } }
+      }
+      if (path === '/v1/coach/clients') return { json: this.list(url) }
+      if (path === '/v1/coach/clients/counts') {
+        const counts: ClientCounts = { active: this.active().length, invited: this.invited.length, archived: this.clients.filter((c) => c.status === 'archived').length }
+        return { json: counts }
+      }
+      if (path === '/v1/coach/clients/overview') return { json: this.overview() }
+      if (path === '/v1/coach/tags') return { json: { tags: TAGS.map((t) => ({ ...t, clientCount: this.active().filter((c) => c.tags.some((x) => x.id === t.id)).length })) } }
+      const services = /^\/v1\/coach\/clients\/([^/]+)\/services$/.exec(path)
+      if (services?.[1]) {
+        const s = this.services.get(services[1])
+        return s ? { json: { services: s } } : { status: 404, json: { error: { code: 'NOT_FOUND', message: 'x' } } }
+      }
+    }
+    if (method === 'PATCH') {
+      const services = /^\/v1\/coach\/clients\/([^/]+)\/services$/.exec(path)
+      if (services?.[1]) {
+        const s = this.services.get(services[1])
+        if (!s) return { status: 404, json: { error: { code: 'NOT_FOUND', message: 'x' } } }
+        const next = { ...s, ...(body as Partial<ClientServices>) }
+        this.services.set(services[1], next)
+        return { json: { services: next } }
+      }
+    }
+    if (method === 'POST') {
+      if (path === '/v1/coach/clients') {
+        const userId = `c${300 + this.next++}`
+        const coachId = typeof body.coachUserId === 'string' ? body.coachUserId : 'u1'
+        const added = this.build({ name: `${String(body.firstName)} ${String(body.lastName)}`, coach: coachId === 'u2' || coachId === 'u3' ? coachId : null, t30: null, n30: null, next: null, touch: 0, joined: '2026-11-27' }, userId)
+        this.clients.push(added)
+        return { status: 201, json: { client: { userId } } }
+      }
+      if (path === '/v1/coach/client-invitations') {
+        const id = `i${100 + this.next++}`
+        const coachId = typeof body.coachUserId === 'string' ? body.coachUserId : null
+        const name = `${String(body.firstName)} ${String(body.lastName)}`
+        const row = this.invitation(id, name, String(body.email), coachId === 'u2' ? 'u2' : null, 'pending')
+        row.startedAt = '2026-11-27T05:00:00.000Z'
+        row.expiresAt = '2026-12-04T05:00:00.000Z'
+        this.invited.push(row)
+        const invitation: ClientInvitation = { id, email: row.email, invitedName: name, coachUserId: coachId, status: 'pending', sentAt: row.startedAt, expiresAt: row.expiresAt, resendCount: 0, services: body.services as ClientServices }
+        return { status: 201, json: { invitation, delivery: 'link', inviteLink: `https://app.e2e.test/join?token=${id}` } }
+      }
+      const inv = /^\/v1\/coach\/client-invitations\/([^/]+)\/(resend|cancel|simulate-accept)$/.exec(path)
+      if (inv?.[1] && inv[2]) {
+        const row = this.invited.find((i) => i.invitationId === inv[1])
+        if (!row) return { status: 404, json: { error: { code: 'NOT_FOUND', message: 'x' } } }
+        if (inv[2] === 'resend') {
+          row.status = 'pending'
+          row.resendCount += 1
+          return { json: { invitation: { id: row.invitationId, status: 'pending', expiresAt: row.expiresAt }, delivery: 'link', inviteLink: `https://app.e2e.test/join?token=${row.invitationId}-again` } }
+        }
+        this.invited = this.invited.filter((i) => i !== row)
+        if (inv[2] === 'cancel') return { json: { ok: true } }
+        const userId = `c${200 + this.next++}`
+        const added = this.build({ name: row.name ?? row.email, coach: row.coach?.userId === 'u2' ? 'u2' : null, t30: null, n30: null, next: null, touch: 0, joined: '2026-11-27' }, userId)
+        this.clients.push(added)
+        return { json: { client: { userId } } }
+      }
+      const move = /^\/v1\/coach\/clients\/([^/]+)\/move$/.exec(path)
+      if (move?.[1]) {
+        const c = this.clients.find((x) => x.userId === move[1])
+        const to = typeof body.toCoachUserId === 'string' ? COACHES[body.toCoachUserId] : undefined
+        if (!c || !to) return { status: 400, json: { error: { code: 'INVALID_COACH', message: 'x' } } }
+        c.coach = to
+        return { json: { ok: true } }
+      }
+    }
+    return null
+  }
+
+  /** The handler to give to page.route for the API's address. */
+  handler = async (route: Route) => {
+    const request = route.request()
+    if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS })
+    const url = new URL(request.url())
+    this.calls.push(`${request.method()} ${url.pathname}${url.search}`)
+    const body = readBody(request)
+    const answer = this.answer(request.method(), url.pathname, url, body)
+    if (!answer) {
+      this.unhandled.push(`${request.method()} ${url.pathname}`)
+      return route.fulfill({ status: 404, headers: { ...CORS, 'content-type': 'application/json' }, body: JSON.stringify({ error: { code: 'NOT_FOUND', message: 'x' } }) })
+    }
+    return route.fulfill({ status: answer.status ?? 200, headers: { ...CORS, 'content-type': 'application/json' }, body: JSON.stringify(answer.json) })
+  }
+
+  /** Starts answering for the API's address on this page. */
+  async attach(page: Page) {
+    await page.route(`${API}/**`, this.handler)
+  }
+
+  names(): string[] {
+    return this.active().map((c) => c.name ?? '')
+  }
+}

@@ -1,10 +1,11 @@
-import '@testing-library/jest-dom/vitest'
+/// <reference types="@testing-library/jest-dom/vitest" />
+import * as jestDomMatchers from '@testing-library/jest-dom/matchers'
 import { cleanup, configure } from '@testing-library/react'
 import * as axeMatchers from 'vitest-axe/matchers'
-import { afterAll, afterEach, beforeAll, beforeEach, expect, vi } from 'vitest'
 
 import { server } from './server'
 
+expect.extend(jestDomMatchers)
 expect.extend(axeMatchers)
 
 // Radix's overlays (modal, drawer, menu) use browser features jsdom does not have.
@@ -48,8 +49,9 @@ beforeEach(() => {
 // Any request a test did not expect fails the test, instead of reaching a real server.
 beforeAll(() => {
   server.listen({ onUnhandledFrame: 'error' })
-  // Routes load lazily, so the first screen in a file can take over a second on a cold start.
-  configure({ asyncUtilTimeout: 5000 })
+  // Routes load lazily, so the first screen in a file can take 5 to 7 seconds on a cold start under
+  // load. Stays below testTimeout (20 s); a passing wait returns at once, only a failing one waits.
+  configure({ asyncUtilTimeout: 15_000 })
 })
 afterEach(() => {
   server.resetHandlers()

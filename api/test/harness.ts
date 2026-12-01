@@ -29,12 +29,15 @@ export function only<T>(rows: T[]): T {
 
 export type Harness = Awaited<ReturnType<typeof createHarness>>
 
-export async function createHarness(options: { email?: EmailSender | null; storage?: ObjectStorage | null } = {}) {
+export async function createHarness(options: { email?: EmailSender | null; storage?: ObjectStorage | null; clientInviteUrl?: string; allowSimulatedAccept?: boolean; installDevSql?: boolean; now?: Date; logStream?: NodeJS.WritableStream } = {}) {
   const pglite = new PGlite({ extensions: { btree_gist } })
   await pglite.exec(await readFile(join(root, 'test', 'app-stub.sql'), 'utf8'))
   for (const file of (await readdir(join(root, 'migrations'))).filter((f) => /^\d{4}_.+\.sql$/.test(f)).sort()) {
     await pglite.exec(await readFile(join(root, 'migrations', file), 'utf8'))
   }
+
+  // The dev-only fake-account function is not a migration: only a test that asks for it gets it.
+  if (options.installDevSql) await pglite.exec(await readFile(join(root, 'dev', 'simulated-accept.sql'), 'utf8'))
 
   const pair = await generateKeyPair('ES256')
   const publicJwk = { ...(await exportJWK(pair.publicKey)), kid: 'test-key', alg: 'ES256', use: 'sig' }
@@ -68,7 +71,9 @@ export async function createHarness(options: { email?: EmailSender | null; stora
   const app: FastifyInstance = await buildApp({
     auth: createAuth({ supabaseUrl: SUPABASE_URL, keySet: createLocalJWKSet({ keys: [publicJwk] }) }),
     db,
-    config: { corsOrigin: WEB_ORIGIN, clientApiUrl: 'https://client-api.test', logLevel: 'silent' },
+    config: { corsOrigin: WEB_ORIGIN, clientApiUrl: 'https://client-api.test', logLevel: options.logStream ? 'info' : 'silent', ...(options.clientInviteUrl ? { clientInviteUrl: options.clientInviteUrl } : {}), ...(options.allowSimulatedAccept ? { allowSimulatedAccept: true } : {}) },
+    ...(options.now ? { now: () => options.now as Date } : {}),
+    ...(options.logStream ? { logStream: options.logStream } : {}),
     email: options.email ?? null,
     storage: options.storage ?? null,
   })
@@ -105,6 +110,7 @@ export async function createHarness(options: { email?: EmailSender | null; stora
     get: (url: string, token?: string) => app.inject({ method: 'GET', url, headers: headers(token) }),
     post: (url: string, payload: object, token?: string) => app.inject({ method: 'POST', url, payload, headers: headers(token) }),
     patch: (url: string, payload: object, token?: string) => app.inject({ method: 'PATCH', url, payload, headers: headers(token) }),
+    del: (url: string, token?: string) => app.inject({ method: 'DELETE', url, headers: headers(token) }),
     errorCode: (res: Reply) => res.json<{ error: { code: string } }>().error.code,
     async close() {
       await app.close()

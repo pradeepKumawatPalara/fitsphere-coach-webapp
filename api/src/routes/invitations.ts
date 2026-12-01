@@ -1,4 +1,3 @@
-import { createHash, randomBytes } from 'node:crypto'
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { findMemberships } from '../accounts.ts'
@@ -6,15 +5,7 @@ import type { Deps } from '../app.ts'
 import type { Queryable } from '../db.ts'
 import { coachInvitationEmail } from '../email.ts'
 import { ApiError } from '../errors.ts'
-
-export const INVITE_TTL_DAYS = 7
-export const DAILY_INVITE_LIMIT = 20
-
-const hashToken = (token: string) => createHash('sha256').update(token).digest('hex')
-const newToken = () => {
-  const token = randomBytes(32).toString('base64url')
-  return { token, hash: hashToken(token) }
-}
+import { INVITE_TTL_DAYS, assertUnderDailyLimit, hashToken, isUniqueViolation, newToken } from '../invites.ts'
 
 const createSchema = z.strictObject({
   firstName: z.string().trim().min(1).max(50),
@@ -24,6 +15,8 @@ const createSchema = z.strictObject({
 })
 
 const acceptSchema = z.union([z.strictObject({ token: z.string().min(20).max(100) }), z.strictObject({ invitationId: z.uuid() })])
+
+const previewQuerySchema = z.strictObject({ token: z.string().min(20).max(100) })
 
 type InviteRow = {
   id: string
@@ -50,16 +43,6 @@ function view(row: InviteRow) {
     expiresAt: new Date(row.expires_at).toISOString(),
     resendCount: row.resend_count,
   }
-}
-
-const isUniqueViolation = (error: unknown) => typeof error === 'object' && error !== null && (error as { code?: string }).code === '23505'
-
-async function assertUnderDailyLimit(q: Queryable, userId: string) {
-  const { rows } = await q.query<{ n: number }>(
-    "select count(*)::int n from coach.invitation_sends where sent_by_user_id = $1 and sent_at > now() - interval '24 hours'",
-    [userId],
-  )
-  if ((rows[0]?.n ?? 0) >= DAILY_INVITE_LIMIT) throw new ApiError('INVITE_LIMIT')
 }
 
 export function registerInvitationRoutes(app: FastifyInstance, deps: Deps) {
@@ -240,6 +223,30 @@ export function registerInvitationRoutes(app: FastifyInstance, deps: Deps) {
       invitations: result.rows.map((r) => ({ id: r.id, teamName: r.gym_name, role: r.role, expiresAt: new Date(r.expires_at).toISOString() })),
     }
   })
+
+  // What a coach invitation link says, for the sign-up screen to show before the person has an account
+  // (CW-ADR-031). Public: the token in the link is the secret, and it was sent only to the invited email.
+  // It returns only what that screen shows, never the token, the ids or who invited. Every bad token
+  // gets the same answer as on accept, so it cannot be used to find out which invitations exist.
+  app.get(
+    '/v1/coach/invitations/preview',
+    { config: { access: 'public', rateLimit: { max: 30, timeWindow: '1 minute' } } },
+    async (request) => {
+      const query = previewQuerySchema.safeParse(request.query)
+      if (!query.success) throw new ApiError('INVITE_INVALID')
+      const found = (
+        await deps.db.run((q) =>
+          q.query<{ gym_name: string; email: string; invited_name: string | null; role: string; status: string; expires_at: Date }>(
+            'select gym_name, email, invited_name, role, status, expires_at from coach.invitation_by_token($1)',
+            [hashToken(query.data.token)],
+          ),
+        )
+      ).rows[0]
+      if (!found || found.status !== 'pending') throw new ApiError('INVITE_INVALID')
+      if (new Date(found.expires_at).getTime() <= Date.now()) throw new ApiError('INVITE_EXPIRED')
+      return { gymName: found.gym_name, invitedName: found.invited_name, email: found.email, role: found.role }
+    },
+  )
 
   // Accept by the link in the email (token) or from the in-app list (id). Only the account with the
   // invited email can accept; any other account gets the same answer as an unknown invitation.

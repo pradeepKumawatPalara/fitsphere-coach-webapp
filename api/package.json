@@ -12,7 +12,10 @@
     "typecheck": "tsc",
     "erd": "node scripts/erd.mjs",
     "seed": "node --env-file=.env scripts/run-sql.mjs seed/dummy-data.sql",
-    "seed:remove": "node --env-file=.env scripts/run-sql.mjs seed/remove-dummy-data.sql"
+    "seed:more-clients": "node --env-file=.env scripts/run-sql.mjs seed/more-clients.sql",
+    "seed:remove": "node --env-file=.env scripts/run-sql.mjs seed/remove-dummy-data.sql",
+    "dev:install": "node --env-file=.env scripts/run-sql.mjs dev/simulated-accept.sql",
+    "dev:uninstall": "node --env-file=.env scripts/run-sql.mjs dev/remove-simulated-accept.sql"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1178.0",

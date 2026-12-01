@@ -14,7 +14,10 @@ export function registerSummaryRoutes(app: FastifyInstance, deps: Deps) {
              (case when $2 then (select count(*)::int from coach.gym_clients where status = 'active')
                    else (select count(*)::int from coach.client_links where coach_user_id = $1 and status = 'active') end) as clients,
              (select count(*)::int from coach.gym_members where status = 'active') as coaches,
-             (select count(*)::int from coach.programs where gym_id = $3 and archived_at is null) as programs,
+             -- Programs the caller sees (CW-ADR-036): the head coach all, a coach their own and head coaches'.
+             (select count(*)::int from coach.programs p where p.gym_id = $3 and p.archived_at is null
+                and ($2 or p.owner_user_id = $1 or exists (select 1 from coach.gym_members hm
+                     where hm.user_id = p.owner_user_id and hm.role = 'head_coach' and hm.status = 'active'))) as programs,
              (select count(*)::int from coach.notifications where recipient_user_id = $1 and read_at is null) as unread`,
           [account.id, head, membership.gymId],
         ),

@@ -25,6 +25,7 @@ import { registerMeRoutes } from './routes/me.ts'
 import { registerSettingsRoutes } from './routes/settings.ts'
 import { registerSummaryRoutes } from './routes/summary.ts'
 import { registerCoachRoutes } from './routes/coaches.ts'
+import { registerProgramRoutes } from './routes/programs.ts'
 import { registerTeamRoutes } from './routes/team.ts'
 
 // How far a request must get before the handler runs. A route that says nothing gets 'member'
@@ -157,6 +158,7 @@ export async function buildApp(deps: Deps): Promise<FastifyInstance> {
   registerInvitationRoutes(app, deps)
   registerSettingsRoutes(app, deps)
   registerSummaryRoutes(app, deps)
+  registerProgramRoutes(app, deps)
 
   return app
 }

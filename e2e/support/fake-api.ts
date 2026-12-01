@@ -12,6 +12,8 @@ import type {
   InvitedClientItem,
   Me,
   NeedKey,
+  ProgramCard,
+  ProgramDetail,
   Settings,
   Summary,
 } from '../../src/lib/api'
@@ -99,6 +101,28 @@ const SPECS: Spec[] = [
 
 const DEFAULT_SERVICES: ClientServices = { training: true, nutrition: true, checkins: true, touchpoints: true, autonomy: false }
 
+// Programs (D08.3): two of the head coach's, one of a coach's. Filters copy api/src/routes/programs.ts loosely.
+const PROGRAM = (over: Partial<ProgramCard> & { id: string; name: string }): ProgramCard => ({
+  description: null,
+  type: 'standard',
+  level: 'intermediate',
+  isTemplate: false,
+  owner: { userId: 'u1', name: 'Rahul Mehra', initials: 'RM' },
+  weeks: 8,
+  daysPerWeek: { min: 4, max: 4 },
+  activeClients: 0,
+  clientInitials: [],
+  canEdit: true,
+  archived: false,
+  createdAt: '2026-11-20T00:00:00.000Z',
+  ...over,
+})
+const PROGRAMS: ProgramCard[] = [
+  PROGRAM({ id: 'p1', name: 'Hypertrophy Block A', description: 'Upper/lower split. Volume climbs weeks 1–6, deload in week 7.', activeClients: 4, clientInitials: ['RS', 'IS', 'KS'] }),
+  PROGRAM({ id: 'p2', name: 'Iron Gym WOD', description: "The daily class workout. Everyone sees today's session.", type: 'live', level: 'all', weeks: null, daysPerWeek: null, activeClients: 9, clientInitials: ['DP', 'ZM', 'VB'] }),
+  PROGRAM({ id: 'p3', name: 'Fat loss foundations', description: '3 full-body days plus 2 walks.', level: 'beginner', weeks: 6, daysPerWeek: { min: 3, max: 3 }, owner: { userId: 'u2', name: 'Neha Kapoor', initials: 'NK' } }),
+]
+
 export type FakeOptions = {
   role?: 'head_coach' | 'coach'
   /** This many more active clients ("Bulk 01" ...), to fill more than a screen and test scrolling. */
@@ -113,6 +137,7 @@ export class FakeApi {
   clients: ClientListItem[]
   invited: InvitedClientItem[]
   private services = new Map<string, ClientServices>()
+  programs: ProgramCard[] = PROGRAMS.map((p) => ({ ...p }))
   private next = 1
   readonly role: 'head_coach' | 'coach'
 
@@ -215,9 +240,74 @@ export class FakeApi {
     return { total: rows.length, clients: rows.slice(offset, offset + limit) }
   }
 
+  private programDetail(p: ProgramCard): ProgramDetail {
+    return {
+      ...p,
+      settings: { clientsCanComment: true, clientsCanMessageCoach: true, clientsCanUploadVideos: false, showPastDays: null, showUpcomingDays: null },
+      weekList: p.type === 'standard' ? Array.from({ length: p.weeks ?? 1 }, (_, i) => ({ weekNo: i + 1, name: null })) : [],
+    }
+  }
+
+  private programList(url: URL) {
+    const p = url.searchParams
+    const q = (p.get('q') ?? '').toLowerCase()
+    const level = p.get('level')
+    const type = p.get('type')
+    let rows = this.programs.filter((x) => !x.archived)
+    rows = rows.filter((x) => `${x.name} ${x.description ?? ''}`.toLowerCase().includes(q))
+    if (level) rows = rows.filter((x) => x.level === level || x.level === 'all')
+    const counts = { all: rows.length, standard: rows.filter((x) => x.type === 'standard').length, live: rows.filter((x) => x.type === 'live').length, own: rows.length, templates: 0 }
+    if (type) rows = rows.filter((x) => x.type === type)
+    return { programs: rows, total: rows.length, counts }
+  }
+
+  /** Programs: list, one, create, change, copy, archive and restore. */
+  private programAnswer(method: string, path: string, url: URL, body: Record<string, unknown>): { status?: number; json: unknown } | null {
+    const missing = { status: 404, json: { error: { code: 'NOT_FOUND', message: 'x' } } }
+    if (method === 'GET' && path === '/v1/coach/programs') return { json: this.programList(url) }
+    const one = /^\/v1\/coach\/programs\/([^/]+)(?:\/(copy|archive|restore))?$/.exec(path)
+    if (method === 'POST' && path === '/v1/coach/programs') {
+      const made = PROGRAM({
+        id: `p${100 + this.next++}`,
+        name: String(body.name),
+        description: typeof body.description === 'string' ? body.description : null,
+        type: body.type === 'live' ? 'live' : 'standard',
+        level: (body.level as ProgramCard['level'] | undefined) ?? 'all',
+        weeks: body.type === 'live' ? null : 1,
+        daysPerWeek: null,
+        createdAt: new Date().toISOString(),
+      })
+      this.programs.unshift(made)
+      return { status: 201, json: { program: this.programDetail(made) } }
+    }
+    if (!one?.[1]) return null
+    const found = this.programs.find((x) => x.id === one[1])
+    if (!found) return missing
+    if (method === 'GET' && !one[2]) return { json: { program: this.programDetail(found) } }
+    if (method === 'PATCH' && !one[2]) {
+      Object.assign(found, Object.fromEntries(Object.entries(body).filter(([k]) => ['name', 'description', 'level'].includes(k))))
+      return { json: { program: this.programDetail(found) } }
+    }
+    if (method === 'POST' && one[2] === 'archive') {
+      found.archived = true
+      return { status: 204, json: null }
+    }
+    if (method === 'POST' && one[2] === 'restore') {
+      found.archived = false
+      return { status: 204, json: null }
+    }
+    if (method === 'POST' && one[2] === 'copy') {
+      const copy = { ...found, id: `p${100 + this.next++}`, name: `Copy of ${found.name}`.slice(0, 80), activeClients: 0, clientInitials: [], canEdit: true, isTemplate: false }
+      this.programs.unshift(copy)
+      return { status: 201, json: { program: this.programDetail(copy) } }
+    }
+    return null
+  }
+
   /** The answer to one request, or null when there is none (the caller then answers 404). */
   private answer(method: string, path: string, url: URL, body: Record<string, unknown>): { status?: number; json: unknown } | null {
     const me: Me = { user: { id: 'u1', email: 'head@example.test', onboardedAt: '2026-10-01T00:00:00Z' }, team: { id: 'g1', name: 'Iron Gym', role: this.role } }
+    if (path.startsWith('/v1/coach/programs')) return this.programAnswer(method, path, url, body)
     if (method === 'GET') {
       if (path === '/v1/coach/me') return { json: me }
       if (path === '/v1/coach/summary') return { json: { clients: this.active().length, coaches: this.role === 'head_coach' ? 3 : null, programs: 0, needsAttention: 0, unreadNotifications: 0 } satisfies Summary }
@@ -333,6 +423,7 @@ export class FakeApi {
       this.unhandled.push(`${request.method()} ${url.pathname}`)
       return route.fulfill({ status: 404, headers: { ...CORS, 'content-type': 'application/json' }, body: JSON.stringify({ error: { code: 'NOT_FOUND', message: 'x' } }) })
     }
+    if (answer.status === 204) return route.fulfill({ status: 204, headers: CORS })
     return route.fulfill({ status: answer.status ?? 200, headers: { ...CORS, 'content-type': 'application/json' }, body: JSON.stringify(answer.json) })
   }
 

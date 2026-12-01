@@ -153,6 +153,50 @@ export type MyInvitation ={ id: string; teamName: string; role: string; expiresA
 
 export type NotificationItem = { id: string; kind: string; text: string; createdAt: string; read: boolean }
 
+// ---- programs (D08.3, CW-ADR-036) ----
+
+export type ProgramType = 'standard' | 'live'
+export type ProgramLevel = 'beginner' | 'intermediate' | 'advanced' | 'all'
+
+/** One card of the Programs page (GET /v1/coach/programs). */
+export type ProgramCard = {
+  id: string
+  name: string
+  description: string | null
+  type: ProgramType
+  level: ProgramLevel
+  /** A FitSphere template: read-only, used through "Use a copy". */
+  isTemplate: boolean
+  /** null when the owner has left the team. FitSphere for a template. */
+  owner: { userId: string | null; name: string | null; initials: string } | null
+  /** Standard only: the number of weeks. */
+  weeks: number | null
+  /** Standard only, and only once it has workouts: the fewest and most workout days in a week. */
+  daysPerWeek: { min: number; max: number } | null
+  activeClients: number
+  /** Up to 3 active clients' initials. */
+  clientInitials: string[]
+  /** The caller may edit, change settings of and archive it. */
+  canEdit: boolean
+  archived: boolean
+  createdAt: string
+}
+
+export type ProgramSettings = {
+  clientsCanComment: boolean
+  clientsCanMessageCoach: boolean
+  clientsCanUploadVideos: boolean
+  /** null = all past workouts; 0 = none. */
+  showPastDays: number | null
+  /** null = all upcoming; 7 = this week only. */
+  showUpcomingDays: number | null
+}
+
+export type ProgramDetail = ProgramCard & { settings: ProgramSettings; weekList: Array<{ weekNo: number; name: string | null }> }
+
+export type ProgramCounts = { all: number; standard: number; live: number; own: number; templates: number }
+export type ProgramListPage = { programs: ProgramCard[]; total: number; counts: ProgramCounts }
+
 export class ApiRequestError extends Error {
   readonly code: string
   readonly status: number

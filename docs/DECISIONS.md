@@ -47,6 +47,7 @@ Related docs: `CLAUDE.md` (rules for Claude Code), `docs/FITSPHERE_COACH_WEBAPP.
 | [CW-D-33](adr/CW-ADR-033-add-client-directly.md) | Add a client directly: active at once, joins the app on first login, one active client per email per gym; partly replaces CW-D-30 and CW-D-32 (task D04.3) | 🟡 Proposed | Nov 2026 |
 | [CW-D-34](adr/CW-ADR-034-client-tags-archive-export.md) | Client tags (gym-wide), archive and restore, CSV export column picker and audit row (task D05.1) | 🟡 Proposed | Nov 2026 |
 | [CW-D-35](adr/CW-ADR-035-client-page-and-private-notes.md) | Client page (black header, tabs, Profile and settings) and private coach notes with pin (task D05.2) | 🟡 Proposed | Nov 2026 |
+| [CW-D-36](adr/CW-ADR-036-programs.md) | Programs: Standard and Live, owner or head coach edits, FitSphere templates used as copies, program edits sync to clients' future unedited days (tasks D08.3, D08.4, D09.1) | 🟡 Proposed | Dec 2026 |
 
 ---
 
@@ -498,6 +499,19 @@ Google Cloud budget alerts are set up from day one.
 **Rejected:** reusing `activity_comments`; showing the client's phone, birth date or health details; a Message button.
 
 **To confirm** with the business owner: whether a new coach sees earlier notes, and which tab holds the notes.
+
+---
+
+## CW-D-36 · Programs
+**Status:** 🟡 Proposed (see [CW-ADR-036](adr/CW-ADR-036-programs.md))
+
+**Context:** D08.3, D08.4 and D09.1 need the Programs page, builder and assign of boards 04, 04a and 04b. Who edits a program, what a template is, and how program edits reach clients were not decided.
+
+**Proposal:** both Standard and Live programs, type fixed at creation; the head coach sees and edits any program; a coach sees, copies and assigns their own and head coaches' programs and edits only their own; FitSphere templates are gym-less read-only programs used through "Use a copy"; archive instead of delete; program edits update assigned clients' future days that are not done and not edited on the client's calendar (owner's choice, 1 Dec 2026); the exercise search, workout API and editor are built once and shared with the calendar.
+
+**Rejected:** copy-once assignment; changing the type after creation; deleting programs.
+
+**To confirm** with the business owner: what archiving a program with active clients does.
 
 ---
 

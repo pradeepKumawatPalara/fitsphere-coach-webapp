@@ -128,8 +128,9 @@ headTest.describe('the Clients page', () => {
 
     await page.getByRole('button', { name: /^Open calendar of\s*.*Aisha Khan/ }).click()
     await expect(page).toHaveURL(/\/clients\/c1\/calendar$/)
-    await expect(page.getByRole('heading', { name: 'Client calendar' })).toBeVisible()
-    await page.getByRole('link', { name: 'Back to clients' }).click()
+    await expect(page.getByRole('heading', { name: 'Aisha Khan' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Today' })).toBeVisible()
+    await page.getByRole('link', { name: 'All clients' }).click()
     await expect(page).toHaveURL(/\/clients$/)
   })
 })

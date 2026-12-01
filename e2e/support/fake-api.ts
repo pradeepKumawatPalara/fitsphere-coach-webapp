@@ -915,6 +915,26 @@ export class FakeApi {
         }
         return { json: counts }
       }
+      // Needs attention (D09.2): nobody has an alert in this stand-in
+      if (path === '/v1/coach/dashboard/alerts')
+        return {
+          json: {
+            total: 0,
+            all: 0,
+            snoozed: 0,
+            counts: {
+              missed_workouts_in_row: 0,
+              training_due: 0,
+              no_food_logged: 0,
+              training_under_50: 0,
+              nutrition_under_50: 0,
+              protein_under_target: 0,
+              no_weigh_in: 0,
+              plan_ends_soon: 0,
+            },
+            clients: [],
+          },
+        }
       if (path === '/v1/coach/clients/overview') return { json: this.overview() }
       if (path === '/v1/coach/tags')
         return {

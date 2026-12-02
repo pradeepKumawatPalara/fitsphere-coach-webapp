@@ -2,10 +2,10 @@ import { readFile } from 'node:fs/promises'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createHarness, type Harness } from './harness.ts'
 
-// The FitSphere template seed files (api/seed/templates/): they write a read-only template every gym sees, only with
-// real exercises, and can run twice.
+// The program seed files (api/seed/programs/): they write a normal program of one gym, owned by its head coach,
+// only with real exercises, and can run twice (owner, 2 Dec 2026: no templates, no copying).
 
-const FILE = new URL('../seed/templates/6-week-full-body-hypertrophy.sql', import.meta.url)
+const FILE = new URL('../seed/programs/6-week-full-body-hypertrophy.sql', import.meta.url)
 const CODES: Array<[string, string, string]> = [
   ['goblet-squat', 'Goblet squat', 'weight_reps'],
   ['dumbbell-flat-bench-press', 'Dumbbell Flat Bench Press', 'weight_reps'],
@@ -26,24 +26,24 @@ const CODES: Array<[string, string, string]> = [
   ['easy-run-zone-2', 'Easy Run (Zone 2)', 'distance_time'],
 ]
 
-describe('template seed: 6-Week Full-Body Hypertrophy', () => {
+describe('program seed: 6-Week Full-Body Hypertrophy', () => {
   let h: Harness
   let head: { userId: string; token: string; gymId: string }
   let sql: string
 
   beforeAll(async () => {
     h = await createHarness()
-    head = await h.seedHeadCoach('t-head', 'head@example.test')
+    head = await h.seedHeadCoach('t-head', 'head@example.test', 'Test Gym')
     sql = await readFile(FILE, 'utf8')
   })
   afterAll(async () => h.close())
 
   it('refuses to run when an exercise is not in the library', async () => {
     await expect(h.pglite.exec(sql)).rejects.toThrow(/Not in the exercise library/)
-    expect(await h.count('select count(*)::int as n from coach.programs where is_template')).toBe(0)
+    expect(await h.count('select count(*)::int as n from coach.programs')).toBe(0)
   })
 
-  it('writes a 6-week Standard template every gym sees, with real exercises, and can run twice', async () => {
+  it('writes a 6-week Standard program of Test Gym owned by its head coach, editable and assignable, and can run twice', async () => {
     for (const [code, name, logType] of CODES) {
       await h.pglite.query(
         'insert into app.exercises (code, name, exercise_group, log_type) values ($1, $2, $3, $4)',
@@ -53,7 +53,10 @@ describe('template seed: 6-Week Full-Body Hypertrophy', () => {
     await h.pglite.exec(sql)
     await h.pglite.exec(sql)
     expect(
-      await h.count('select count(*)::int as n from coach.programs where is_template and gym_id is null'),
+      await h.count(
+        'select count(*)::int as n from coach.programs where not is_template and gym_id = $1 and owner_user_id = $2',
+        [head.gymId, head.userId],
+      ),
     ).toBe(1)
     expect(await h.count('select count(*)::int as n from coach.workout_templates')).toBe(30)
     expect(
@@ -63,15 +66,14 @@ describe('template seed: 6-Week Full-Body Hypertrophy', () => {
       await h.count('select count(*)::int as n from coach.workout_exercises where exercise_code is null'),
     ).toBe(0)
 
-    const list = (await h.get('/v1/coach/programs?templates=true', head.token)).json<{
+    const list = (await h.get('/v1/coach/programs', head.token)).json<{
       programs: Array<Record<string, unknown>>
     }>()
     expect(list.programs[0]).toMatchObject({
       name: '6-Week Full-Body Hypertrophy',
       type: 'standard',
       level: 'beginner',
-      isTemplate: true,
-      canEdit: false,
+      canEdit: true,
       weeks: 6,
       daysPerWeek: { min: 5, max: 5 },
     })
@@ -94,13 +96,33 @@ describe('template seed: 6-Week Full-Body Hypertrophy', () => {
     expect(rows.rows[0]).toMatchObject({ exercise_name: 'Goblet squat', sets: 3, reps: 8, rpe: '8.0' })
     expect(rows.rows[0]?.note.startsWith('3 × 8–12.')).toBe(true)
 
-    // a copy belongs to the gym and is editable
+    // the head coach edits it, and it can be assigned like any program
     const id = (list.programs[0] as { id: string }).id
-    const copy = await h.post(`/v1/coach/programs/${id}/copy`, {}, head.token)
-    expect(copy.statusCode).toBe(201)
-    expect(copy.json<{ program: { weeks: number; canEdit: boolean } }>().program).toMatchObject({
-      weeks: 6,
-      canEdit: true,
-    })
+    expect(
+      (
+        await h.patch(
+          `/v1/coach/programs/${id}`,
+          { name: '6-Week Full-Body Hypertrophy (Test Gym)' },
+          head.token,
+        )
+      ).statusCode,
+    ).toBe(200)
+    const client = await h.seedUser('t-client', 'client@example.test')
+    await h.pglite.query('insert into coach.gym_clients (gym_id, client_user_id) values ($1, $2)', [
+      head.gymId,
+      client,
+    ])
+    await h.pglite.query(
+      'insert into coach.client_links (gym_id, coach_user_id, client_user_id) values ($1, $2, $3)',
+      [head.gymId, head.userId, client],
+    )
+    const assigned = await h.post(
+      `/v1/coach/programs/${id}/assign`,
+      { clientIds: [client], startDate: '2026-12-07' },
+      head.token,
+    )
+    expect(assigned.statusCode).toBe(201)
+    // with a client on it, the seed refuses to replace it
+    await expect(h.pglite.exec(sql)).rejects.toThrow(/Clients are on this program/)
   })
 })

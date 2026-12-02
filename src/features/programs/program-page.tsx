@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChevronLeft, Copy, Pencil, Settings2, Users } from 'lucide-react'
+import { ChevronLeft, Pencil, Settings2, Users } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { ErrorState, LoadingState } from '@/components/page-states'
@@ -13,24 +13,16 @@ import { ProgramBuilder } from './program-builder'
 import { LEVEL_LABEL, summaryLabel } from './program-labels'
 import { ArchiveProgramDialog, ProgramFormDialog, ProgramSettingsDialog } from './program-dialogs'
 import { programFailureText } from './program-errors'
-import { useCopyProgram, useProgram, usePublishChanges, useUpdateProgram } from './program-queries'
+import { useProgram, usePublishChanges, useUpdateProgram } from './program-queries'
 
 // The program page: the header of board "04a · Program builder" (type, level, length, rhythm, active clients,
-// name, description, Settings, Clients and Assign program). The week tabs and Day 1 to 7 columns are the next slice
-// (now built: ProgramBuilder); Clients and Assign program arrive with assigning (P4) and are shown disabled until then. A program the
-// caller cannot edit (a head coach's, seen by a coach, or a FitSphere template) opens read-only.
+// name, description, Settings, Clients and Assign program), the builder below it, and the bar that sends changes to
+// assigned clients. Every program can be assigned (owner, 2 Dec 2026: no templates, no copying); the head coach or the
+// program's creator edits it; anyone else who can see it (a coach on a head coach's program) sees it read-only.
 
 const pill = 'inline-flex h-6 items-center rounded-lg px-2 text-xs font-extrabold'
 
-export function ProgramPage({
-  programId,
-  onBack,
-  onOpen,
-}: {
-  programId: string
-  onBack: () => void
-  onOpen: (id: string) => void
-}) {
+export function ProgramPage({ programId, onBack }: { programId: string; onBack: () => void }) {
   const query = useProgram(programId)
 
   if (query.isPending) return <LoadingState label="Loading program" />
@@ -50,7 +42,7 @@ export function ProgramPage({
       </div>
     )
   }
-  return <ProgramView program={query.data.program} onBack={onBack} onOpen={onOpen} />
+  return <ProgramView program={query.data.program} onBack={onBack} />
 }
 
 function BackLink({ onBack }: { onBack: () => void }) {
@@ -66,16 +58,7 @@ function BackLink({ onBack }: { onBack: () => void }) {
   )
 }
 
-function ProgramView({
-  program: p,
-  onBack,
-  onOpen,
-}: {
-  program: ProgramDetail
-  onBack: () => void
-  onOpen: (id: string) => void
-}) {
-  const copy = useCopyProgram()
+function ProgramView({ program: p, onBack }: { program: ProgramDetail; onBack: () => void }) {
   const [editing, setEditing] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [archiving, setArchiving] = useState(false)
@@ -84,18 +67,6 @@ function ProgramView({
   const [more, setMore] = useState(false)
   const me = useMe()
   const longText = (p.description?.length ?? 0) > 180
-
-  async function doCopy() {
-    try {
-      const made = await copy.mutateAsync(p.id)
-      toast.success(
-        p.isTemplate ? `A copy of ${p.name} is ready to edit` : `Duplicated as ${made.program.name}`,
-      )
-      onOpen(made.program.id)
-    } catch (error) {
-      toast.error(programFailureText(error, 'We could not copy the program. Try again.'))
-    }
-  }
 
   return (
     <div className="flex flex-col gap-5">
@@ -110,12 +81,7 @@ function ProgramView({
             <span>{summaryLabel(p)}</span>
             <span aria-hidden="true">·</span>
             <span>{p.activeClients === 1 ? '1 active client' : `${p.activeClients} active clients`}</span>
-            {p.isTemplate ? (
-              <span className={`${pill} bg-accent text-accent-text`}>FitSphere template</span>
-            ) : null}
-            {!p.isTemplate && !p.canEdit ? (
-              <span className={`${pill} bg-accent text-accent-text`}>View only</span>
-            ) : null}
+            {!p.canEdit ? <span className={`${pill} bg-accent text-accent-text`}>View only</span> : null}
           </div>
           <h1 className="mt-2 text-4xl font-extrabold tracking-tight break-words">{p.name}</h1>
           {p.description ? (
@@ -133,7 +99,7 @@ function ProgramView({
               ) : null}
             </p>
           ) : null}
-          {p.owner && !p.isTemplate ? (
+          {p.owner ? (
             <p className="mt-1 text-xs text-muted-foreground">Created by {p.owner.name ?? 'a coach'}</p>
           ) : null}
         </div>
@@ -161,37 +127,24 @@ function ProgramView({
           <Button
             variant="outline"
             className="h-11 rounded-[0.875rem] font-extrabold"
-            disabled={copy.isPending}
-            onClick={() => void doCopy()}
+            onClick={() => setClientsOpen(true)}
           >
-            <Copy aria-hidden="true" className="size-4" />
-            {p.isTemplate ? 'Use a copy' : 'Duplicate'}
+            <Users aria-hidden="true" className="size-4" />
+            Clients · {p.activeClients}
           </Button>
-          {p.isTemplate ? null : (
-            <>
-              <Button
-                variant="outline"
-                className="h-11 rounded-[0.875rem] font-extrabold"
-                onClick={() => setClientsOpen(true)}
-              >
-                <Users aria-hidden="true" className="size-4" />
-                Clients · {p.activeClients}
-              </Button>
-              <Button
-                variant="action"
-                className="h-11 rounded-[0.875rem] font-extrabold"
-                disabled={p.archived}
-                title={p.archived ? 'Restore the program to assign it' : undefined}
-                onClick={() => setAssigning(true)}
-              >
-                Assign program
-              </Button>
-            </>
-          )}
+          <Button
+            variant="action"
+            className="h-11 rounded-[0.875rem] font-extrabold"
+            disabled={p.archived}
+            title={p.archived ? 'Restore the program to assign it' : undefined}
+            onClick={() => setAssigning(true)}
+          >
+            Assign program
+          </Button>
         </div>
       </header>
 
-      {!p.isTemplate && p.canEdit && !p.archived ? <SyncBar program={p} /> : null}
+      {p.canEdit && !p.archived ? <SyncBar program={p} /> : null}
       <ProgramBuilder program={p} />
 
       {p.canEdit ? (
@@ -207,17 +160,13 @@ function ProgramView({
       ) : null}
 
       <ProgramFormDialog open={editing} onOpenChange={setEditing} program={p} />
-      {p.isTemplate ? null : (
-        <>
-          <AssignDialog
-            program={p}
-            isHead={me.data?.team?.role === 'head_coach'}
-            open={assigning}
-            onOpenChange={setAssigning}
-          />
-          <ProgramClientsDialog program={p} open={clientsOpen} onOpenChange={setClientsOpen} />
-        </>
-      )}
+      <AssignDialog
+        program={p}
+        isHead={me.data?.team?.role === 'head_coach'}
+        open={assigning}
+        onOpenChange={setAssigning}
+      />
+      <ProgramClientsDialog program={p} open={clientsOpen} onOpenChange={setClientsOpen} />
       <ProgramSettingsDialog programId={settingsOpen ? p.id : null} onClose={() => setSettingsOpen(false)} />
       <ArchiveProgramDialog
         program={archiving ? { id: p.id, name: p.name, activeClients: p.activeClients } : null}

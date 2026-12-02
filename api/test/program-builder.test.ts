@@ -211,7 +211,7 @@ describe('program builder', () => {
     expect((await h.get(`${base(live)}/days?from=2026-01-01&to=2026-12-31`, neha.token)).statusCode).toBe(400)
   })
 
-  it("AC-BLD-12: read-only for a coach on a head coach's program, and for templates", async () => {
+  it("AC-BLD-12: read-only for a coach on a head coach's program; a program with no gym is not found", async () => {
     await add(headsProgram, { weekNo: 1, dayNo: 1, type: 'workout', content: UPPER }, head.token)
     expect((await week(headsProgram, 1)).map((i) => i.workout?.name)).toEqual(['Upper A'])
     const res = await h.post(`${base(headsProgram)}/days`, { weekNo: 1, dayNo: 2, type: 'rest' }, neha.token)
@@ -225,10 +225,10 @@ describe('program builder', () => {
       ).rows,
     ).id
     await h.pglite.query('insert into coach.program_weeks (program_id, week_no) values ($1, 1)', [t])
-    expect((await h.get(`${base(t)}/days?week=1`, neha.token)).statusCode).toBe(200)
-    const tw = await h.post(`${base(t)}/days`, { weekNo: 1, dayNo: 1, type: 'rest' }, head.token)
-    expect(tw.statusCode).toBe(403)
-    expect(h.errorCode(tw)).toBe('TEMPLATE_READ_ONLY')
+    expect((await h.get(`${base(t)}/days?week=1`, neha.token)).statusCode).toBe(404)
+    expect(
+      (await h.post(`${base(t)}/days`, { weekNo: 1, dayNo: 1, type: 'rest' }, head.token)).statusCode,
+    ).toBe(404)
   })
 
   it('AC-BLD-13: other gyms get 404; an archived program refuses writes', async () => {

@@ -1,15 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { CircleCheck, LoaderCircle, Plus, Search } from 'lucide-react'
-import { toast } from 'sonner'
 
 import { EmptyState, ErrorState } from '@/components/page-states'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Switch } from '@/components/ui/switch'
 import { useDebouncedValue } from '@/features/clients/use-debounced-value'
 import { useLoadMoreOnScroll } from '@/features/clients/use-load-more-on-scroll'
 import { useMe } from '@/features/auth/use-me'
-import type { ProgramCard, ProgramCounts, ProgramDetail } from '@/lib/api'
+import type { ProgramCounts, ProgramDetail } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { ProgramCardView, type ProgramActions } from './program-card'
 import {
@@ -18,17 +16,15 @@ import {
   ProgramSettingsDialog,
   type ProgramTarget,
 } from './program-dialogs'
-import { programFailureText } from './program-errors'
 import {
   DEFAULT_PROGRAM_FILTERS,
   PROGRAMS_PAGE_SIZE,
-  useCopyProgram,
   usePrograms,
   type ProgramFilters,
 } from './program-queries'
 
 // Board "04 Â· Programs Â· program cards": header, search ("/" focuses it), All / Standard / Live with counts, level,
-// "Show FitSphere templates", the card grid with load more on scroll, and the legend. The filters live in the URL
+// the card grid with load more on scroll, and the legend. The filters live in the URL
 // (the route passes them in), so a refresh or a shared link keeps them.
 
 type Props = {
@@ -42,7 +38,6 @@ export function ProgramsPage({ filters, onFilters, onOpen }: Props) {
   const gymName = me.data?.team?.name ?? 'your gym'
   const debounced = useDebouncedValue(filters.search)
   const query = usePrograms({ ...filters, search: debounced })
-  const copy = useCopyProgram()
   const [adding, setAdding] = useState(false)
   const [settingsFor, setSettingsFor] = useState<string | null>(null)
   const [archiving, setArchiving] = useState<ProgramTarget | null>(null)
@@ -53,21 +48,8 @@ export function ProgramsPage({ filters, onFilters, onOpen }: Props) {
   const total = last?.total ?? 0
   const narrowed = filters.search.trim() !== '' || filters.type !== 'all' || filters.level !== 'any'
 
-  async function doCopy(p: ProgramCard) {
-    try {
-      const made = await copy.mutateAsync(p.id)
-      toast.success(
-        p.isTemplate ? `A copy of ${p.name} is ready to edit` : `Duplicated as ${made.program.name}`,
-      )
-      onOpen(made.program.id)
-    } catch (error) {
-      toast.error(programFailureText(error, 'We could not copy the program. Try again.'))
-    }
-  }
-
   const actions: ProgramActions = {
     open: (p) => onOpen(p.id),
-    copy: (p) => void doCopy(p),
     settings: (p) => setSettingsFor(p.id),
     archive: (p) => setArchiving({ id: p.id, name: p.name, activeClients: p.activeClients }),
   }
@@ -96,7 +78,7 @@ export function ProgramsPage({ filters, onFilters, onOpen }: Props) {
           variant="outline"
           size="sm"
           className="mx-auto mt-3 block"
-          onClick={() => onFilters({ ...DEFAULT_PROGRAM_FILTERS, templates: filters.templates })}
+          onClick={() => onFilters(DEFAULT_PROGRAM_FILTERS)}
         >
           Clear filters
         </Button>
@@ -136,9 +118,7 @@ export function ProgramsPage({ filters, onFilters, onOpen }: Props) {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="mt-1 mb-1.5 text-4xl font-extrabold tracking-tight">Programs</h1>
-          <p className="text-[0.9375rem] text-muted-foreground">
-            {headerLine(gymName, counts, filters.templates)}
-          </p>
+          <p className="text-[0.9375rem] text-muted-foreground">{headerLine(gymName, counts)}</p>
         </div>
         <Button
           variant="action"
@@ -155,8 +135,8 @@ export function ProgramsPage({ filters, onFilters, onOpen }: Props) {
 
       <p className="text-xs leading-[1.125rem] text-muted-foreground">
         STANDARD: days, not dates; each client starts at Day 1 on their own start date. LIVE: calendar dates;
-        everyone does the same workout on the same day. FitSphere templates open as a copy you can edit.
-        Exercises, warm-ups and conditioning are under Library in the side menu.
+        everyone does the same workout on the same day. Exercises, warm-ups and conditioning are under Library
+        in the side menu.
       </p>
 
       <ProgramFormDialog
@@ -170,13 +150,11 @@ export function ProgramsPage({ filters, onFilters, onOpen }: Props) {
   )
 }
 
-/** "Build once, give to many clients. 8 by Iron Gym, 6 ready-made by FitSphere." */
-function headerLine(gymName: string, counts: ProgramCounts | undefined, templates: boolean): string {
+/** "Build once, give to many clients. 8 by Iron Gym." */
+function headerLine(gymName: string, counts: ProgramCounts | undefined): string {
   const lead = 'Build once, give to many clients.'
   if (!counts) return lead
-  const parts = [`${counts.own} by ${gymName}`]
-  if (templates && counts.templates > 0) parts.push(`${counts.templates} ready-made by FitSphere`)
-  return `${lead} ${parts.join(', ')}.`
+  return `${lead} ${counts.all} by ${gymName}.`
 }
 
 function Toolbar({
@@ -264,14 +242,6 @@ function Toolbar({
         <option value="intermediate">Intermediate</option>
         <option value="advanced">Advanced</option>
       </select>
-      <label className="ml-auto flex cursor-pointer items-center gap-2 text-[0.8125rem] font-bold">
-        <Switch
-          checked={filters.templates}
-          onCheckedChange={(on) => onFilters({ ...filters, templates: on })}
-          aria-label="Show FitSphere templates"
-        />
-        Show FitSphere templates
-      </label>
     </div>
   )
 }

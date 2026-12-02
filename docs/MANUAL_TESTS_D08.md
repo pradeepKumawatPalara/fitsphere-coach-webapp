@@ -38,15 +38,15 @@ Open **Programs** in the side menu.
 | 2.4 | **All**, then level **Beginner** | Beginner programs and "All levels" programs. |
 | 2.5 | Refresh the page | Search, type and level are kept (they are in the address). |
 | 2.6 | A search that matches nothing | "No programs match" with **Clear filters**, which brings everything back. |
-| 2.7 | **Show FitSphere templates** on | Nothing changes yet: there are no templates until you send the program data. |
+| 2.7 | Look for a templates switch, Use a copy or Duplicate anywhere on Programs | None of them (owner, 2 Dec 2026: no templates, no copying). |
 
-## 3. Card menu, settings, duplicate, archive
+## 3. Card menu, settings, archive
 
 | # | Step | Expected |
 |---|---|---|
-| 3.1 | **⋯** on your program | Open, Settings, Duplicate, Archive. |
+| 3.1 | **⋯** on your program | Open, Settings, Archive. |
 | 3.2 | **Settings**: turn on "Clients can upload videos", Show past workouts "None", Show upcoming "This week only", **Save** | "Settings saved". Open Settings again: the same values. |
-| 3.3 | **Duplicate** | The copy opens, named "Copy of …", owned by you, with no clients. |
+| 3.3 | Open any program | **Assign program** and **Clients** are there, on every program. |
 | 3.4 | **Archive** | It asks first and says nothing is deleted. Confirm: the card leaves the list and a message with **Undo** shows. |
 | 3.5 | **Undo** | The program is back. |
 | 3.6 | Open a program, **Edit details** | Name, description and level, but no type. Change the name and save: the page and the card show the new name. |
@@ -57,8 +57,8 @@ Open **Programs** in the side menu.
 |---|---|---|
 | 4.1 | As the **head coach**, create "Head plan". As **coach A**, create "Coach A plan". As **coach B**, create "Coach B plan" | |
 | 4.2 | As **coach A**, open Programs | You see "Coach A plan" (**Edit**) and "Head plan" (**View**). You do **not** see "Coach B plan". The side menu count matches what you see. |
-| 4.3 | As coach A, **⋯** on "Head plan" | Open and Duplicate only (no Settings, no Archive). |
-| 4.4 | As coach A, open "Head plan" | "View only". No Edit details, Settings or Archive. **Duplicate** works and the copy is yours to edit. |
+| 4.3 | As coach A, **⋯** on "Head plan" | Open only (no Settings, no Archive). |
+| 4.4 | As coach A, open "Head plan" | "View only". No Edit details, Settings or Archive. **Assign program** works for coach A's own clients. |
 | 4.5 | As coach A, paste the address of "Coach B plan" (copy it from coach B's browser) | "This program is not available". |
 | 4.6 | As the **head coach** | You see all three and can edit, change settings of and archive "Coach A plan". |
 | 4.7 | Hand over the head coach role to coach A (Coaches page), then as coach B open Programs | Coach B now sees coach A's programs, and no longer sees the former head coach's. Hand the role back afterwards. |
@@ -91,8 +91,8 @@ Open a program you created (Programs › a card › Edit).
 | 6.11 | Week options › **Delete week** on a middle week | It asks first. Later weeks move up one. With one week left, Delete is greyed out. |
 | 6.12 | Back on Programs | The card shows the new length and days a week. |
 | 6.13 | Open a **Live** program | Mon–Sun with dates, ‹ › and This week, no week tabs. Add a workout on a date. |
-| 6.14 | As a coach, open the head coach's program; open the FitSphere template | Same builder, read-only: no Add, no toolbar, "View only". |
-| 6.15 | Show FitSphere templates › **6-Week Full-Body Hypertrophy** | 6 weeks, Mon/Wed/Fri sessions with five exercises, Tue and Sat cardio, Thu and Sun rest days. **Use a copy** gives you an editable version. |
+| 6.14 | As a coach, open the head coach's program | Same builder, read-only: no Add, no toolbar, "View only". |
+| 6.15 | As Test Gym's head coach, open **6-Week Full-Body Hypertrophy** (no switch needed) | 6 weeks, Mon/Wed/Fri sessions with five exercises, Tue and Sat cardio, Thu and Sun rest days. **Edit details**, the builder and **Assign program** all work. |
 
 ## 7. Assign program and send changes (D09.1)
 
@@ -110,7 +110,7 @@ Needs migration 0019 (`npm run migrate` in `api/`). Use a program with workouts 
 | 7.8 | Delete a day in the builder, move another, **Publish changes** | The deleted day disappears from clients' future calendars; the moved one moves. |
 | 7.9 | Turn **Send my changes to assigned clients** off | "Off: clients keep the workouts they were given." No Publish changes. |
 | 7.10 | As a coach, open Assign | Only your own clients; no Coach filter. |
-| 7.11 | A FitSphere template; an archived program | No Assign on the template; Assign greyed out on the archived program. |
+| 7.11 | An archived program | Assign greyed out until it is restored. |
 
 ## Result
 

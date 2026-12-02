@@ -1028,6 +1028,13 @@ export class FakeApi {
       const items = /^\/v1\/coach\/clients\/([^/]+)\/calendar$/.exec(path)
       if (items?.[1] && method === 'GET')
         return { json: { items: this.calendarItems(url.searchParams.get('from') ?? AS_OF, url.searchParams.get('to') ?? AS_OF) } }
+      // habits (D08.2): the stand-in has none, so the calendar shows its days as before
+      const habits = /^\/v1\/coach\/clients\/([^/]+)\/habits$/.exec(path)
+      if (habits?.[1] && method === 'GET') {
+        const from = url.searchParams.get('from') ?? AS_OF
+        const to = url.searchParams.get('to') ?? AS_OF
+        return { json: { from, to, today: AS_OF, timeZone: 'Asia/Kolkata', habits: [], entries: [] } }
+      }
       const detail = /^\/v1\/coach\/clients\/([^/]+)$/.exec(path)
       const known = detail?.[1] ? this.clients.find((c) => c.userId === detail[1]) : undefined
       if (known) return { json: { client: known, services: this.services.get(known.userId) } }
@@ -1158,7 +1165,7 @@ export class FakeApi {
       ]
       activities.push({ ...base, type: 'workout', status: past ? (n % 7 === 0 ? 'missed' : 'done') : 'planned', exercises })
     }
-    return { from, to, today: AS_OF, timeZone: 'Asia/Kolkata', activities, trainings: [{ id: 't1', programName: 'Fat loss block', startDate: '2026-10-05' }] }
+    return { from, to, today: AS_OF, timeZone: 'Asia/Kolkata', visibleFrom: null, visibleTo: null, activities, trainings: [{ id: 't1', programName: 'Fat loss block', startDate: '2026-10-05' }] }
   }
 
   /** The same days as calendar(), as the calendar API returns its workouts and rest days. */

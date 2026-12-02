@@ -18,6 +18,8 @@ function serveCalendar(activities: CalendarActivity[]) {
     to: '2026-12-06',
     today: '2026-11-27',
     timeZone: 'Asia/Kolkata',
+    visibleFrom: null,
+    visibleTo: null,
     trainings: [],
     activities,
   }
@@ -74,21 +76,27 @@ describe('calendar actions', () => {
     await waitFor(() => expect(sent).toEqual({ day: '2026-11-28', type: 'rest', content: { coachNote: 'Easy walk' } }))
   })
 
-  it('adds a workout as a named draft, with no exercises yet', async () => {
+  it('adds a workout from the side drawer as a draft the client cannot see', async () => {
     serveCalendar([])
     let sent: unknown
+    const published: string[] = []
     server.use(
       http.post(ENTRIES_URL, async ({ request }) => {
         sent = await request.json()
-        return HttpResponse.json({ item: { id: 'n1' } }, { status: 201 })
+        return HttpResponse.json({ item: { id: 'n1', state: 'draft' } }, { status: 201 })
+      }),
+      http.post(`${ENTRIES_URL}/n1/publish`, () => {
+        published.push('n1')
+        return HttpResponse.json({ item: { id: 'n1', state: 'published' } })
       }),
     )
     await openCalendar()
     const user = userEvent.setup()
     const day = screen.getByRole('group', { name: 'MON 30 Nov' })
     await user.click(within(day).getByRole('menuitem', { name: 'Workout' }))
-    await user.type(within(day).getByLabelText('Workout name'), 'Full body')
-    await user.click(within(day).getByRole('button', { name: 'Save' }))
+    const drawer = await screen.findByRole('dialog', { name: 'New workout' })
+    await user.type(within(drawer).getByLabelText('Workout name'), 'Full body')
+    await user.click(within(drawer).getByRole('button', { name: 'Save' }))
     await waitFor(() =>
       expect(sent).toEqual({
         day: '2026-11-30',
@@ -96,6 +104,29 @@ describe('calendar actions', () => {
         content: { name: 'Full body', coachNote: null, warmup: null, cooldown: null, weightUnit: 'kg', exercises: [] },
       }),
     )
+    // the drawer closes, and the toast offers to publish the draft
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'New workout' })).not.toBeInTheDocument())
+    expect(await screen.findByText('Saved Full body as a draft. The client cannot see it yet.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Publish' }))
+    await waitFor(() => expect(published).toEqual(['n1']))
+  })
+
+  it('keeps the workout drawer open with the coach\'s changes when the server refuses', async () => {
+    serveCalendar([])
+    server.use(
+      http.post(ENTRIES_URL, () =>
+        HttpResponse.json({ error: { code: 'CLIENT_ARCHIVED', message: 'x' } }, { status: 409 }),
+      ),
+    )
+    await openCalendar()
+    const user = userEvent.setup()
+    const day = screen.getByRole('group', { name: 'MON 30 Nov' })
+    await user.click(within(day).getByRole('menuitem', { name: 'Workout' }))
+    const drawer = await screen.findByRole('dialog', { name: 'New workout' })
+    await user.type(within(drawer).getByLabelText('Workout name'), 'Full body')
+    await user.click(within(drawer).getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('This client is archived. Restore them first.')).toBeInTheDocument()
+    expect(within(drawer).getByLabelText('Workout name')).toHaveValue('Full body')
   })
 
   it('keeps the form open and says why when the server refuses', async () => {
@@ -166,15 +197,20 @@ describe('calendar actions', () => {
     expect(deleted).toBe(false)
   })
 
-  it('offers only Copy and Copy to… for a workout the client finished', async () => {
-    serveCalendar([activity({ id: 'a1', day: '2026-11-25', title: 'Lower A', status: 'done' })])
+  it('lets a workout the client finished be edited and copied, but not moved or deleted', async () => {
+    const lower = activity({ id: 'a1', day: '2026-11-25', title: 'Lower A', status: 'done' })
+    serveCalendar([lower])
+    server.use(http.get(`${ENTRIES_URL}/a1`, () => HttpResponse.json({ item: toItems([lower])[0] })))
     await openCalendar()
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: 'Actions for Lower A' }))
     expect(await screen.findByRole('menuitem', { name: 'Copy to…' })).toBeInTheDocument()
-    for (const name of ['Edit', 'Move to…', 'Delete']) {
+    for (const name of ['Move to…', 'Delete']) {
       expect(screen.queryByRole('menuitem', { name })).not.toBeInTheDocument()
     }
+    await user.click(screen.getByRole('menuitem', { name: 'Edit' }))
+    const drawer = await screen.findByRole('dialog', { name: 'Edit Lower A' })
+    expect(await within(drawer).findByLabelText('Workout name')).toHaveValue('Lower A')
   })
 
   it('keeps Paste off until something is copied, then pastes it on another day', async () => {
@@ -385,7 +421,7 @@ describe('calendar actions', () => {
     await waitFor(() => expect(published).toEqual(['a3']))
   })
 
-  it('edits a name by reading the item and sending all of it back with the new name', async () => {
+  it('edits a workout in the side drawer by reading the item and sending all of it back', async () => {
     const upper = activity({ id: 'a3', day: '2026-11-27', title: 'Upper A', coachNote: 'Strict' })
     serveCalendar([upper])
     let sent: unknown
@@ -400,10 +436,12 @@ describe('calendar actions', () => {
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: 'Actions for Upper A' }))
     await user.click(await screen.findByRole('menuitem', { name: 'Edit' }))
-    const name = screen.getByLabelText('Workout name')
+    const drawer = await screen.findByRole('dialog', { name: 'Edit Upper A' })
+    const name = await within(drawer).findByLabelText('Workout name')
+    expect(name).toHaveValue('Upper A')
     await user.clear(name)
     await user.type(name, 'Upper B')
-    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await user.click(within(drawer).getByRole('button', { name: 'Save' }))
     await waitFor(() =>
       expect(sent).toEqual({ name: 'Upper B', coachNote: 'Strict', warmup: null, cooldown: null, weightUnit: 'kg', exercises: [] }),
     )

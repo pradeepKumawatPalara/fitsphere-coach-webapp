@@ -216,7 +216,7 @@ All under `/v1/coach/clients/:clientId/calendar`. The head coach reaches any cli
 | `POST /copy {ids, toDay}` or `{ids, offsetDays}` | Copies items (one, a day, or a week) as drafts. Up to 50 at a time. |
 | `DELETE /:id`, `POST /:id/restore` | Deletes (kept as a tombstone so phones learn it is gone) and Undo. |
 
-A workout the client has marked **done** cannot be edited, moved or deleted (`409 WORKOUT_DONE`).
+A workout the client has marked **done** can be edited and published again, but not moved or deleted (`409 WORKOUT_DONE`; CW-ADR-037 point 8).
 
 **Plan version:** a trigger raises `coach.client_plan_versions.version` for the client on every change to a published item (publish, move, delete, restore, and status changes the client app makes). **Client app read path:** schema `coach_client` holds read-only views of published items, their exercises and sets, tombstones, and the plan versions; drafts and working copies are never in them. The client repo grants them to its API's role and builds the phone's "has anything changed?" call (CW-ADR-037, open point 1).
 

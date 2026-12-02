@@ -183,7 +183,6 @@ export function registerCalendarRoutes(app: FastifyInstance, deps: Deps) {
 
   /** Makes the working copy the published content. */
   async function publish(q: Queryable, c: Caller, row: Row) {
-    notDone(row)
     if (row.published_at !== null && !row.draft) return
     const content = await coachContent(q, row)
     if (content.kind === 'workout') {
@@ -281,8 +280,9 @@ export function registerCalendarRoutes(app: FastifyInstance, deps: Deps) {
     async (request) => {
       const c = caller(request)
       return onClient(c, request.params.clientId, true, async (q) => {
+        // A workout the client has done can still be edited (CW-ADR-037, point 8): the client's results are in the
+        // phone's own tables, so changing the plan never changes what they logged.
         const row = await item(q, request.params.clientId, request.params.id)
-        notDone(row)
         const content = await resolveContent(q, row.type === 'rest' ? 'rest' : 'workout', request.body)
         if (content.kind === 'workout') await savePatterns(q, c.membership.gymId, content, request.body)
         // A never-published item may also change its title column (the client cannot see it); a published one keeps
@@ -326,7 +326,7 @@ export function registerCalendarRoutes(app: FastifyInstance, deps: Deps) {
         const rows = await q.query<Row>(
           `select ${COLUMNS} from coach.calendar_activities
           where client_user_id = $1 and day between $2 and $3 and deleted_at is null and type in ('workout', 'rest')
-            and status <> 'done' and (published_at is null or draft is not null)
+            and (published_at is null or draft is not null)
           order by day, position`,
           [request.params.clientId, range.data.from, range.data.to],
         )
@@ -343,7 +343,6 @@ export function registerCalendarRoutes(app: FastifyInstance, deps: Deps) {
       const c = caller(request)
       return onClient(c, request.params.clientId, true, async (q) => {
         const row = await item(q, request.params.clientId, request.params.id)
-        notDone(row)
         if (row.published_at === null) throw new ApiError('NEVER_PUBLISHED')
         const fresh = (
           await q.query<Row>(

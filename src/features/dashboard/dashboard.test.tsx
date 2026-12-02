@@ -239,7 +239,7 @@ describe('needs attention', () => {
     mockMe(headCoach)
     mockDashboard([{ ...client(AISHA.client.userId, 'Aisha Khan', [a('training_due', 1)]) }])
     serveClient()
-    serveCalendarApi({ from: '2026-11-09', to: '2026-12-06', today: '2026-11-27', timeZone: 'Asia/Kolkata', activities: [], trainings: [] })
+    serveCalendarApi({ from: '2026-11-09', to: '2026-12-06', today: '2026-11-27', timeZone: 'Asia/Kolkata', visibleFrom: null, visibleTo: null, activities: [], trainings: [] })
     renderApp('/dashboard', signedIn())
     const card = await screen.findByRole('region', { name: 'Needs attention' })
     await userEvent.setup().click(await within(card).findByRole('link', { name: 'Open calendar of Aisha' }))

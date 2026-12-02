@@ -387,6 +387,43 @@ export type CalendarItem = {
   content: ({ kind: 'workout' } & WorkoutContent) | { kind: 'rest'; coachNote: string | null }
 }
 
+/** What the client logged for one calendar workout (GET /v1/coach/clients/:id/calendar/:itemId/results), read only. `logged` is null when nothing was logged. */
+export type WorkoutResults = {
+  logged: null | {
+    recordedAt: string
+    /** The counted time of the workout, when the phone sent it. */
+    durationSeconds: number | null
+    exercises: Array<{
+      name: string
+      note: string | null
+      sets: Array<{ reps: number | null; weightGrams: number | null; seconds: number | null }>
+    }>
+  }
+}
+
+/** The conversation on one calendar workout (GET /v1/coach/clients/:id/calendar/:itemId/conversation). A private note is seen by coaches only. */
+export type ReactionKind = 'thumbs_up' | 'thumbs_down' | 'strong' | 'fire' | 'love' | 'celebrate'
+export type ConversationReaction = {
+  reaction: ReactionKind
+  count: number
+  /** I gave this reaction. */
+  mine: boolean
+  fromClient: boolean
+  /** The coaches who gave it (never the client). */
+  names: string[]
+}
+export type ConversationComment = {
+  id: string
+  body: string
+  visibility: 'client' | 'private'
+  createdAt: string
+  editedAt: string | null
+  /** null when the author has left the team. */
+  author: { userId: string; name: string | null; fromClient: boolean } | null
+  mine: boolean
+}
+export type Conversation = { comments: ConversationComment[]; reactions: ConversationReaction[] }
+
 /** One item on a program day (GET /v1/coach/programs/:id/days): a workout or a rest day. */
 export type ProgramDayItem = {
   id: string
@@ -485,11 +522,56 @@ export type CalendarActivity = {
   exercises: CalendarExercise[]
 }
 export type CalendarTraining = { id: string; programName: string; startDate: string }
+
+// A client's habits (D08.2, CW-D-42): extra daily targets such as water or mobility (api/src/routes/habits.ts).
+export type HabitRepeat = 'none' | 'daily' | 'every_other_day' | 'weekly' | 'weekdays'
+export type HabitStatus = 'met' | 'under' | 'over' | 'missed' | 'due' | 'planned'
+export type Habit = {
+  id: string
+  name: string
+  icon: string | null
+  note: string | null
+  targetValue: number
+  unit: string
+  tolerance: number
+  /** The values that count as met: target ± tolerance. */
+  metMin: number
+  metMax: number
+  startDate: string
+  endDate: string | null
+  reminderTime: string | null
+  repeatRule: HabitRepeat
+  repeatWeeks: number | null
+}
+export type HabitEntry = { habitId: string; day: string; value: number | null; status: HabitStatus }
+export type HabitsRange = {
+  from: string
+  to: string
+  today: string
+  timeZone: string
+  habits: Habit[]
+  entries: HabitEntry[]
+}
+/** What the habit form sends to add a habit or to change one (every field of an edit is optional on the API). */
+export type HabitInput = {
+  name: string
+  note: string | null
+  targetValue: number
+  unit: string
+  tolerance: number
+  startDate: string
+  reminderTime: string | null
+  repeatRule: HabitRepeat
+  repeatWeeks: number | null
+}
 export type ClientCalendar = {
   from: string
   to: string
   today: string
   timeZone: string
+  /** The days the client app can see (CW-D-41); null on a side means no limit on that side. */
+  visibleFrom: string | null
+  visibleTo: string | null
   activities: CalendarActivity[]
   trainings: CalendarTraining[]
 }

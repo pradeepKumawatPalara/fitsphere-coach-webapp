@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react'
 
-import type { CalendarActivity } from '@/lib/api'
+import type { CalendarActivity, CalendarItem, WorkoutContent, WorkoutInput, WorkoutResults } from '@/lib/api'
 import type { Day } from './calendar-weeks'
 
 // What the day cells can do to a client's calendar (task D06.3). The provider is in client-calendar.tsx and the
@@ -9,6 +9,8 @@ import type { Day } from './calendar-weeks'
 export type EntryInput = { day: Day; type: 'workout' | 'rest'; title?: string; coachNote?: string }
 export type EntryChange = { title?: string | null; coachNote?: string | null }
 export type Clipboard = { id: string; title: string }
+/** What the workout drawer is for: a new workout on a day, or a workout already on the calendar. */
+export type WorkoutTarget = { kind: 'new'; day: Day } | { kind: 'edit'; activity: CalendarActivity }
 
 export type CalendarActions = {
   /** Each action reports a failure with a toast and answers false, so a form can stay open. */
@@ -26,6 +28,24 @@ export type CalendarActions = {
   publish: (activity: CalendarActivity) => Promise<boolean>
   /** Drops the unpublished changes of a published entry. */
   discard: (activity: CalendarActivity) => Promise<boolean>
+
+  /** The add/edit workout drawer: null while it is closed. */
+  workoutDrawer: WorkoutTarget | null
+  openWorkout: (target: WorkoutTarget) => void
+  closeWorkout: () => void
+  /** Reads a workout's exercises for the editor. Throws when it cannot be read. */
+  readWorkout: (id: string) => Promise<WorkoutContent>
+  /** Saves the whole workout as a draft (or as unpublished changes) and closes the drawer. Answers false after a toast. */
+  saveWorkout: (target: WorkoutTarget, content: WorkoutInput) => Promise<boolean>
+
+  /** The read-only results drawer (board 02c): the id of the workout it shows, null while it is closed. It follows the address (`?workout=`) so a link opens it. */
+  resultsId: string | null
+  openResults: (id: string) => void
+  closeResults: () => void
+  /** Reads one calendar item as the coach sees it. Throws when it cannot be read. */
+  readItem: (id: string) => Promise<CalendarItem>
+  /** Reads what the client logged for a workout. Throws when it cannot be read. */
+  readResults: (id: string) => Promise<WorkoutResults>
 
   /** Select mode: the cards show a checkbox and the actions work on all that are ticked. */
   selecting: boolean

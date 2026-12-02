@@ -8,12 +8,7 @@ export const Route = createFileRoute('/_app/programs/$programId')({
     const { programId } = Route.useParams()
     const navigate = Route.useNavigate()
     return (
-      <ProgramPage
-        key={programId}
-        programId={programId}
-        onBack={() => void navigate({ to: '/programs' })}
-        onOpen={(id) => void navigate({ to: '/programs/$programId', params: { programId: id } })}
-      />
+      <ProgramPage key={programId} programId={programId} onBack={() => void navigate({ to: '/programs' })} />
     )
   },
 })

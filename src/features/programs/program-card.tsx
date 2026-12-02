@@ -13,12 +13,11 @@ import { cn } from '@/lib/utils'
 import { LEVEL_LABEL, activeLabel, lengthLabel, rhythmLabel, tintFor } from './program-labels'
 
 // A program card from board "04 · Programs": a tinted top with the type, length and rhythm, then the name,
-// description, level, active clients and owner. The action at the bottom is Edit (can edit), View (a head
-// coach's program seen by a coach) or Use a copy (a FitSphere template). The "⋯" menu is not on the board.
+// description, level, active clients and owner. The action at the bottom is Edit (can edit) or View (a head
+// coach's program seen by a coach). The "⋯" menu is not on the board. No templates or copies (owner, 2 Dec 2026).
 
 export type ProgramActions = {
   open: (p: Program) => void
-  copy: (p: Program) => void
   settings: (p: Program) => void
   archive: (p: Program) => void
 }
@@ -26,7 +25,7 @@ export type ProgramActions = {
 const chip = 'inline-flex h-6 items-center rounded-lg px-2 text-xs font-extrabold'
 
 export function ProgramCardView({ program: p, actions }: { program: Program; actions: ProgramActions }) {
-  const primary = p.isTemplate ? 'Use a copy' : p.canEdit ? 'Edit' : 'View'
+  const primary = p.canEdit ? 'Edit' : 'View'
   return (
     <article className="flex min-w-0 flex-col overflow-hidden rounded-[1.375rem] border border-border bg-card">
       <div className={cn('flex min-h-[8.5rem] flex-col gap-1 p-4 text-foreground', tintFor(p.id))}>
@@ -78,7 +77,7 @@ export function ProgramCardView({ program: p, actions }: { program: Program; act
           ) : null}
           <button
             type="button"
-            onClick={() => (p.isTemplate ? actions.copy(p) : actions.open(p))}
+            onClick={() => actions.open(p)}
             className="rounded-md text-[0.8125rem] font-extrabold text-accent-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             aria-label={`${primary} ${p.name}`}
           >
@@ -104,28 +103,16 @@ function ProgramMenu({ program: p, actions }: { program: Program; actions: Progr
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-48">
-        {p.isTemplate ? (
+        <DropdownMenuItem onSelect={() => actions.open(p)}>Open</DropdownMenuItem>
+        {p.canEdit ? (
           <>
-            <DropdownMenuItem onSelect={() => actions.open(p)}>Preview</DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => actions.copy(p)}>Use a copy</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => actions.settings(p)}>Settings</DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem variant="destructive" onSelect={() => actions.archive(p)}>
+              Archive
+            </DropdownMenuItem>
           </>
-        ) : (
-          <>
-            <DropdownMenuItem onSelect={() => actions.open(p)}>Open</DropdownMenuItem>
-            {p.canEdit ? (
-              <DropdownMenuItem onSelect={() => actions.settings(p)}>Settings</DropdownMenuItem>
-            ) : null}
-            <DropdownMenuItem onSelect={() => actions.copy(p)}>Duplicate</DropdownMenuItem>
-            {p.canEdit ? (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem variant="destructive" onSelect={() => actions.archive(p)}>
-                  Archive
-                </DropdownMenuItem>
-              </>
-            ) : null}
-          </>
-        )}
+        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
   )

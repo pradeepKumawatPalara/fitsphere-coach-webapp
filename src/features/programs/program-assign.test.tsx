@@ -17,7 +17,6 @@ const program = (over: Partial<ProgramDetail> = {}): ProgramDetail => ({
   description: null,
   type: 'standard',
   level: 'intermediate',
-  isTemplate: false,
   owner: { userId: 'u1', name: 'Rahul Mehra', initials: 'RM' },
   weeks: 2,
   daysPerWeek: null,
@@ -172,19 +171,19 @@ describe('Assign program', () => {
     await waitFor(() => expect(sent.at(-1)?.body).toMatchObject({ clientIds: ['c2'], onConflict: 'keep' }))
   })
 
-  it('AC-ASG-06: a coach has no coach filter; a template and an archived program cannot be assigned', async () => {
+  it('AC-ASG-06: a coach has no coach filter', async () => {
     const { user } = await open(program(), coach)
     await user.click(screen.getByRole('button', { name: 'Assign program' }))
     const dialog = await screen.findByRole('dialog', { name: 'Assign Hypertrophy Block A' })
     expect(within(dialog).queryByRole('combobox', { name: 'Coach' })).not.toBeInTheDocument()
   })
 
-  it('AC-ASG-06: no Assign or Clients on a template', async () => {
-    await open(program({ isTemplate: true, canEdit: false }))
-    expect(screen.queryByRole('button', { name: 'Assign program' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /^Clients/ })).not.toBeInTheDocument()
+  it('Assign and Clients are on every program, also one the coach can only view (owner, 2 Dec 2026)', async () => {
+    await open(program({ canEdit: false }), coach)
+    expect(screen.getByRole('button', { name: 'Assign program' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: /^Clients/ })).toBeEnabled()
+    expect(screen.queryByRole('button', { name: /Duplicate|Use a copy/ })).not.toBeInTheDocument()
   })
-
   it('an archived program cannot be assigned', async () => {
     await open(program({ archived: true }))
     expect(screen.getByRole('button', { name: 'Assign program' })).toBeDisabled()

@@ -15,7 +15,7 @@ import { caller, editableProgram, visibleProgram, type Caller } from './programs
 // The program builder (Programs slice P3, task D08.4, spec docs/specs/D08-programs.md section 6). A Standard program
 // is weeks 1..N of days 1..7; a Live program is calendar dates. Each workout on a day is its own workout template,
 // so a copy never shares its exercises with the original. Seeing follows the program's visibility (404 otherwise);
-// writing needs edit rights (the owner or the head coach; templates never), and an archived program is read-only.
+// writing needs edit rights (the owner or the head coach), and an archived program is read-only.
 // Every write raises programs.version, which assigning (P4) uses to find what changed. Building never touches a
 // client's calendar.
 

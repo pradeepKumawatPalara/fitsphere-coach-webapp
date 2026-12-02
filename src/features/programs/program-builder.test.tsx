@@ -53,7 +53,6 @@ const program = (over: Partial<ProgramDetail> = {}): ProgramDetail => ({
   description: null,
   type: 'standard',
   level: 'intermediate',
-  isTemplate: false,
   owner: { userId: 'u1', name: 'Rahul Mehra', initials: 'RM' },
   weeks: 2,
   daysPerWeek: { min: 1, max: 1 },

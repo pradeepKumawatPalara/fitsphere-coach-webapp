@@ -14,7 +14,7 @@
     "seed": "node --env-file=.env scripts/run-sql.mjs seed/dummy-data.sql",
     "seed:more-clients": "node --env-file=.env scripts/run-sql.mjs seed/more-clients.sql",
     "check:codes": "node --env-file=.env scripts/check-exercise-codes.mjs",
-    "seed:templates": "node --env-file=.env scripts/run-sql.mjs seed/templates/6-week-full-body-hypertrophy.sql",
+    "seed:programs": "node --env-file=.env scripts/run-sql.mjs seed/programs/6-week-full-body-hypertrophy.sql",
     "seed:remove": "node --env-file=.env scripts/run-sql.mjs seed/remove-dummy-data.sql",
     "dev:install": "node --env-file=.env scripts/run-sql.mjs dev/simulated-accept.sql",
     "dev:uninstall": "node --env-file=.env scripts/run-sql.mjs dev/remove-simulated-accept.sql",

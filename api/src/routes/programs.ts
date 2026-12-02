@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto'
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import type { Account, Membership } from '../accounts.ts'
@@ -9,8 +8,9 @@ import { ApiError } from '../errors.ts'
 // Programs (task D08.3, CW-ADR-036, spec docs/specs/D08-programs.md section 4).
 //
 // Who sees a program: the head coach sees every program of the gym; a coach sees the ones they own and the
-// ones owned by a current head coach of the gym. FitSphere templates (gym_id null) are seen by everyone.
-// Who edits: the head coach any program of the gym, a coach their own; templates no one.
+// ones owned by a current head coach of the gym. Who edits: the head coach any program of the gym, a coach their own.
+// Every program belongs to a gym: there are no FitSphere templates and no copying (owner, 2 Dec 2026; rows with
+// no gym from before are never shown).
 // A program the caller may not see answers 404, the same as one that does not exist or is another gym's
 // (row level security already hides other gyms' rows).
 
@@ -47,14 +47,16 @@ const listSchema = z.object({
   q: z.string().trim().max(80).optional(),
   type: typeSchema.optional(),
   level: z.enum(['beginner', 'intermediate', 'advanced']).optional(),
-  templates: z.enum(['true', 'false']).default('false'),
   limit: z.coerce.number().int().min(1).max(48).default(24),
   offset: z.coerce.number().int().min(0).default(0),
 })
 
 export type Caller = { account: Account; membership: Membership }
 
-export function caller(request: { account?: Account | undefined; membership?: Membership | undefined }): Caller {
+export function caller(request: {
+  account?: Account | undefined
+  membership?: Membership | undefined
+}): Caller {
   const { account, membership } = request
   if (!account || !membership) throw new Error('context missing')
   return { account, membership }
@@ -62,14 +64,15 @@ export function caller(request: { account?: Account | undefined; membership?: Me
 
 // The visibility rule as SQL over programs aliased "p". $1 is the caller's user id, $2 whether they are the head coach.
 const VISIBLE = `(
-  p.gym_id is null
-  or $2::boolean
-  or p.owner_user_id = $1
-  or exists (select 1 from coach.gym_members hm where hm.user_id = p.owner_user_id and hm.role = 'head_coach' and hm.status = 'active')
+  p.gym_id is not null and (
+    $2::boolean
+    or p.owner_user_id = $1
+    or exists (select 1 from coach.gym_members hm where hm.user_id = p.owner_user_id and hm.role = 'head_coach' and hm.status = 'active')
+  )
 )`
 
 const CARD_SELECT = `
-  select p.id, p.name, p.description, p.type, p.level, p.is_template, p.gym_id, p.owner_user_id,
+  select p.id, p.name, p.description, p.type, p.level, p.gym_id, p.owner_user_id,
          p.clients_can_comment, p.clients_can_message_coach, p.clients_can_upload_videos,
          p.show_past_days, p.show_upcoming_days, p.archived_at, p.created_at, p.sync_to_clients,
          (select count(*)::int from coach.trainings t where t.program_id = p.id and t.status = 'active' and t.keep_in_sync
@@ -97,7 +100,6 @@ type Row = {
   description: string | null
   type: 'standard' | 'live'
   level: 'beginner' | 'intermediate' | 'advanced' | 'all'
-  is_template: boolean
   gym_id: string | null
   owner_user_id: string | null
   clients_can_comment: boolean
@@ -139,14 +141,11 @@ function toCard(row: Row, c: Caller) {
     description: row.description,
     type: row.type,
     level: row.level,
-    isTemplate: row.is_template && row.gym_id === null,
     // An owner who has left the team (not in team_members) is shown as no owner.
     owner:
-      row.gym_id === null
-        ? { userId: null, name: 'FitSphere', initials: 'FS' }
-        : row.owner_user_id && row.owner_email
-          ? { userId: row.owner_user_id, name: ownerName, initials: initials(ownerName) }
-          : null,
+      row.owner_user_id && row.owner_email
+        ? { userId: row.owner_user_id, name: ownerName, initials: initials(ownerName) }
+        : null,
     weeks: row.type === 'standard' ? row.weeks : null,
     daysPerWeek:
       row.type === 'standard' && row.max_days ? { min: row.min_days ?? 0, max: row.max_days } : null,
@@ -191,7 +190,6 @@ export async function visibleProgram(q: Queryable, id: string, c: Caller): Promi
 /** One program the caller may change, or the reason they may not. */
 export async function editableProgram(q: Queryable, id: string, c: Caller): Promise<Row> {
   const row = await visibleProgram(q, id, c)
-  if (row.gym_id === null) throw new ApiError('TEMPLATE_READ_ONLY')
   if (!canEdit(row, c)) throw new ApiError('FORBIDDEN')
   return row
 }
@@ -203,83 +201,6 @@ async function auditProgram(q: Queryable, c: Caller, action: string, programId: 
   )
 }
 
-/**
- * Copies a program with its weeks, days and workouts (exercises and sets) into the caller's gym, owned by the
- * caller. New ids are made here so each table is copied with one statement. Clients are never copied.
- */
-async function copyProgram(q: Queryable, source: Row, c: Caller): Promise<string> {
-  const gymId = c.membership.gymId
-  const me = c.account.id
-  const newId = randomUUID()
-  const name = `Copy of ${source.name}`.slice(0, 80)
-
-  await q.query(
-    `insert into coach.programs (id, gym_id, owner_user_id, name, description, type, level, is_template,
-       clients_can_comment, clients_can_message_coach, clients_can_upload_videos, show_past_days, show_upcoming_days)
-     select $1, $2, $3, $4, description, type, level, false,
-       clients_can_comment, clients_can_message_coach, clients_can_upload_videos, show_past_days, show_upcoming_days
-       from coach.programs where id = $5`,
-    [newId, gymId, me, name, source.id],
-  )
-  await q.query(
-    'insert into coach.program_weeks (gym_id, program_id, week_no, name) select $1, $2, week_no, name from coach.program_weeks where program_id = $3',
-    [gymId, newId, source.id],
-  )
-
-  const oldWorkouts = (
-    await q.query<{ id: string }>(
-      'select distinct workout_id as id from coach.program_days where program_id = $1 and workout_id is not null',
-      [source.id],
-    )
-  ).rows.map((r) => r.id)
-  const newWorkouts = oldWorkouts.map(() => randomUUID())
-  if (oldWorkouts.length > 0) {
-    await q.query(
-      `insert into coach.workout_templates (id, gym_id, owner_user_id, name, workout_label, coach_note, warmup_text, cooldown_text)
-       select m.new_id, $3, $4, w.name, w.workout_label, w.coach_note, w.warmup_text, w.cooldown_text
-         from unnest($1::uuid[], $2::uuid[]) as m(old_id, new_id) join coach.workout_templates w on w.id = m.old_id`,
-      [oldWorkouts, newWorkouts, gymId, me],
-    )
-    const oldExercises = (
-      await q.query<{ id: string }>(
-        'select id from coach.workout_exercises where workout_id = any($1::uuid[])',
-        [oldWorkouts],
-      )
-    ).rows.map((r) => r.id)
-    const newExercises = oldExercises.map(() => randomUUID())
-    if (oldExercises.length > 0) {
-      await q.query(
-        `insert into coach.workout_exercises (id, gym_id, workout_id, position, label, block, exercise_code, custom_exercise_id,
-           exercise_name, superset_group, coach_note, demo_video_url)
-         select em.new_id, $5, wm.new_id, e.position, e.label, e.block, e.exercise_code, e.custom_exercise_id,
-           e.exercise_name, e.superset_group, e.coach_note, e.demo_video_url
-           from unnest($1::uuid[], $2::uuid[]) as em(old_id, new_id)
-           join coach.workout_exercises e on e.id = em.old_id
-           join unnest($3::uuid[], $4::uuid[]) as wm(old_id, new_id) on wm.old_id = e.workout_id`,
-        [oldExercises, newExercises, oldWorkouts, newWorkouts, gymId],
-      )
-      await q.query(
-        `insert into coach.exercise_sets (gym_id, workout_exercise_id, position, reps, weight_grams, tempo, rpe, rest_seconds,
-           duration_seconds, distance_metres, per_side, note)
-         select $3, em.new_id, s.position, s.reps, s.weight_grams, s.tempo, s.rpe, s.rest_seconds,
-           s.duration_seconds, s.distance_metres, s.per_side, s.note
-           from unnest($1::uuid[], $2::uuid[]) as em(old_id, new_id)
-           join coach.exercise_sets s on s.workout_exercise_id = em.old_id`,
-        [oldExercises, newExercises, gymId],
-      )
-    }
-  }
-  await q.query(
-    `insert into coach.program_days (gym_id, program_id, week_no, day_no, calendar_date, position, workout_id, rest_note)
-     select $1, $2, d.week_no, d.day_no, d.calendar_date, d.position, wm.new_id, d.rest_note
-       from coach.program_days d
-       left join unnest($4::uuid[], $5::uuid[]) as wm(old_id, new_id) on wm.old_id = d.workout_id
-      where d.program_id = $3`,
-    [gymId, newId, source.id, oldWorkouts, newWorkouts],
-  )
-  return newId
-}
-
 export function registerProgramRoutes(app: FastifyInstance, deps: Deps) {
   const member = { config: { access: 'member' as const } }
 
@@ -287,40 +208,36 @@ export function registerProgramRoutes(app: FastifyInstance, deps: Deps) {
     const c = caller(request)
     const query = listSchema.safeParse(request.query)
     if (!query.success) throw new ApiError('VALIDATION_FAILED')
-    const { q, type, level, templates, limit, offset } = query.data
+    const { q, type, level, limit, offset } = query.data
     const like = q ? `%${q.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%` : null
-    const withTemplates = templates === 'true'
 
-    // $1 me, $2 head, $3 search, $4 level, $5 templates. Type is applied to the page, not to the counts.
+    // $1 me, $2 head, $3 search, $4 level. Type is applied to the page, not to the counts.
     const base = `p.archived_at is null and ${VISIBLE}
-      and ($5::boolean or p.gym_id is not null)
       and ($3::text is null or p.name ilike $3 escape '\\' or coalesce(p.description, '') ilike $3 escape '\\')
       and ($4::text is null or p.level = $4 or p.level = 'all')`
-    const params = [c.account.id, c.membership.role === 'head_coach', like, level ?? null, withTemplates]
+    const params = [c.account.id, c.membership.role === 'head_coach', like, level ?? null]
 
     return deps.db.run(
       async (tx) => {
         const counts = (
-          await tx.query<{ all: number; standard: number; live: number; own: number; templates: number }>(
+          await tx.query<{ all: number; standard: number; live: number }>(
             `select count(*)::int as "all",
                   count(*) filter (where p.type = 'standard')::int as standard,
-                  count(*) filter (where p.type = 'live')::int as live,
-                  count(*) filter (where p.gym_id is not null)::int as own,
-                  count(*) filter (where p.gym_id is null)::int as templates
+                  count(*) filter (where p.type = 'live')::int as live
              from coach.programs p where ${base}`,
             params,
           )
         ).rows[0]
         const total = type ? (counts?.[type] ?? 0) : (counts?.all ?? 0)
         const rows = await tx.query<Row>(
-          `${CARD_SELECT} where ${base} and ($6::text is null or p.type = $6)
-          order by (p.gym_id is null), p.created_at desc, p.id limit $7 offset $8`,
+          `${CARD_SELECT} where ${base} and ($5::text is null or p.type = $5)
+          order by p.created_at desc, p.id limit $6 offset $7`,
           [...params, type ?? null, limit, offset],
         )
         return {
           programs: rows.rows.map((r) => toCard(r, c)),
           total,
-          counts: counts ?? { all: 0, standard: 0, live: 0, own: 0, templates: 0 },
+          counts: counts ?? { all: 0, standard: 0, live: 0 },
         }
       },
       c.membership.gymId,
@@ -407,7 +324,7 @@ export function registerProgramRoutes(app: FastifyInstance, deps: Deps) {
         if (b.clientsCanUploadVideos !== undefined) set('clients_can_upload_videos', b.clientsCanUploadVideos)
         if (b.showPastDays !== undefined) set('show_past_days', b.showPastDays)
         if (b.showUpcomingDays !== undefined) set('show_upcoming_days', b.showUpcomingDays)
-      if (b.syncToClients !== undefined) set('sync_to_clients', b.syncToClients)
+        if (b.syncToClients !== undefined) set('sync_to_clients', b.syncToClients)
         if (sets.length > 0)
           await tx.query(`update coach.programs set ${sets.join(', ')} where id = $1`, [id.data, ...values])
         const fresh = await visibleProgram(tx, id.data, c)
@@ -422,36 +339,6 @@ export function registerProgramRoutes(app: FastifyInstance, deps: Deps) {
     )
     return { program }
   })
-
-  app.post<{ Params: { id: string } }>(
-    '/v1/coach/programs/:id/copy',
-    { config: { access: 'member', rateLimit: { max: 30, timeWindow: '1 minute' } } },
-    async (request, reply) => {
-      const c = caller(request)
-      const id = uuid.safeParse(request.params.id)
-      if (!id.success) throw new ApiError('NOT_FOUND')
-      const program = await deps.db.run(
-        async (tx) => {
-          const source = await visibleProgram(tx, id.data, c)
-          const newId = await copyProgram(tx, source, c)
-          await auditProgram(tx, c, 'program.copy', newId, {
-            from: source.id,
-            template: source.gym_id === null,
-          })
-          const row = await visibleProgram(tx, newId, c)
-          const weeks = await tx.query<{ week_no: number; name: string | null }>(
-            'select week_no, name from coach.program_weeks where program_id = $1 order by week_no',
-            [newId],
-          )
-          return toDetail(row, c, weeks.rows)
-        },
-        c.membership.gymId,
-        c.account.id,
-      )
-      void reply.status(201)
-      return { program }
-    },
-  )
 
   app.post<{ Params: { id: string } }>('/v1/coach/programs/:id/archive', member, async (request, reply) => {
     const c = caller(request)

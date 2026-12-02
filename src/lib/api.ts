@@ -192,9 +192,7 @@ export type ProgramCard = {
   description: string | null
   type: ProgramType
   level: ProgramLevel
-  /** A FitSphere template: read-only, used through "Use a copy". */
-  isTemplate: boolean
-  /** null when the owner has left the team. FitSphere for a template. */
+  /** null when the owner has left the team. */
   owner: { userId: string | null; name: string | null; initials: string } | null
   /** Standard only: the number of weeks. */
   weeks: number | null
@@ -357,7 +355,7 @@ export type ProgramDayItem = {
 }
 export type ProgramWeek = { weekNo: number; name: string | null }
 
-export type ProgramCounts = { all: number; standard: number; live: number; own: number; templates: number }
+export type ProgramCounts = { all: number; standard: number; live: number }
 export type ProgramListPage = { programs: ProgramCard[]; total: number; counts: ProgramCounts }
 
 export class ApiRequestError extends Error {

@@ -47,7 +47,7 @@ Related docs: `CLAUDE.md` (rules for Claude Code), `docs/FITSPHERE_COACH_WEBAPP.
 | [CW-D-33](adr/CW-ADR-033-add-client-directly.md) | Add a client directly: active at once, joins the app on first login, one active client per email per gym; partly replaces CW-D-30 and CW-D-32 (task D04.3) | 🟡 Proposed | Nov 2026 |
 | [CW-D-34](adr/CW-ADR-034-client-tags-archive-export.md) | Client tags (gym-wide), archive and restore, CSV export column picker and audit row (task D05.1) | 🟡 Proposed | Nov 2026 |
 | [CW-D-35](adr/CW-ADR-035-client-page-and-private-notes.md) | Client page (black header, tabs, Profile and settings) and private coach notes with pin (task D05.2) | 🟡 Proposed | Nov 2026 |
-| [CW-D-36](adr/CW-ADR-036-programs.md) | Programs: Standard and Live, owner or head coach edits, FitSphere templates used as copies, program edits sync to clients' future unedited days (tasks D08.3, D08.4, D09.1) | 🟡 Proposed | Dec 2026 |
+| [CW-D-36](adr/CW-ADR-036-programs.md) | Programs: Standard and Live, owner or head coach edits, every program in a gym and assignable (no templates, no copying), program edits sync to clients' future unedited days (tasks D08.3, D08.4, D09.1) | 🟡 Proposed | Dec 2026 |
 | [CW-D-37](adr/CW-ADR-037-workouts-publish-and-sync.md) | Workouts: real exercises only, free-text movement pattern per gym, Publish with held changes, soft deletes, per-client plan version, `coach_client` read views for the client app (Programs slice P2) | 🟡 Proposed | Dec 2026 |
 | [CW-D-38](adr/CW-ADR-038-assign-and-sync.md) | Assign programs (published at once, Replace or Keep both); program edits sent by Publish changes to future, not done, not hand-changed days; Remove keeps the past (Programs slice P4) | 🟡 Proposed | Dec 2026 |
 | [CW-D-39](adr/CW-ADR-039-needs-attention-alert-rules-and-snooze.md) | Needs-attention alert rules (CQ-31), snooze and the "Showing" switcher (task D09.2); rules approved by the product owner as relayed by the user | 🟡 Proposed | Dec 2026 |
@@ -511,7 +511,7 @@ Google Cloud budget alerts are set up from day one.
 
 **Context:** D08.3, D08.4 and D09.1 need the Programs page, builder and assign of boards 04, 04a and 04b. Who edits a program, what a template is, and how program edits reach clients were not decided.
 
-**Proposal:** both Standard and Live programs, type fixed at creation; the head coach sees and edits any program; a coach sees, copies and assigns their own and head coaches' programs and edits only their own; FitSphere templates are gym-less read-only programs used through "Use a copy"; archive instead of delete; program edits update assigned clients' future days that are not done and not edited on the client's calendar (owner's choice, 1 Dec 2026); the exercise search, workout API and editor are built once and shared with the calendar.
+**Proposal:** both Standard and Live programs, type fixed at creation; the head coach sees and edits any program; a coach sees, copies and assigns their own and head coaches' programs and edits only their own; every program belongs to a gym and can be assigned, with no templates and no copying (owner, 2 Dec 2026); archive instead of delete; program edits update assigned clients' future days that are not done and not edited on the client's calendar (owner's choice, 1 Dec 2026); the exercise search, workout API and editor are built once and shared with the calendar.
 
 **Rejected:** copy-once assignment; changing the type after creation; deleting programs.
 
@@ -537,7 +537,7 @@ Google Cloud budget alerts are set up from day one.
 
 **Context:** D09.1 needs Assign, Clients on this program and Option A sync (CW-D-36) under the Publish rule (CW-D-37).
 
-**Proposal:** assigning creates published calendar items (Replace or Keep both); each item records its program day and whether a coach changed it; program edits are sent by Publish changes when the program's switch is on, to future, planned, not hand-changed days; Remove keeps the past; templates are copied before assigning.
+**Proposal:** assigning creates published calendar items (Replace or Keep both); each item records its program day and whether a coach changed it; program edits are sent by Publish changes when the program's switch is on, to future, planned, not hand-changed days; Remove keeps the past; every program can be assigned.
 
 **Rejected:** sending on every save; per-client sync; assigning as drafts.
 

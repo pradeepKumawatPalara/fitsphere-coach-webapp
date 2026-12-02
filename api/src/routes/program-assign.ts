@@ -10,6 +10,7 @@ import { caller, editableProgram, visibleProgram, type Caller } from './programs
 
 // Assigning programs and sending program changes to clients (Programs slice P4, task D09.1, CW-ADR-038, spec section 7).
 //
+// - Every program of the gym can be assigned (there are no templates; owner, 2 Dec 2026).
 // - Assign: one training per client and their calendar items, published at once (assigning is the coach's decision
 //   to show them). Standard: Day 1 lands on the start date, from a chosen start day. Live: every program date from
 //   the start date on. Replace removes planned, not done items in the period first; Keep both adds beside them.
@@ -311,7 +312,6 @@ export function registerProgramAssignRoutes(app: FastifyInstance, deps: Deps) {
       const result = await deps.db.run(
         async (q) => {
           const program = await visibleProgram(q, id.data, c)
-          if (program.gym_id === null) throw new ApiError('TEMPLATE_READ_ONLY')
           if (program.archived_at) throw new ApiError('PROGRAM_ARCHIVED')
           const onlyMine = c.membership.role === 'head_coach' ? null : c.account.id
           const unique = [...new Set(clientIds)]

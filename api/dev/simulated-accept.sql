@@ -100,3 +100,51 @@ revoke all on function coach_dev.simulate_client_account(text, jsonb) from publi
 grant usage on schema coach_dev to coach_api;
 grant execute on function coach_dev.create_pending_client(text, text, jsonb) to coach_api;
 grant execute on function coach_dev.simulate_client_account(text, jsonb) to coach_api;
+
+-- Stand-in for the client repo's "a coach changes a client's details" function (CW-ADR-045, Proposed).
+-- Only the fields given are changed; a target is a new value for today (one value per kind per day).
+-- The API has already checked that the caller may change this client. Dev only: it trusts the id it is given.
+create or replace function coach_dev.update_client_details(p_client_user_id uuid, p_actor_user_id uuid, p_details jsonb)
+returns void
+language plpgsql security definer
+set search_path = pg_catalog, pg_temp
+as $$
+declare
+  v_profile jsonb := coalesce(p_details -> 'profile', '{}'::jsonb);
+  v_address jsonb := coalesce(v_profile -> 'address', '{}'::jsonb);
+  v_targets jsonb := coalesce(p_details -> 'targets', '{}'::jsonb);
+begin
+  update app.profiles set
+    date_of_birth = coalesce((v_profile ->> 'dateOfBirth')::date, date_of_birth),
+    sex = coalesce(v_profile ->> 'sex', sex),
+    height_mm = coalesce(((v_profile ->> 'heightCm')::int) * 10, height_mm),
+    phone = coalesce(v_profile ->> 'phone', phone),
+    address_line1 = coalesce(v_address ->> 'line1', address_line1),
+    address_line2 = coalesce(v_address ->> 'line2', address_line2),
+    city = coalesce(v_address ->> 'city', city),
+    state = coalesce(v_address ->> 'state', state),
+    pin_code = coalesce(v_address ->> 'pinCode', pin_code),
+    set_at = now()
+  where user_id = p_client_user_id;
+
+  insert into app.targets (user_id, kind, day, value, set_by_user_id, set_at)
+  select p_client_user_id, t.kind, current_date, t.value, p_actor_user_id, now()
+  from (values
+    ('calories', (v_targets ->> 'calories')::numeric),
+    ('protein', (v_targets ->> 'protein')::numeric),
+    ('carbs', (v_targets ->> 'carbs')::numeric),
+    ('fat', (v_targets ->> 'fat')::numeric),
+    ('fibre', (v_targets ->> 'fibre')::numeric),
+    ('steps', (v_targets ->> 'steps')::numeric),
+    ('weekly_workouts', (v_targets ->> 'weeklyWorkouts')::numeric),
+    ('water', (v_targets ->> 'water')::numeric),
+    ('body_weight', round((v_targets ->> 'bodyWeightKg')::numeric * 1000))
+  ) as t(kind, value)
+  where t.value is not null
+  on conflict (user_id, kind, day) do update
+    set value = excluded.value, set_by_user_id = excluded.set_by_user_id, set_at = excluded.set_at;
+end
+$$;
+
+revoke all on function coach_dev.update_client_details(uuid, uuid, jsonb) from public;
+grant execute on function coach_dev.update_client_details(uuid, uuid, jsonb) to coach_api;

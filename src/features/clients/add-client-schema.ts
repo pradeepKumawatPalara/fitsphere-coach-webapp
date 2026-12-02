@@ -6,10 +6,10 @@ import { emailSchema } from '@/features/auth/schemas'
 // in the MVP, spec D04.3 question 5) is left out. The optional details follow what the client app stores
 // (its profile and targets) and use its limits; every one of them can be left empty (CW-ADR-032).
 
-const blank = (value: string) => value.trim() === ''
+export const blank = (value: string) => value.trim() === ''
 
 /** A text box holding a whole number in a range, or nothing. */
-const wholeNumber = (label: string, min: number, max: number) =>
+export const wholeNumber = (label: string, min: number, max: number) =>
   z
     .string()
     .trim()
@@ -18,7 +18,7 @@ const wholeNumber = (label: string, min: number, max: number) =>
       `${label} must be a whole number from ${min} to ${max}.`,
     )
 
-const decimal = (label: string, min: number, max: number) =>
+export const decimal = (label: string, min: number, max: number) =>
   z
     .string()
     .trim()
@@ -27,7 +27,7 @@ const decimal = (label: string, min: number, max: number) =>
       `${label} must be from ${min} to ${max}.`,
     )
 
-const optionalText = (label: string, max: number) =>
+export const optionalText = (label: string, max: number) =>
   z.string().trim().max(max, `${label}: use at most ${max} characters.`)
 
 export const GOALS = [

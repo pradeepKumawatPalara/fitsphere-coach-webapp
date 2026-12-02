@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { useApi } from '@/features/auth/auth-context'
-import type { ClientDetail, ClientNote, ClientNotesPage, ClientTag } from '@/lib/api'
+import type { ClientDetail, ClientNote, ClientNotesPage, ClientProfileDetails, ClientProfileDetailsPatch, ClientTag } from '@/lib/api'
 
 // Data hooks for D05.1 (tags, archive and restore, export) and D05.2 (the client page and its private notes).
 // What each call may do, and who may do it, is decided by the API (CW-ADR-034, CW-ADR-035).
@@ -24,6 +24,31 @@ function useRefreshClientLists() {
 export function useClient(clientUserId: string) {
   const api = useApi()
   return useQuery({ queryKey: ['client', clientUserId] as const, queryFn: () => api.get<ClientDetail>(`/v1/coach/clients/${clientUserId}`) })
+}
+
+// ---- profile details and daily targets (CW-ADR-045, Proposed) ----
+
+const detailsKey = (clientUserId: string) => ['client-details', clientUserId] as const
+
+export function useClientProfileDetails(clientUserId: string, options: { enabled?: boolean } = {}) {
+  const api = useApi()
+  return useQuery({
+    queryKey: detailsKey(clientUserId),
+    queryFn: () => api.get<{ details: ClientProfileDetails }>(`/v1/coach/clients/${clientUserId}/details`),
+    enabled: options.enabled ?? true,
+    // personal data: do not keep it around after the card is gone
+    gcTime: 0,
+    retry: false,
+  })
+}
+
+export function useUpdateClientProfileDetails(clientUserId: string) {
+  const api = useApi()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (patch: ClientProfileDetailsPatch) => api.patch<{ saved: string[] }>(`/v1/coach/clients/${clientUserId}/details`, patch),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: detailsKey(clientUserId) }),
+  })
 }
 
 // ---- tags ----

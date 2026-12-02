@@ -57,6 +57,7 @@ export type Row = {
   coach_display_name: string | null
   coach_email: string | null
   tags: Array<{ id: string; name: string }>
+  last_contact_at: Date | null
 }
 
 type InvitedRow = {
@@ -87,7 +88,10 @@ export const DETAIL_SELECT = `select c.client_user_id, n.name, c.goal, c.status,
                 lk.coach_user_id, t.display_name as coach_display_name, t.email as coach_email,
                 coalesce((select json_agg(json_build_object('id', g.id, 'name', g.name) order by lower(g.name))
                           from coach.client_tag_links tl join coach.client_tags g on g.id = tl.tag_id
-                          where tl.client_user_id = c.client_user_id), '[]'::json) as tags`
+                          where tl.client_user_id = c.client_user_id), '[]'::json) as tags,
+                (select max(a.at) from coach.audit_log a
+                  where a.entity = 'client' and a.entity_id = c.client_user_id::text and a.actor_user_id is not null
+                    and a.action ~ '^(calendar|lifestyle|comment|reaction)[.]') as last_contact_at`
 
 const ORDER_BY = {
   name: `order by lower(coalesce(n.name, '')), c.client_user_id`,
@@ -106,6 +110,8 @@ export function toItem(r: Row, loaded: Loaded | undefined) {
     referredBy: r.referred_by,
     coach: r.coach_user_id ? { userId: r.coach_user_id, displayName: r.coach_display_name, email: r.coach_email ?? '' } : null,
     tags: r.tags,
+    // the latest coach touchpoint action (calendar, lifestyle, comment, reaction; not private notes); null when none yet
+    lastContactAt: r.last_contact_at ? new Date(r.last_contact_at).toISOString() : null,
     // null for an archived client: nothing is measured once they have left
     compliance: loaded ? loaded.summary : null,
     needs: loaded ? needsOf(loaded.input, loaded.summary) : ([] as NeedKey[]),
@@ -188,6 +194,7 @@ export function registerClientRoutes(app: FastifyInstance, deps: Deps): ClientLi
             resendCount: r.resend_count,
             coach: r.coach_user_id ? { userId: r.coach_user_id, displayName: r.coach_display_name, email: r.coach_email ?? '' } : null,
             tags: [] as Array<{ id: string; name: string }>,
+            lastContactAt: null,
           })),
         }
       }, membership.gymId, account.id)

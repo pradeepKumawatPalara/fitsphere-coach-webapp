@@ -1,9 +1,12 @@
-import { ChevronLeft, ChevronRight, ListChecks, Loader2 } from 'lucide-react'
+import { ChevronLeft, ChevronRight, ListChecks, Loader2, Search } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { ErrorState } from '@/components/page-states'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useSettings } from '@/features/app/queries'
+import { useClient } from '@/features/clients/client-queries'
+import { ExerciseHistoryDialog } from './exercise-history-dialog'
 import { addDays, buildWeeks, mondayOf, WEEKDAYS, type Day } from './calendar-weeks'
 import { CalendarActionsContext } from './calendar-actions-context'
 import { useCalendarWindow } from './calendar-queries'
@@ -66,6 +69,10 @@ export function ClientCalendar({
   const actions = useCalendarActionsState(clientId, results)
   const { status, today, firstMonday, weekCount, activities, trainings, loadOlder, loadNewer, reach } = cal
   const habits = useHabitsState(clientId, firstMonday, weekCount)
+  // board 02c: the search icon of the toolbar opens the history search with an empty box (task D07.4)
+  const [searchingHistory, setSearchingHistory] = useState(false)
+  const settings = useSettings()
+  const client = useClient(clientId)
 
   const weeks = useMemo(
     () => (today ? buildWeeks({ firstMonday, count: weekCount, today, activities, trainings }) : []),
@@ -179,6 +186,9 @@ export function ClientCalendar({
             </div>
             <div className="ml-auto flex flex-wrap items-center gap-2.5">
               {actions.selecting ? <SelectionBar activities={activities} today={today ?? shown} /> : null}
+              <Button variant="outline" size="icon" aria-label="Search exercise history" onClick={() => setSearchingHistory(true)}>
+                <Search aria-hidden="true" />
+              </Button>
               <Button
                 variant={actions.selecting ? 'default' : 'outline'}
                 aria-pressed={actions.selecting}
@@ -269,6 +279,15 @@ export function ClientCalendar({
         <WorkoutResultsDrawer clientId={clientId} activities={activities} trainings={trainings} />
         <HabitDrawer />
         <HabitResultsDrawer />
+        {searchingHistory ? (
+          <ExerciseHistoryDialog
+            clientId={clientId}
+            clientName={client.data?.client.name ?? 'The client'}
+            unit={settings.data?.weightUnit ?? 'kg'}
+            initialQuery=""
+            onClose={() => setSearchingHistory(false)}
+          />
+        ) : null}
       </HabitsContext.Provider>
     </CalendarActionsContext.Provider>
   )

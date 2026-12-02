@@ -1,6 +1,6 @@
 import { http, HttpResponse } from 'msw'
 
-import type { ClientDetail, ClientNote, ClientServices, ClientTag } from '@/lib/api'
+import type { ClientDetail, ClientNote, ClientProfileDetails, ClientServices, ClientTag } from '@/lib/api'
 import { API } from './render-app'
 import { server } from './server'
 
@@ -33,6 +33,19 @@ export const AISHA: ClientDetail = {
   services: SERVICES,
 }
 
+export const AISHA_DETAILS: ClientProfileDetails = {
+  email: 'aisha.khan@example.test',
+  profile: {
+    dateOfBirth: '1994-03-14',
+    sex: 'female',
+    heightCm: 162,
+    phone: '+919876543210',
+    address: { line1: 'B-204, Lotus Residency', line2: 'Near Sector 12 market', city: 'Noida', state: 'Uttar Pradesh', pinCode: '201301' },
+  },
+  targets: { calories: 1700, protein: 110, carbs: 180, fat: 55, fibre: 28, steps: 8000, weeklyWorkouts: 4, water: 3000, bodyWeightKg: 62 },
+  currentWeightKg: 68.5,
+}
+
 export const ARCHIVED: ClientDetail = { client: { ...AISHA.client, status: 'archived', compliance: null }, services: SERVICES }
 
 export const TAGS: ClientTag[] = [
@@ -50,7 +63,10 @@ export const note = (over: Partial<ClientNote> & { id: string; body: string }): 
 })
 
 /** Answers the client page's own calls. Returns what the page sent, so a test can check it. */
-export function serveClient(detail: ClientDetail = AISHA, options: { notes?: ClientNote[] } = {}) {
+export function serveClient(
+  detail: ClientDetail = AISHA,
+  options: { notes?: ClientNote[]; details?: ClientProfileDetails | 'unavailable' } = {},
+) {
   const sent: Array<{ method: string; path: string; body: unknown }> = []
   let notes = [...(options.notes ?? [])]
   server.use(
@@ -60,6 +76,15 @@ export function serveClient(detail: ClientDetail = AISHA, options: { notes?: Cli
       const body = (await request.json()) as Partial<ClientServices>
       sent.push({ method: 'PATCH', path: 'services', body })
       return HttpResponse.json({ services: { ...detail.services, ...body } })
+    }),
+    http.get(`${API}/v1/coach/clients/${CLIENT_ID}/details`, () =>
+      options.details === 'unavailable'
+        ? HttpResponse.json({ error: { code: 'NOT_FOUND', message: 'x' } }, { status: 404 })
+        : HttpResponse.json({ details: options.details ?? AISHA_DETAILS }),
+    ),
+    http.patch(`${API}/v1/coach/clients/${CLIENT_ID}/details`, async ({ request }) => {
+      sent.push({ method: 'PATCH', path: 'details', body: await request.json() })
+      return HttpResponse.json({ saved: ['profile'] })
     }),
     http.get(`${API}/v1/coach/coaches`, () => HttpResponse.json({ coaches: [] })),
     http.get(`${API}/v1/coach/tags`, () => HttpResponse.json({ tags: TAGS })),

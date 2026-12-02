@@ -18,6 +18,7 @@ import { registerHabitRoutes } from './routes/habits.ts'
 import { registerClientSummaryRoutes } from './routes/client-summary.ts'
 import { registerClientArchiveRoutes } from './routes/client-archive.ts'
 import { registerClientDetailRoutes } from './routes/client-detail.ts'
+import { registerClientProfileDetailsRoutes } from './routes/client-profile-details.ts'
 import { registerClientExportRoutes } from './routes/client-export.ts'
 import { registerClientNoteRoutes } from './routes/client-notes.ts'
 import { registerClientTagRoutes } from './routes/client-tags.ts'
@@ -36,6 +37,7 @@ import { registerExerciseRoutes } from './routes/exercises.ts'
 import { registerCalendarRoutes } from './routes/calendar.ts'
 import { registerCalendarResultsRoutes } from './routes/calendar-results.ts'
 import { registerCalendarConversationRoutes } from './routes/calendar-conversation.ts'
+import { registerExerciseHistoryRoutes } from './routes/exercise-history.ts'
 import { registerProgramBuilderRoutes } from './routes/program-builder.ts'
 import { registerProgramAssignRoutes } from './routes/program-assign.ts'
 import { registerTeamRoutes } from './routes/team.ts'
@@ -166,6 +168,7 @@ export async function buildApp(deps: Deps): Promise<FastifyInstance> {
   registerClientInvitationRoutes(app, deps)
   registerCoachInvitedClientRoutes(app, deps)
   registerClientServiceRoutes(app, deps)
+  registerClientProfileDetailsRoutes(app, deps)
   registerClientSummaryRoutes(app, deps)
   registerClientCalendarRoutes(app, deps)
   registerHabitRoutes(app, deps)
@@ -181,6 +184,7 @@ export async function buildApp(deps: Deps): Promise<FastifyInstance> {
   registerCalendarRoutes(app, deps)
   registerCalendarResultsRoutes(app, deps)
   registerCalendarConversationRoutes(app, deps)
+  registerExerciseHistoryRoutes(app, deps)
   registerProgramBuilderRoutes(app, deps)
   registerProgramAssignRoutes(app, deps)
 

@@ -56,6 +56,7 @@ Related docs: `CLAUDE.md` (rules for Claude Code), `docs/FITSPHERE_COACH_WEBAPP.
 | [CW-D-42](adr/CW-ADR-042-habits-in-the-calendar.md) | Habits are added from the calendar's hover menu, assigned in a side drawer and shown in the day columns like workouts; the existing calendar design stays (board 02g, D08.2) | 🟡 Proposed | Dec 2026 |
 | [CW-D-43](adr/CW-ADR-043-plan-change-broadcast.md) | A database trigger sends a tiny Realtime Broadcast (`plan:<client id>`, `plan_changed`, version only) when a client's plan version is raised, so an open client app updates at once | 🟡 Proposed | Dec 2026 |
 | [CW-D-44](adr/CW-ADR-044-dashboard-tasks-feed-touchpoints.md) | Dashboard (D09.3): private manual tasks with select and Mark as done; automatic tasks worked out when read ("Program ending soon" only); live feed of finished workouts and logged meals, reactions on workouts only via D07.2; one gym-wide touchpoint goal set by the head coach; no Message button; Needs attention shows clients with every ticked filter; one layout at every width with scrolling cards | 🟡 Proposed | Dec 2026 |
+| [CW-D-45](adr/CW-ADR-045-client-profile-and-targets-on-profile-tab.md) | A coach can read and edit a client's profile details and daily targets on the Profile and settings tab: a narrow read view, and a write function the client repo provides (migration 0023) | 🟡 Proposed | Dec 2026 |
 
 ---
 
@@ -627,6 +628,17 @@ Google Cloud budget alerts are set up from day one.
 **To confirm:** Unnati: the feed using her pairing (O4), "Last contact" (O7); Mudit: `lastDate()`; the owner: the spec's acceptance criteria.
 
 ---
+
+## CW-D-45 · A coach reads and edits a client's profile details and daily targets
+**Status:** 🟡 Proposed (see [CW-ADR-045](adr/CW-ADR-045-client-profile-and-targets-on-profile-tab.md))
+
+**Context:** CW-D-33 keeps the details a coach types when adding a client in the client app only, so the coach cannot see or change them later. The owner chose the compact Profile board (02i | 5) and asked for the Personal details & address and Daily targets cards.
+
+**Proposal:** a narrow read view for one client's details (migration 0023) and a write function the client repo provides; until it exists, only the development stand-in can save. The client's name and email stay read-only.
+
+**Rejected:** the coach API writing the client app's tables; granting the wide `coach_read.client_profiles` view as it is.
+
+**To confirm:** the client repo's answer to Q-059 and its write function; whether the client must agree first.
 
 ---
 

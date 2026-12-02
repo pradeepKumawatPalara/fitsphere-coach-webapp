@@ -75,6 +75,14 @@ CW-ADR-004, CW-ADR-009 (calendar), CW-ADR-010 (data layer), CW-ADR-019 (MVP scop
 
 ## Open points
 
+**Built 2 Dec 2026 on the user's request (D07.4), still 🟡 Proposed.** What was built differs from the proposal above in these ways, each to be confirmed with the business owner:
+
+- **Matching is in the API code, not `pg_trgm`.** The phone stores a workout's exercises as JSON in `app.workouts`, so a trigram index would need a new table or extension first. The API reads the client's latest 1000 logged workouts and applies the board's own rule: every typed word must be inside a word of the name or within 1 typo (2 for words of 6 letters or more). The abbreviations listed above are expanded. Matching and maths are still on the server (decision 1 holds).
+- **One endpoint for the three tabs:** `GET /v1/coach/clients/:clientId/exercise-history?q&exact&tab&limit&offset`. It returns the counts of all three tabs, which the board shows at once, and one page (offset-based) of the tab asked for.
+- **No prescription line or exercise letter** on a result. These come from the plan, and the phone does not yet send which plan item a logged workout came from (same open point as D07.1). The workout title comes from the calendar workout of the same day, paired as in the D07.1 results route.
+- **Metrics use weight × reps sets only.** Timed and bodyweight-only sets are listed but give no best set or 1-rep max (shown as "–").
+- **Not built:** the Playwright test and the blank-search entry point (see "Entry points" below).
+
 - **Is this in the MVP?** It is not listed in `CLAUDE.md` or CW-D-19. The business owner must confirm it is in scope, or defer it.
 - **Epley for 1-rep max:** confirm the formula and that metrics are shown at all (the formula is unreliable above about 10 reps).
 - **Synonym list:** confirm the starting list and who maintains it.

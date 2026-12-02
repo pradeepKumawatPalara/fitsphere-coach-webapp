@@ -17,6 +17,7 @@ export const ERRORS = {
   ALREADY_INVITED: { status: 409, message: 'An invitation to that email is already pending. Resend it instead.' },
   STORAGE_UNAVAILABLE: { status: 503, message: 'Photo upload is not set up yet.' },
   ADD_CLIENT_UNAVAILABLE: { status: 503, message: 'Adding clients is not switched on yet.' },
+  DETAILS_UNAVAILABLE: { status: 503, message: "Changing a client's details is not switched on yet." },
   REASSIGNMENT_REQUIRED: { status: 409, message: 'Choose a new coach for every client first.' },
   CANNOT_DEACTIVATE_HEAD: { status: 409, message: 'Hand over the team to another coach before deactivating the head coach.' },
   INVALID_COACH: { status: 400, message: 'That person cannot take clients.' },

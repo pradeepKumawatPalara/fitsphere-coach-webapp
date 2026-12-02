@@ -53,7 +53,11 @@ function ReactionBar({
   onReact: (kind: ReactionKind) => void
 }) {
   return (
-    <div role="toolbar" aria-label="React to this workout" className="flex flex-wrap gap-1.5">
+    <div
+      role="toolbar"
+      aria-label="React to this workout"
+      className="flex items-center gap-0.5 rounded-full border border-border bg-card px-1.5 py-[0.1875rem] shadow-[0_8px_20px_rgba(0,0,0,0.18)]"
+    >
       {REACTIONS.map(({ kind, label, Icon }) => {
         const r = reactions.find((x) => x.reaction === kind)
         const count = r?.count ?? 0
@@ -68,11 +72,11 @@ function ReactionBar({
             title={who ? `${label}: ${who}` : label}
             onClick={() => onReact(kind)}
             className={cn(
-              'inline-flex h-8 min-w-8 items-center justify-center gap-1 rounded-full border px-2 text-xs font-extrabold focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-60',
-              r?.mine ? 'border-primary bg-accent text-accent-foreground' : 'border-border bg-card text-foreground',
+              'inline-flex h-8 min-w-8 items-center justify-center gap-1 rounded-full px-1.5 text-xs font-extrabold focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-60',
+              r?.mine ? 'bg-accent text-accent-foreground' : 'text-foreground hover:bg-field',
             )}
           >
-            <Icon className="size-4" aria-hidden="true" />
+            <Icon className="size-[1.0625rem]" aria-hidden="true" />
             {count > 0 ? count : null}
           </button>
         )
@@ -246,14 +250,16 @@ export function WorkoutConversation({
   return (
     <>
       <section aria-label="Conversation" className="flex flex-col gap-3 px-[1.375rem] pb-4">
-        {thread.data ? (
-          <ReactionBar
-            reactions={thread.data.reactions}
-            busy={react.isPending}
-            onReact={(kind) => react.mutate(kind)}
-          />
-        ) : null}
-        <h3 className="m-0 mt-1.5 text-base font-extrabold">Conversation</h3>
+        <div className="mt-1.5 flex items-center justify-between gap-3">
+          <h3 className="m-0 text-base font-extrabold">Conversation</h3>
+          {thread.data ? (
+            <ReactionBar
+              reactions={thread.data.reactions}
+              busy={react.isPending}
+              onReact={(kind) => react.mutate(kind)}
+            />
+          ) : null}
+        </div>
         {thread.isPending ? (
           <div role="status" aria-live="polite" className="flex flex-col gap-2">
             <span className="sr-only">Loading conversation</span>

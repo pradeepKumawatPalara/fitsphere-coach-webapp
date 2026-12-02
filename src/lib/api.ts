@@ -90,6 +90,8 @@ export type ClientListItem = {
   referredBy?: string | null
   coach: { userId: string; displayName: string | null; email: string } | null
   tags: Array<{ id: string; name: string }>
+  /** Time of the latest coach touchpoint action (calendar, lifestyle, comment, reaction); null when none yet. Optional so older fixtures still type. */
+  lastContactAt?: string | null
   /** null for an archived client. */
   compliance: ClientCompliance | null
   needs: NeedKey[]
@@ -225,6 +227,36 @@ export type ClientInviteResult = { invitation: ClientInvitation; delivery: 'link
 export type ClientTag = { id: string; name: string; clientCount: number }
 /** One client for the client page (GET /v1/coach/clients/:id): the list row plus the coaching services. */
 export type ClientDetail = { client: ClientListItem; services: ClientServices }
+
+/** A client's profile details and daily targets (CW-ADR-045, Proposed). Height in cm, weights in kg; null = not set. */
+export type ClientAddress = { line1: string; line2: string | null; city: string | null; state: string | null; pinCode: string | null }
+export type ClientProfileDetails = {
+  email: string
+  profile: { dateOfBirth: string | null; sex: string | null; heightCm: number | null; phone: string | null; address: ClientAddress | null }
+  targets: {
+    calories: number | null
+    protein: number | null
+    carbs: number | null
+    fat: number | null
+    fibre: number | null
+    steps: number | null
+    weeklyWorkouts: number | null
+    water: number | null
+    bodyWeightKg: number | null
+  }
+  currentWeightKg: number | null
+}
+/** What a coach may change: only the fields given are sent, and only a value, never "empty". */
+export type ClientProfileDetailsPatch = {
+  profile?: {
+    dateOfBirth?: string
+    sex?: string
+    heightCm?: number
+    phone?: string
+    address?: { line1: string; line2?: string; city: string; state: string; pinCode: string }
+  }
+  targets?: Partial<Record<keyof ClientProfileDetails['targets'], number>>
+}
 /** A private coach note about a client (CW-ADR-035). `author` is null when the author has left; `name` when unknown. */
 export type ClientNote = {
   id: string
@@ -418,6 +450,37 @@ export type WorkoutResults = {
     }>
   }
 }
+
+/** Search of what a client logged (GET /v1/coach/clients/:id/exercise-history, D07.4, board 02c). One call gives the counts of the three tabs and the page of the tab asked for. */
+export type ExerciseHistoryTab = 'exercises' | 'workouts' | 'metrics'
+export type HistorySet = { reps: number | null; weightGrams: number | null; seconds: number | null }
+export type HistoryExercise = {
+  day: string
+  workoutTitle: string | null
+  name: string
+  sets: HistorySet[]
+  /** The set with the highest estimated 1-rep max, when the exercise had more than one set. */
+  bestSetIndex: number | null
+}
+export type HistoryWorkout = { day: string; title: string | null; names: string[] }
+export type HistoryMetric = {
+  name: string
+  sessions: number
+  firstDay: string
+  lastDay: string
+  bestSet: { weightGrams: number; reps: number; day: string } | null
+  estimatedOneRepMaxGrams: number | null
+  topWeightFirstGrams: number | null
+  topWeightLastGrams: number | null
+}
+export type ExerciseHistoryPage = {
+  counts: Record<ExerciseHistoryTab, number>
+  hasMore: boolean
+} & (
+  | { tab: 'exercises'; items: HistoryExercise[] }
+  | { tab: 'workouts'; items: HistoryWorkout[] }
+  | { tab: 'metrics'; items: HistoryMetric[] }
+)
 
 /** The conversation on one calendar workout (GET /v1/coach/clients/:id/calendar/:itemId/conversation). A private note is seen by coaches only. */
 export type ReactionKind = 'thumbs_up' | 'thumbs_down' | 'strong' | 'fire' | 'love' | 'celebrate'

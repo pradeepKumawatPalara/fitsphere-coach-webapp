@@ -4,6 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  History,
   Link2,
   MoveRight,
   Pencil,
@@ -33,6 +34,7 @@ import { cn } from '@/lib/utils'
 import { useCalendarActions } from './calendar-actions-context'
 import { dayDiff, mondayOf } from './calendar-weeks'
 import { EntryDayDialog } from './entry-menu'
+import { ExerciseHistoryDialog } from './exercise-history-dialog'
 import { loggedSetText, pairExercises, type LoggedExercise } from './workout-results'
 import { WorkoutConversation } from './workout-conversation'
 
@@ -41,7 +43,7 @@ import { WorkoutConversation } from './workout-conversation'
 // coach's note, the warm-up, each exercise with the plan and the sets the client logged against it, the client's
 // own note, and the cool-down. It only reads: the workout is edited in the add/edit drawer (Edit closes this one and
 // opens that one). The conversation, reactions and composer at the foot are workout-conversation.tsx (D07.2). Not here yet:
-// the exercise history icon (D07.4). The client's video is not in the data the phone sends yet.
+// the client's video is not in the data the phone sends yet.
 
 const longDate = (day: string) =>
   new Date(`${day}T00:00:00Z`)
@@ -147,6 +149,7 @@ function ExerciseBlock({
   hasLog,
   unit,
   clientName,
+  onHistory,
 }: {
   exercise: WorkoutExercise
   next: WorkoutExercise | undefined
@@ -154,6 +157,7 @@ function ExerciseBlock({
   hasLog: boolean
   unit: 'kg' | 'lb'
   clientName: string
+  onHistory: (name: string) => void
 }) {
   const planned = exercise.sets.length
   const done = logged ? logged.sets.length : 0
@@ -173,6 +177,14 @@ function ExerciseBlock({
             {exercise.supersetWithNext && next ? ` · superset with ${next.label}` : ''}
           </p>
         </div>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={`History of ${exercise.exercise.name}`}
+          onClick={() => onHistory(exercise.exercise.name)}
+        >
+          <History aria-hidden="true" />
+        </Button>
         {hasLog && planned > 0 ? (
           done >= planned ? (
             <span
@@ -214,11 +226,13 @@ function Body({
   results,
   unit,
   clientName,
+  onHistory,
 }: {
   plan: WorkoutContent
   results: WorkoutResults
   unit: 'kg' | 'lb'
   clientName: string
+  onHistory: (name: string) => void
 }) {
   const logged = results.logged
   const { pairs, extra } = pairExercises(plan.exercises, logged?.exercises ?? [])
@@ -253,6 +267,7 @@ function Body({
               hasLog={logged !== null}
               unit={unit}
               clientName={clientName}
+              onHistory={onHistory}
             />
           ))}
         </ul>
@@ -267,7 +282,17 @@ function Body({
           <ul className="m-0 list-none p-0">
             {extra.map((e, i) => (
               <li key={`${e.name}-${i}`} className="flex flex-col gap-2.5 border-t border-border py-3.5">
-                <b className="text-[0.9375rem] break-words">{e.name}</b>
+                <span className="flex items-center gap-2.5">
+                  <b className="min-w-0 flex-1 text-[0.9375rem] break-words">{e.name}</b>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={`History of ${e.name}`}
+                    onClick={() => onHistory(e.name)}
+                  >
+                    <History aria-hidden="true" />
+                  </Button>
+                </span>
                 <SetCells planned={0} logged={e.sets} unit={unit} hasLog />
                 {e.note ? (
                   <p className="m-0 rounded-[0.625rem] bg-field px-2.5 py-2 text-[0.8125rem]">
@@ -313,6 +338,8 @@ export function WorkoutResultsDrawer({
   const settings = useSettings()
   const client = useClient(clientId)
   const [moving, setMoving] = useState<CalendarActivity | null>(null)
+  // the exercise whose history is open (its name is typed into the search), or null
+  const [history, setHistory] = useState<string | null>(null)
   const id = resultsId
   const unit = settings.data?.weightUnit ?? 'kg'
   const clientName = client.data?.client.name ?? 'The client'
@@ -473,7 +500,13 @@ export function WorkoutResultsDrawer({
             </div>
           ) : item.data && results.data ? (
             item.data.content.kind === 'workout' ? (
-              <Body plan={item.data.content} results={results.data} unit={unit} clientName={clientName} />
+              <Body
+                plan={item.data.content}
+                results={results.data}
+                unit={unit}
+                clientName={clientName}
+                onHistory={setHistory}
+              />
             ) : (
               <p className="m-0 px-[1.375rem] py-4 text-sm text-muted-foreground">This is a rest day.</p>
             )
@@ -485,6 +518,15 @@ export function WorkoutResultsDrawer({
           ) : null}
         </SheetContent>
       </Sheet>
+      {history !== null ? (
+        <ExerciseHistoryDialog
+          clientId={clientId}
+          clientName={clientName}
+          unit={unit}
+          initialQuery={history}
+          onClose={() => setHistory(null)}
+        />
+      ) : null}
       {moving ? (
         <EntryDayDialog
           activity={moving}

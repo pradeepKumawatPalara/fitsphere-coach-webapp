@@ -43,7 +43,7 @@ const addressSchema = z
     return given === 0 ? a.line2 === undefined : given === 4
   })
 
-const profileSchema = z.strictObject({
+export const profileSchema = z.strictObject({
   dateOfBirth: optional(z.iso.date().refine((d) => isAdult(d), 'Must be 18 or older.')),
   sex: optional(z.enum(SEXES)),
   heightCm: integer(50, 300),
@@ -58,7 +58,7 @@ const profileSchema = z.strictObject({
   address: optional(addressSchema),
 })
 
-const targetsSchema = z.strictObject({
+export const targetsSchema = z.strictObject({
   calories: integer(0, 10000),
   protein: integer(0, 500),
   carbs: integer(0, 1000),

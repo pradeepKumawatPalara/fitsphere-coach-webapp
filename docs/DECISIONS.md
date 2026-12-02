@@ -54,6 +54,7 @@ Related docs: `CLAUDE.md` (rules for Claude Code), `docs/FITSPHERE_COACH_WEBAPP.
 | [CW-D-40](adr/CW-ADR-040-client-workouts-read-function.md) | The client app reads coach plans only through `client_workouts_v1` and `client_plan_version_v1` (replaces CW-ADR-037 decision 7 and open point 1; asks C5, C8) | 🟡 Proposed | Dec 2026 |
 | [CW-D-41](adr/CW-ADR-041-client-visibility-window.md) | The program's "Show past workouts" and "Show upcoming" settings limit what `client_workouts_v1` returns (D06.4); the most generous active program wins, null is all | 🟡 Proposed | Dec 2026 |
 | [CW-D-42](adr/CW-ADR-042-habits-in-the-calendar.md) | Habits are added from the calendar's hover menu, assigned in a side drawer and shown in the day columns like workouts; the existing calendar design stays (board 02g, D08.2) | 🟡 Proposed | Dec 2026 |
+| [CW-D-43](adr/CW-ADR-043-plan-change-broadcast.md) | A database trigger sends a tiny Realtime Broadcast (`plan:<client id>`, `plan_changed`, version only) when a client's plan version is raised, so an open client app updates at once | 🟡 Proposed | Dec 2026 |
 
 ---
 
@@ -611,3 +612,14 @@ Google Cloud budget alerts are set up from day one.
 ```
 
 Also add a row to the Summary table.
+
+## CW-D-43 · Tell the client app at once when its plan changes
+**Status:** 🟡 Proposed (see [CW-ADR-043](adr/CW-ADR-043-plan-change-broadcast.md))
+
+**Context:** a published workout reached the phone only after a refresh.
+
+**Proposal:** a trigger on the plan version sends a Realtime Broadcast message with only the version number on the client's own private channel; the phone then re-checks as it does today (option A, chosen 2 Dec 2026).
+
+**Rejected:** push notification for now; sending the workout in the message.
+
+**To confirm:** Realtime enabled on the project; the client team's subscription; push for closed apps later.

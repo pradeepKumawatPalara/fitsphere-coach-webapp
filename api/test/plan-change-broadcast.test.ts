@@ -60,4 +60,24 @@ describe('plan change broadcast (CW-D-43)', () => {
     await publishWorkout('2030-01-04')
     expect(Number(await version())).toBe(before + 1)
   })
+
+  it('coach.my_plan_topic() gives a signed-in client their own channel, and nothing for anyone else', async () => {
+    // a stand-in for Supabase's auth.uid(): the signed-in user's id, taken from a test setting
+    await q('create schema if not exists auth')
+    await q(`create or replace function auth.uid() returns uuid language sql stable
+             as $$ select nullif(current_setting('test.uid', true), '')::uuid $$`)
+    const subjectA = '11111111-1111-4111-8111-111111111111'
+    const subjectB = '22222222-2222-4222-8222-222222222222'
+    const a = await h.seedUser(subjectA, 'a@example.test')
+    const b = await h.seedUser(subjectB, 'b@example.test')
+    const topic = async (uid: string) => {
+      await q(`select set_config('test.uid', $1, false)`, [uid])
+      return only(await q<{ t: string | null }>('select coach.my_plan_topic() t')).t
+    }
+    expect(await topic(subjectA)).toBe(`plan:${a}`)
+    expect(await topic(subjectB)).toBe(`plan:${b}`)
+    // someone with no app.users row, and nobody signed in
+    expect(await topic('33333333-3333-4333-8333-333333333333')).toBeNull()
+    expect(await topic('')).toBeNull()
+  })
 })

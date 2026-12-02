@@ -54,6 +54,7 @@ Related docs: `CLAUDE.md` (rules for Claude Code), `docs/FITSPHERE_COACH_WEBAPP.
 | [CW-D-40](adr/CW-ADR-040-client-workouts-read-function.md) | The client app reads coach plans only through `client_workouts_v1` and `client_plan_version_v1` (replaces CW-ADR-037 decision 7 and open point 1; asks C5, C8) | 🟡 Proposed | Dec 2026 |
 | [CW-D-41](adr/CW-ADR-041-client-visibility-window.md) | The program's "Show past workouts" and "Show upcoming" settings limit what `client_workouts_v1` returns (D06.4); the most generous active program wins, null is all | 🟡 Proposed | Dec 2026 |
 | [CW-D-42](adr/CW-ADR-042-habits-in-the-calendar.md) | Habits are added from the calendar's hover menu, assigned in a side drawer and shown in the day columns like workouts; the existing calendar design stays (board 02g, D08.2) | 🟡 Proposed | Dec 2026 |
+| [CW-D-43](adr/CW-ADR-043-plan-change-broadcast.md) | A database trigger sends a tiny Realtime Broadcast (`plan:<client id>`, `plan_changed`, version only) when a client's plan version is raised, so an open client app updates at once | 🟡 Proposed | Dec 2026 |
 | [CW-D-44](adr/CW-ADR-044-dashboard-tasks-feed-touchpoints.md) | Dashboard (D09.3): private manual tasks with select and Mark as done; automatic tasks worked out when read ("Program ending soon" only); live feed of finished workouts and logged meals, reactions on workouts only via D07.2; one gym-wide touchpoint goal set by the head coach; no Message button; Needs attention shows clients with every ticked filter; one layout at every width with scrolling cards | 🟡 Proposed | Dec 2026 |
 
 ---
@@ -597,6 +598,19 @@ Google Cloud budget alerts are set up from day one.
 
 ---
 
+## CW-D-43 · Tell the client app at once when its plan changes
+**Status:** 🟡 Proposed (see [CW-ADR-043](adr/CW-ADR-043-plan-change-broadcast.md))
+
+**Context:** a published workout reached the phone only after a refresh.
+
+**Proposal:** a trigger on the plan version sends a Realtime Broadcast message with only the version number on the client's own private channel; the phone then re-checks as it does today (option A, chosen 2 Dec 2026).
+
+**Rejected:** push notification for now; sending the workout in the message.
+
+**To confirm:** Realtime enabled on the project; the client team's subscription; push for closed apps later.
+
+---
+
 ## CW-D-44 · Dashboard: tasks, live feed, touchpoint goal and card layout
 **Status:** 🟡 Proposed (see [CW-ADR-044](adr/CW-ADR-044-dashboard-tasks-feed-touchpoints.md))
 
@@ -608,7 +622,7 @@ Google Cloud budget alerts are set up from day one.
 
 **Rejected:** stored automatic tasks (a job or Programs code would keep them in step and they could go stale); more automatic tasks for the MVP; a goal per coach or client; a client picker in the feed; chat from the touchpoints card.
 
-**Consequences:** migration 0023 (`coach_tasks.source_key`) for "Program ending soon", applied to the shared database only after the 0021 checksum mismatch there is fixed; the Programs tab is asked to export `lastDate()`. Architect note: a done time saved on the calendar item would score higher than the pairing for the feed's workout time, but that table belongs to the Clients tab.
+**Consequences:** no migration: a marked-done automatic task is a hidden row using the existing `coach_tasks.automatic` column; `lastDate()` in the Programs tab is exported (no behaviour change) so its end-day rule is reused. Architect note: a done time saved on the calendar item would score higher than the pairing for the feed's workout time, but that table belongs to the Clients tab.
 
 **To confirm:** Unnati: the feed using her pairing (O4), "Last contact" (O7); Mudit: `lastDate()`; the owner: the spec's acceptance criteria.
 

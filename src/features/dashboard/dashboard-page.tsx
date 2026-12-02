@@ -55,7 +55,7 @@ export function DashboardPage({ team }: Props) {
           <TouchpointsCard scope={scope} isHead={isHead} />
         </div>
         <div className="flex min-w-0 flex-col gap-4">
-          <TodoCard timeZone={timeZone} />
+          <TodoCard timeZone={timeZone} coaches={coaches} />
           <LiveFeedCard scope={scope} timeZone={timeZone} />
         </div>
       </div>

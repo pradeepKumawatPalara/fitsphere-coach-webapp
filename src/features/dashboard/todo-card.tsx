@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { Link } from '@tanstack/react-router'
 import { MoreHorizontal, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 
@@ -21,16 +22,18 @@ import { useAddTask, useDeleteTask, useSetTaskStatus, useTasks, type TaskStatus 
 
 // "Today's to-do" (design Main2, board "01b" D; spec docs/specs/D09.3-dashboard-tasks-feed-touchpoints.md 5.1).
 // Ticking a row selects it; "Mark as done" then moves every selected task to Done (and "Move back to To do"
-// the other way). Each task belongs to the person who added it.
+// the other way). Each manual task belongs to the person who added it. Automatic tasks ("Program ending soon", spec
+// 5.2) come first, carry an "Automatic" pill and a link to the client's calendar, and have no Edit or Delete; the
+// "Showing" switcher narrows them.
 
 const UNDO_MS = 10_000
 
-export function TodoCard({ timeZone }: { timeZone: string }) {
+export function TodoCard({ timeZone, coaches = [] }: { timeZone: string; coaches?: string[] }) {
   const [tab, setTab] = useState<TaskStatus>('todo')
   const [selected, setSelected] = useState<string[]>([])
   const [editing, setEditing] = useState<DashboardTask | null | undefined>(undefined)
-  const todo = useTasks('todo')
-  const done = useTasks('done')
+  const todo = useTasks('todo', coaches)
+  const done = useTasks('done', coaches)
   const list = tab === 'todo' ? todo : done
   const setStatus = useSetTaskStatus()
   const remove = useDeleteTask()
@@ -223,6 +226,7 @@ function TaskRow({ task, today, timeZone, checked, onToggle, onEdit, onDelete }:
       ? `Done ${shortDate(dayIn(new Date(task.doneAt), timeZone))}`
       : dueLine(task.dueDate, today)
   const overdue = task.status === 'todo' && task.dueDate !== null && task.dueDate < today
+  const automatic = task.kind !== 'manual'
   return (
     <li className="flex items-start gap-3 border-t border-border py-3 first:border-t-0">
       <input
@@ -242,7 +246,8 @@ function TaskRow({ task, today, timeZone, checked, onToggle, onEdit, onDelete }:
           {task.text}
         </p>
         <div className="mt-1 flex flex-wrap items-center gap-2">
-          {task.client ? (
+          {automatic ? <ClientPill pill={{ kind: 'warn', label: 'Automatic' }} /> : null}
+          {task.client && !automatic ? (
             <ClientPill pill={{ kind: 'review', label: task.client.name ?? 'Unnamed client' }} />
           ) : null}
           {task.formerClient ? <ClientPill pill={{ kind: 'none', label: 'Former client' }} /> : null}
@@ -251,26 +256,38 @@ function TaskRow({ task, today, timeZone, checked, onToggle, onEdit, onDelete }:
               {when}
             </span>
           ) : null}
+          {automatic && task.client ? (
+            <Link
+              to="/clients/$clientId/calendar"
+              params={{ clientId: task.client.userId }}
+              aria-label={`Open ${task.client.name ?? 'the client'}'s calendar`}
+              className="rounded-md text-xs font-bold text-accent-text hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+            >
+              Open calendar
+            </Link>
+          ) : null}
         </div>
       </div>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="flex-none rounded-xl text-muted-foreground"
-            aria-label={`More for task: ${task.text}`}
-          >
-            <MoreHorizontal aria-hidden="true" className="size-[1.125rem]" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="min-w-40">
-          <DropdownMenuItem onSelect={onEdit}>Edit</DropdownMenuItem>
-          <DropdownMenuItem className="text-danger-text" onSelect={onDelete}>
-            Delete
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      {automatic ? null : (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="flex-none rounded-xl text-muted-foreground"
+              aria-label={`More for task: ${task.text}`}
+            >
+              <MoreHorizontal aria-hidden="true" className="size-[1.125rem]" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="min-w-40">
+            <DropdownMenuItem onSelect={onEdit}>Edit</DropdownMenuItem>
+            <DropdownMenuItem className="text-danger-text" onSelect={onDelete}>
+              Delete
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
     </li>
   )
 }

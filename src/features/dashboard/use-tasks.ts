@@ -15,13 +15,15 @@ export const TASK_PAGE_SIZE = 20
 const TASKS = ['dashboard', 'tasks'] as const
 const URL_BASE = '/v1/coach/dashboard/tasks'
 
-export function useTasks(status: TaskStatus) {
+/** The person's tasks; `coaches` (the "Showing" switcher) narrows only the automatic ones. */
+export function useTasks(status: TaskStatus, coaches: string[] = []) {
   const api = useApi()
   return useInfiniteQuery({
-    queryKey: [...TASKS, status],
+    queryKey: [...TASKS, status, coaches],
     initialPageParam: 0,
     queryFn: ({ pageParam }) => {
       const qs = new URLSearchParams({ status, limit: String(TASK_PAGE_SIZE), offset: String(pageParam) })
+      if (coaches.length > 0) qs.set('coaches', coaches.join(','))
       return api.get<DashboardTaskPage>(`${URL_BASE}?${qs.toString()}`)
     },
     getNextPageParam: (last, all) => {

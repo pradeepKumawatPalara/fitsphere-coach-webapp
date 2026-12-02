@@ -40,7 +40,7 @@ A cannot go stale (a task disappears the moment its cause is fixed) and needs no
 
 1. **Manual tasks** live in `coach.coach_tasks` and belong to the person who added them; nobody else sees or changes them, the head coach included. Text 1 to 300 characters, optional due date and client (an active client the person can see).
 2. **Ticking selects**: one or more ticked tasks show a bar with **Mark as done** (or **Move back to To do** in Done). Each manual task has **Edit** and **Delete** (with Undo). Done keeps the last 7 days. Tasks are not touchpoints and write no audit row.
-3. **Automatic tasks** follow option 1A. The MVP has one: **"Program ending soon"**, for an active **Standard** program whose last day (the Programs tab's `lastDate()`) is within **7 days** with no next program; never for **Live** programs. Marking it done hides it for that person for that training (a done row with a `source_key`, migration 0023). It is **not** a Needs-attention alert (this replaces CW-ADR-039, C3).
+3. **Automatic tasks** follow option 1A. The MVP has one: **"Program ending soon"**, for an active **Standard** program whose last day (the Programs tab's `lastDate()`) is within **7 days** with no next program; never for **Live** programs. Marking it done hides it for that person for that training: a hidden done row in `coach.coach_tasks` using its existing `automatic` column, with the key as its text (no new column). It is **not** a Needs-attention alert (this replaces CW-ADR-039, C3).
 4. The **Live feed** shows workouts clients finished and meals they logged in the last 7 days, newest first, 10 at a time on a cursor; it follows the "Showing" switcher and the header search; a Type filter picks Everything, Workouts or Meals. A workout's time follows option 2A.
 5. **Reactions only on feed workouts**, all six the database allows, through the Clients tab's conversation feature (D07.2), which writes the touchpoint (`reaction.add`). Meals take no reactions.
 6. **One weekly touchpoint goal for the whole gym** (0 to 50; 0 = no goal) and the day the week starts, **changed only by the head coach**, audited as `gym.settings` (not a touchpoint).
@@ -67,8 +67,8 @@ A cannot go stale (a task disappears the moment its cause is fixed) and needs no
 
 ## Consequences
 
-- One migration, **0023** (`coach_tasks.source_key` and a unique index), for "Program ending soon"; it can be applied to the shared database only after the `0021` checksum mismatch there is fixed (applied with Windows line endings).
-- The Programs tab is asked to export `lastDate()`; until it does, "Program ending soon" is not built.
+- **No migration**: a marked-done automatic task reuses `coach_tasks.automatic` (decided 2 Dec 2026), so nothing waits on the `0021` checksum fix of the shared database. Manual-task queries filter `automatic = false`.
+- `lastDate()` in `api/src/routes/program-assign.ts` is exported (one word, no behaviour change; Dashboard owner's OK, Mudit told) so the Dashboard reuses the Programs tab's end-day rule.
 - D09.2 behaviour changes: combined filters now mean "every"; its tests were updated (REQ-013).
 - If the pairing rule in `calendar-results.ts` changes, the feed's query must change with it (both cite each other).
 

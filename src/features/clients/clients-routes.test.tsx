@@ -7,7 +7,7 @@ import { CLIENT_ID, serveClient } from '@/test/client-fixtures'
 import { headCoach, mockMe, renderApp } from '@/test/render-app'
 
 const emptyCalendar = () =>
-  serveCalendarApi({ from: '2026-11-09', to: '2026-12-06', today: '2026-11-27', timeZone: 'Asia/Kolkata', activities: [], trainings: [] })
+  serveCalendarApi({ from: '2026-11-09', to: '2026-12-06', today: '2026-11-27', timeZone: 'Asia/Kolkata', visibleFrom: null, visibleTo: null, activities: [], trainings: [] })
 
 const signedIn = () => createFakeAuth({ accessToken: 'token', email: 'head@example.test' })
 

@@ -16,9 +16,10 @@ import { PickDayDialog } from './pick-day-dialog'
 
 // The toolbar of one entry (task D06.3): Edit, Publish, Discard changes, Copy (for Paste), Copy to…, Move to…, Delete. It shows on hover
 // and on keyboard focus, and always on a touch screen. "Move to…" and "Copy to…" ask for a day, so moving never
-// needs a drag (WCAG 2.2: a non-drag alternative). A workout the client finished can only be copied.
+// needs a drag (WCAG 2.2: a non-drag alternative). A workout the client finished can be edited, published and
+// copied, but not moved or deleted.
 
-function EntryDayDialog({
+export function EntryDayDialog({
   activity,
   mode,
   onClose,
@@ -54,8 +55,9 @@ export function EntryMenu({
 }) {
   const { copy, remove, publish, discard } = useCalendarActions()
   const [dialog, setDialog] = useState<'move' | 'copy' | null>(null)
+  // A finished workout can be edited and published again, but not moved or deleted (CW-ADR-037, point 8).
   const locked = activity.status === 'done'
-  const editable = !locked && (activity.type === 'workout' || activity.type === 'rest')
+  const editable = activity.type === 'workout' || activity.type === 'rest'
   return (
     <>
       <DropdownMenu>

@@ -16,6 +16,8 @@ import {
 import { DayAddMenu } from './day-add-menu'
 import { EntryForm } from './entry-form'
 import { EntryMenu } from './entry-menu'
+import { HabitCard } from './habit-card'
+import { useHabits } from './habits-context'
 import { PickDayDialog } from './pick-day-dialog'
 
 // One day of the client calendar and the cards in it (board "02a · Client calendar | 2"), with the add menu of
@@ -129,7 +131,7 @@ function ActivityCard({
   isToday: boolean
   isPast: boolean
 }) {
-  const { edit, selecting, selected, toggle } = useCalendarActions()
+  const { edit, openWorkout, openResults, selecting, selected, toggle } = useCalendarActions()
   const [editing, setEditing] = useState(false)
   const label =
     activity.title ??
@@ -140,17 +142,13 @@ function ActivityCard({
         : activity.type === 'workout'
           ? 'Workout'
           : 'Target')
-  if (editing && (activity.type === 'workout' || activity.type === 'rest'))
+  // A rest day is a note, so it edits in place; a workout edits in the side drawer (see workout-drawer.tsx).
+  if (editing && activity.type === 'rest')
     return (
       <EntryForm
-        kind={activity.type}
+        kind="rest"
         initial={{ title: activity.title ?? '', note: activity.coachNote ?? '' }}
-        onSave={(v) =>
-          edit(activity.id, {
-            ...(activity.type === 'workout' ? { title: v.title || null } : {}),
-            coachNote: v.note || null,
-          })
-        }
+        onSave={(v) => edit(activity.id, { coachNote: v.note || null })}
         onCancel={() => setEditing(false)}
       />
     )
@@ -165,7 +163,11 @@ function ActivityCard({
       />
     </label>
   ) : (
-    <EntryMenu activity={activity} label={label} onEdit={() => setEditing(true)} />
+    <EntryMenu
+      activity={activity}
+      label={label}
+      onEdit={() => (activity.type === 'workout' ? openWorkout({ kind: 'edit', activity }) : setEditing(true))}
+    />
   )
   if (activity.type === 'rest')
     return (
@@ -195,9 +197,17 @@ function ActivityCard({
     <article
       className={cn(
         'group/entry relative flex flex-col gap-2 rounded-2xl border bg-background p-2.5',
+        isWorkout && !selecting && 'cursor-pointer',
         border,
       )}
       aria-label={`${heading}, ${activity.status}`}
+      // Clicking anywhere on a workout opens its page (board 02c); the name is a button for the keyboard, and the
+      // card's own buttons (its menu, a checkbox) keep their own click.
+      onClick={(event) => {
+        if (!isWorkout || selecting) return
+        if ((event.target as HTMLElement).closest('button, a, input, label, [role="menu"]')) return
+        openResults(activity.id)
+      }}
     >
       {menu}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -206,7 +216,19 @@ function ActivityCard({
             {activity.type === 'meal' ? 'Meal' : 'Target'}
           </span>
         )}
-        <b className="min-w-0 break-words pr-7 text-[0.8125rem]">{heading}</b>
+        {isWorkout && !selecting ? (
+          // The workout's name opens its results drawer (board 02c); a button, so the keyboard can open it too.
+          <button
+            type="button"
+            onClick={() => openResults(activity.id)}
+            aria-label={`Open ${heading}`}
+            className="min-w-0 rounded-sm pr-7 text-left text-[0.8125rem] font-bold break-words hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+          >
+            {heading}
+          </button>
+        ) : (
+          <b className="min-w-0 break-words pr-7 text-[0.8125rem]">{heading}</b>
+        )}
         <StatePill activity={activity} />
         <StatusPill activity={activity} isToday={isToday} isPast={isPast} />
       </div>
@@ -225,9 +247,10 @@ function ActivityCard({
 }
 
 export function CalendarDay({ day }: { day: WeekDay }) {
-  const { add, selecting, selectMany, copyDays } = useCalendarActions()
-  const [adding, setAdding] = useState<'workout' | 'rest' | null>(null)
+  const { add, openWorkout, selecting, selectMany, copyDays } = useCalendarActions()
+  const [adding, setAdding] = useState<'rest' | null>(null)
   const [copying, setCopying] = useState(false)
+  const habits = useHabits().cellsFor(day.day)
   const mark = day.isToday ? 'TODAY' : monthMark(day.day)
   return (
     <div
@@ -290,6 +313,9 @@ export function CalendarDay({ day }: { day: WeekDay }) {
         {day.activities.map((a) => (
           <ActivityCard key={a.id} activity={a} isToday={day.isToday} isPast={day.isPast} />
         ))}
+        {habits.map((cell) => (
+          <HabitCard key={cell.habit.id} cell={cell} />
+        ))}
         {adding ? (
           <EntryForm
             kind={adding}
@@ -304,7 +330,11 @@ export function CalendarDay({ day }: { day: WeekDay }) {
             onCancel={() => setAdding(null)}
           />
         ) : selecting ? null : (
-          <DayAddMenu day={day.day} empty={day.activities.length === 0} onPick={setAdding} />
+          <DayAddMenu
+            day={day.day}
+            empty={day.activities.length === 0 && habits.length === 0}
+            onPick={(kind) => (kind === 'workout' ? openWorkout({ kind: 'new', day: day.day }) : setAdding('rest'))}
+          />
         )}
         {copying ? (
           <PickDayDialog

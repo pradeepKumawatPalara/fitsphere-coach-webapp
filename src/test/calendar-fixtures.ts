@@ -1,6 +1,13 @@
 import { http, HttpResponse } from 'msw'
 
-import type { CalendarActivity, CalendarItem, ClientCalendar } from '@/lib/api'
+import type {
+  CalendarActivity,
+  CalendarItem,
+  ClientCalendar,
+  Habit,
+  HabitEntry,
+  HabitsRange,
+} from '@/lib/api'
 import { CLIENT_ID } from '@/test/client-fixtures'
 import { API } from '@/test/render-app'
 import { server } from '@/test/server'
@@ -10,8 +17,55 @@ import { server } from '@/test/server'
 
 export const ITEMS_URL = `${API}/v1/coach/clients/${CLIENT_ID}/calendar`
 export const OVERVIEW_URL = `${ITEMS_URL}/overview`
+export const HABITS_URL = `${API}/v1/coach/clients/${CLIENT_ID}/habits`
 
-export const activity = (over: Partial<CalendarActivity> & { id: string; day: string }): CalendarActivity => ({
+export const habit = (over: Partial<Habit> & { id: string }): Habit => ({
+  name: 'Water',
+  icon: null,
+  note: null,
+  targetValue: 3,
+  unit: 'litres',
+  tolerance: 0.5,
+  metMin: 2.5,
+  metMax: 3.5,
+  startDate: '2026-11-23',
+  endDate: '2026-12-20',
+  reminderTime: '20:00',
+  repeatRule: 'daily',
+  repeatWeeks: 4,
+  ...over,
+})
+
+/** Serves the habits API from a sample: every habit and entry whose day falls in the range that is asked for. */
+export function serveHabits(
+  sample: { habits: Habit[]; entries: HabitEntry[] } = { habits: [], entries: [] },
+) {
+  const asked: string[] = []
+  server.use(
+    http.get(HABITS_URL, ({ request }) => {
+      const url = new URL(request.url)
+      const from = url.searchParams.get('from') ?? ''
+      const to = url.searchParams.get('to') ?? ''
+      asked.push(url.search)
+      const entries = sample.entries.filter((e) => e.day >= from && e.day <= to)
+      const ids = new Set(entries.map((e) => e.habitId))
+      const body: HabitsRange = {
+        from,
+        to,
+        today: '2026-11-27',
+        timeZone: 'Asia/Kolkata',
+        habits: sample.habits.filter((h) => ids.has(h.id)),
+        entries,
+      }
+      return HttpResponse.json(body)
+    }),
+  )
+  return asked
+}
+
+export const activity = (
+  over: Partial<CalendarActivity> & { id: string; day: string },
+): CalendarActivity => ({
   type: 'workout',
   position: 0,
   title: null,
@@ -29,8 +83,19 @@ export const activity = (over: Partial<CalendarActivity> & { id: string; day: st
 export function toItems(activities: CalendarActivity[]): CalendarItem[] {
   return activities.flatMap((a): CalendarItem[] => {
     if (a.type !== 'workout' && a.type !== 'rest') return []
-    const common = { id: a.id, day: a.day, position: a.position, status: a.status, state: a.state, deleted: false, updatedAt: '2026-11-27T00:00:00.000Z' }
-    if (a.type === 'rest') return [{ ...common, type: 'rest', title: 'Rest day', content: { kind: 'rest', coachNote: a.coachNote } }]
+    const common = {
+      id: a.id,
+      day: a.day,
+      position: a.position,
+      status: a.status,
+      state: a.state,
+      deleted: false,
+      updatedAt: '2026-11-27T00:00:00.000Z',
+    }
+    if (a.type === 'rest')
+      return [
+        { ...common, type: 'rest', title: 'Rest day', content: { kind: 'rest', coachNote: a.coachNote } },
+      ]
     return [
       {
         ...common,
@@ -46,7 +111,14 @@ export function toItems(activities: CalendarActivity[]): CalendarItem[] {
             position,
             label: e.label ?? 'A',
             block: e.block,
-            exercise: { code: 'x', customId: null, name: e.name, logType: null, equipment: null, videoUrl: null },
+            exercise: {
+              code: 'x',
+              customId: null,
+              name: e.name,
+              logType: null,
+              equipment: null,
+              videoUrl: null,
+            },
             pattern: null,
             supersetGroup: e.supersetGroup,
             supersetWithNext: false,
@@ -79,5 +151,6 @@ export function serveCalendarApi(calendar: ClientCalendar) {
     }),
     http.get(ITEMS_URL, () => HttpResponse.json({ items: toItems(calendar.activities) })),
   )
+  serveHabits() // no habits unless a test serves some after this
   return asked
 }

@@ -1,9 +1,11 @@
-import { BedDouble, ClipboardPaste, Dumbbell, FileCheck2 } from 'lucide-react'
+import { BedDouble, ClipboardPaste, Droplet, Dumbbell, FileCheck2 } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import { useCalendarActions } from './calendar-actions-context'
+import { useHabits } from './habits-context'
 
-// "Add to this day" (board "02d · Adding to an empty day", step 1): Workout, Rest day, Program, Paste. It shows
+// "Add to this day" (board "02d · Adding to an empty day", step 1, with "Habit" from board "02g · Habit · 1"):
+// Workout, Rest day, Habit, Program, Paste. It shows
 // when the pointer or the keyboard is on the day, and always on a touch screen where there is no hover. Program
 // is switched off until programs can be assigned (D09.1); Paste until something has been copied.
 
@@ -20,6 +22,7 @@ export function DayAddMenu({
   onPick: (kind: 'workout' | 'rest') => void
 }) {
   const { clipboard, paste } = useCalendarActions()
+  const { openHabit } = useHabits()
   return (
     <div
       role="menu"
@@ -46,6 +49,15 @@ export function DayAddMenu({
         type="button"
         role="menuitem"
         className={option}
+        onClick={() => openHabit({ kind: 'new', day })}
+      >
+        <Droplet className="size-5" aria-hidden="true" />
+        Habit
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        className={option}
         disabled
         title="Assigning a program comes later"
       >
@@ -55,7 +67,7 @@ export function DayAddMenu({
       <button
         type="button"
         role="menuitem"
-        className={option}
+        className={cn(option, 'col-span-2 flex-row justify-center gap-2')}
         disabled={!clipboard}
         title={clipboard ? `Paste ${clipboard.title}` : 'Copy a workout first'}
         onClick={() => void paste(day)}

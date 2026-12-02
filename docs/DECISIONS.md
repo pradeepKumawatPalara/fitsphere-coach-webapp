@@ -52,6 +52,8 @@ Related docs: `CLAUDE.md` (rules for Claude Code), `docs/FITSPHERE_COACH_WEBAPP.
 | [CW-D-38](adr/CW-ADR-038-assign-and-sync.md) | Assign programs (published at once, Replace or Keep both); program edits sent by Publish changes to future, not done, not hand-changed days; Remove keeps the past (Programs slice P4) | 🟡 Proposed | Dec 2026 |
 | [CW-D-39](adr/CW-ADR-039-needs-attention-alert-rules-and-snooze.md) | Needs-attention alert rules (CQ-31), snooze and the "Showing" switcher (task D09.2); rules approved by the product owner as relayed by the user | 🟡 Proposed | Dec 2026 |
 | [CW-D-40](adr/CW-ADR-040-client-workouts-read-function.md) | The client app reads coach plans only through `client_workouts_v1` and `client_plan_version_v1` (replaces CW-ADR-037 decision 7 and open point 1; asks C5, C8) | 🟡 Proposed | Dec 2026 |
+| [CW-D-41](adr/CW-ADR-041-client-visibility-window.md) | The program's "Show past workouts" and "Show upcoming" settings limit what `client_workouts_v1` returns (D06.4); the most generous active program wins, null is all | 🟡 Proposed | Dec 2026 |
+| [CW-D-42](adr/CW-ADR-042-habits-in-the-calendar.md) | Habits are added from the calendar's hover menu, assigned in a side drawer and shown in the day columns like workouts; the existing calendar design stays (board 02g, D08.2) | 🟡 Proposed | Dec 2026 |
 
 ---
 
@@ -567,6 +569,32 @@ Google Cloud budget alerts are set up from day one.
 **Rejected:** giving the client API role table access; an md5 of the plan as the version (kept only as a fallback idea).
 
 **To confirm** with the client team: the database role to grant execute to (today the owner role, `postgres`).
+
+## CW-D-41 · How far the client sees: the program's visibility settings
+**Status:** 🟡 Proposed (see [CW-ADR-041](adr/CW-ADR-041-client-visibility-window.md))
+
+**Context:** D06.4 asks for a calendar setting for how far ahead the client can see. The Program settings dialog already stores "Show past workouts" and "Show upcoming" per program (`show_past_days`, `show_upcoming_days`), but nothing applied them to what the client app reads.
+
+**Proposal:** `client_workouts_v1` applies them (migration 0021). The client sees (today - past) to (today + upcoming - 1); null is all; with several active programs the most generous wins; no active program means no limit; hand-added workouts are limited too; "today" is the client's own time zone, else the gym's. The plan version rises when a program's two settings change and when a training starts, ends or is deleted.
+
+**Rejected:** a separate per-client setting (a second setting that could contradict the program's).
+
+**To confirm** with the client team: the phone sees fewer days than before for clients on a program with a limit, and it must ask again on a new day to see the window slide, because the version does not move at midnight.
+
+---
+
+## CW-D-42 · Habits live in the calendar, added like workouts
+**Status:** 🟡 Proposed (see [CW-ADR-042](adr/CW-ADR-042-habits-in-the-calendar.md))
+
+**Context:** D08.2 needs a way for a coach to give a client habit targets (water, mobility, no screens at night) with a unit, range, reminder and repeat. The first idea was a separate Habits view of the calendar.
+
+**Proposal:** no separate view. The coach hovers an empty day and picks **Habit** next to Workout, Rest day, Program and Paste (board 02g · 1); a side drawer, built like the workout drawer, assigns it (02g · 2); the habit then shows in the day columns like a workout (02g · 3). The existing calendar design is not changed.
+
+**Rejected:** a separate Habits tab or view (three options were drawn and not chosen).
+
+**To confirm:** the "met" rule (inside target ± range), whether an unlogged day counts as missed, and how the client app reads habits (a read function like CW-D-40 is likely needed, with the client team).
+
+---
 
 ---
 

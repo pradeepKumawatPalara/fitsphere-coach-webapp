@@ -117,6 +117,19 @@ describe('GET /v1/coach/clients/:id/calendar/overview', () => {
     expect(body.activities.map((x) => x.title)).not.toContain('Deleted one')
   })
 
+  it('says which days the client app can see, from the most generous active program (null is no limit)', async () => {
+    const open = (await h.get(url('rohan', '2026-11-23', '2026-11-29'), arjun.token)).json<Calendar & { visibleFrom: string | null; visibleTo: string | null }>()
+    expect([open.visibleFrom, open.visibleTo]).toEqual([null, null]) // no active program: no limit
+    const program = await h.pglite.query<{ id: string }>(
+      "insert into coach.programs (gym_id, name, show_past_days, show_upcoming_days) values ($1, 'Limited', 14, 7) returning id",
+      [head.gymId],
+    )
+    await h.pglite.query("insert into coach.trainings (gym_id, client_user_id, program_id, start_date) values ($1, $2, $3, '2026-11-02')", [head.gymId, id.rohan, only(program.rows).id])
+    const body = (await h.get(url('rohan', '2026-11-23', '2026-11-29'), arjun.token)).json<Calendar & { visibleFrom: string | null; visibleTo: string | null }>()
+    expect(body.today).toBe('2026-11-27') // NOW in the test
+    expect([body.visibleFrom, body.visibleTo]).toEqual(['2026-11-13', '2026-12-03']) // today - 14, and today + 7 - 1
+  })
+
   it('leaves out days outside the range and other clients, and lists the running program', async () => {
     const body = (await h.get(url('aisha', '2026-12-28', '2027-01-03'), head.token)).json<Calendar>()
     expect(body.activities.map((a) => a.title)).toEqual(['Far away'])

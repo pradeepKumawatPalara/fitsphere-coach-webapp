@@ -1,9 +1,11 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { ChevronDown } from 'lucide-react'
 
 import { ErrorState, LoadingState } from '@/components/page-states'
 import { Button } from '@/components/ui/button'
+import { WorkoutConversation } from '@/features/calendar/workout-conversation'
 import type { FeedItem, FeedMeal, FeedType, FeedWorkout } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { dayIn } from './alerts'
@@ -14,8 +16,10 @@ import { useFeed } from './use-feed'
 
 // The Live feed of the design's right column (Main2, "Live feed collapsed headlines"; D09.3 slice S3, spec 5.3).
 // Each item is a one-line headline; clicking it opens the details. Workouts the client finished and meals they logged;
-// the Type filter picks one or both. Meals take no reactions (Dashboard owner, 2 Dec 2026). A workout's reactions,
-// comments and sets come from the Clients tab (D07.2, D07.1) and are added next; until then it links to the calendar.
+// the Type filter picks one or both. Meals take no reactions (Dashboard owner, 2 Dec 2026). An opened workout reuses
+// the Clients tab, never a copy of it: its reactions and comments are the calendar's own WorkoutConversation (D07.2;
+// a reaction or a client-visible comment is a touchpoint), and "See sets and notes" opens the calendar's results drawer
+// for that workout through its deep link `?workout=<id>` (D07.1).
 
 const TYPES: ReadonlyArray<{ value: FeedType; label: string }> = [
   { value: 'all', label: 'Everything' },
@@ -28,7 +32,28 @@ const EMPTY: Record<FeedType, string> = {
   meal: 'Meals your clients log in the last 7 days will show here.',
 }
 
+/**
+ * A reaction or comment given in the feed is a touchpoint, so the Dashboard's touchpoint numbers (the tile and the
+ * "No touchpoint yet this week" card) are asked for again. The Clients tab's conversation code updates only its own
+ * thread, so this watches that thread's data change after its first load, without changing that code.
+ */
+function useRefreshTouchpointsOnConversation() {
+  const queryClient = useQueryClient()
+  useEffect(
+    () =>
+      queryClient.getQueryCache().subscribe((event) => {
+        if (event.type !== 'updated' || event.action.type !== 'success') return
+        // the hash is the key as JSON: ["calendar-conversation", clientId, workoutId]
+        if (!event.query.queryHash.startsWith('["calendar-conversation"') || event.query.state.dataUpdateCount < 2) return
+        void queryClient.invalidateQueries({ queryKey: ['client-overview'] })
+        void queryClient.invalidateQueries({ queryKey: ['clients'] })
+      }),
+    [queryClient],
+  )
+}
+
 export function LiveFeedCard({ scope, timeZone }: { scope: DashboardScope; timeZone: string }) {
+  useRefreshTouchpointsOnConversation()
   const [type, setType] = useState<FeedType>('all')
   const feed = useFeed(scope, type)
   const [open, setOpen] = useState<string[]>([])
@@ -146,16 +171,24 @@ function WorkoutDetails({ workout }: { workout: FeedWorkout }) {
   const took = duration(workout.durationSeconds)
   const name = workout.client.name ?? 'the client'
   return (
-    <div className="mt-2 flex flex-wrap items-center gap-3">
-      {took ? <p className="text-[0.8125rem] text-muted-foreground">Workout timer: {took}</p> : null}
-      <Link
-        to="/clients/$clientId/calendar"
-        params={{ clientId: workout.client.userId }}
-        aria-label={`Open ${name}'s calendar`}
-        className="rounded-md text-[0.8125rem] font-bold text-accent-text hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-      >
-        Open in calendar
-      </Link>
+    <div className="mt-2 space-y-2">
+      <div className="flex flex-wrap items-center gap-3">
+        {took ? <p className="text-[0.8125rem] text-muted-foreground">Workout timer: {took}</p> : null}
+        <Link
+          to="/clients/$clientId/calendar"
+          params={{ clientId: workout.client.userId }}
+          search={{ workout: workout.activityId }}
+          aria-label={`See ${name}'s sets and notes for ${workout.title ?? 'this workout'}`}
+          className="rounded-md text-[0.8125rem] font-bold text-accent-text hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+        >
+          See sets and notes
+        </Link>
+      </div>
+      {/* The Clients tab's own conversation, laid out for its drawer: here it sits flush in the feed row, and its
+          composer stays in the row rather than sticking to the bottom of the scrolling feed. */}
+      <div className="rounded-2xl bg-field/60 py-2 [&>*]:px-3! [&>div]:static! [&>div]:bg-transparent!">
+        <WorkoutConversation clientId={workout.client.userId} id={workout.activityId} clientName={workout.client.name ?? 'the client'} />
+      </div>
     </div>
   )
 }

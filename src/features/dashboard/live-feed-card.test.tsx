@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { axe } from 'vitest-axe'
 
-import type { FeedItem, FeedMeal, FeedWorkout } from '@/lib/api'
+import type { ConversationReaction, FeedItem, FeedMeal, FeedWorkout, ReactionKind } from '@/lib/api'
 import { createFakeAuth } from '@/test/fake-auth'
 import { API, headCoach, mockMe, renderApp } from '@/test/render-app'
 import { server } from '@/test/server'
@@ -43,11 +43,21 @@ const workout = (over: Partial<FeedWorkout> & { id: string }): FeedWorkout => ({
 
 /** The rest of the Dashboard, empty, and the feed answering from `pages` by cursor. Returns the feed requests. */
 function serveFeed(pages: FeedItem[][]) {
-  const asked: URL[] = []
+  const asked = Object.assign([] as URL[], { reactions: [] as Array<{ path: string; reaction: ReactionKind }>, overviews: 0 })
+  const given = new Set<ReactionKind>()
+  const reactionsNow = (): ConversationReaction[] =>
+    (['thumbs_up', 'thumbs_down', 'strong', 'fire', 'love', 'celebrate'] as const).map((reaction) => ({
+      reaction,
+      count: given.has(reaction) ? 1 : 0,
+      mine: given.has(reaction),
+      fromClient: false,
+      names: given.has(reaction) ? ['Rahul Mehra'] : [],
+    }))
   server.use(
-    http.get(`${API}/v1/coach/clients/overview`, () =>
-      HttpResponse.json({ compliance: { both: null, training: null, nutrition: null }, touchpoints: { met: 0, of: 0 }, needs: {} }),
-    ),
+    http.get(`${API}/v1/coach/clients/overview`, () => {
+      asked.overviews += 1
+      return HttpResponse.json({ compliance: { both: null, training: null, nutrition: null }, touchpoints: { met: 0, of: 0 }, needs: {} })
+    }),
     http.get(`${API}/v1/coach/coaches`, () => HttpResponse.json({ coaches: [] })),
     http.get(`${API}/v1/coach/dashboard/alerts`, () => HttpResponse.json({ total: 0, all: 0, snoozed: 0, counts: {}, clients: [] })),
     http.get(`${API}/v1/coach/clients`, () => HttpResponse.json({ total: 0, clients: [] })),
@@ -58,6 +68,14 @@ function serveFeed(pages: FeedItem[][]) {
       asked.push(url)
       const i = Number(url.searchParams.get('cursor') ?? 0)
       return HttpResponse.json({ items: pages[i] ?? [], nextCursor: i + 1 < pages.length ? String(i + 1) : null })
+    }),
+    // the Clients tab's conversation API (D07.2), as an opened feed workout uses it
+    http.get(`${API}/v1/coach/clients/:clientId/calendar/:id/conversation`, () => HttpResponse.json({ comments: [], reactions: reactionsNow() })),
+    http.post(`${API}/v1/coach/clients/:clientId/calendar/:id/conversation/reactions`, async ({ request }) => {
+      const { reaction } = (await request.json()) as { reaction: ReactionKind }
+      asked.reactions.push({ path: new URL(request.url).pathname, reaction })
+      given.add(reaction)
+      return HttpResponse.json({ reactions: reactionsNow() })
     }),
   )
   return asked
@@ -128,7 +146,31 @@ describe('the Live feed', () => {
     expect(within(list).getByText('2 hours ago · Workout')).toBeInTheDocument()
     await user.click(headline)
     expect(within(list).getByText('Workout timer: 48 min')).toBeInTheDocument()
-    expect(within(list).getByRole('link', { name: "Open Rohan Sharma's calendar" })).toHaveAttribute('href', '/clients/c-rohan/calendar')
+    // sets and notes: the calendar's own results drawer, opened by its deep link (D07.1)
+    expect(within(list).getByRole('link', { name: "See Rohan Sharma's sets and notes for Push day" })).toHaveAttribute('href', '/clients/c-rohan/calendar?workout=a1')
+  })
+
+  it('reacts to a feed workout and comments on it with the calendar conversation, a touchpoint (AC-DSH-14, 19)', async () => {
+    const sent = serveFeed([[workout({ id: 'workout:a1' })]])
+    mockMe(headCoach)
+    renderApp('/dashboard', signedIn())
+    const user = userEvent.setup()
+    const list = await within(await screen.findByRole('region', { name: 'Live feed' })).findByRole('list', { name: 'Recent activity' })
+    await user.click(within(list).getByRole('button', { name: /Rohan Sharma finished Push day/ }))
+
+    // all six reactions of the Clients tab's conversation
+    const bar = await within(list).findByRole('toolbar', { name: 'React to this workout' })
+    for (const label of ['Thumbs up', 'Thumbs down', 'Strong', 'On fire', 'Love', 'Celebrate']) expect(within(bar).getByRole('button', { name: label })).toBeInTheDocument()
+    const overviewsBefore = sent.overviews
+    await user.click(within(bar).getByRole('button', { name: 'Thumbs up' }))
+    expect(await within(bar).findByRole('button', { name: 'Thumbs up, 1' })).toBeInTheDocument()
+    expect(sent.reactions).toEqual([{ path: '/v1/coach/clients/c-rohan/calendar/a1/conversation/reactions', reaction: 'thumbs_up' }])
+    // a reaction is a touchpoint: the Dashboard asks for its touchpoint numbers again, no reload needed
+    await vi.waitFor(() => expect(sent.overviews).toBeGreaterThan(overviewsBefore))
+
+    // and the conversation's composer, for a comment the client sees or a private note
+    expect(within(list).getByText(/No comments yet/)).toBeInTheDocument()
+    expect(await axe(card())).toHaveNoViolations()
   })
 
   it('asks for workouts only, or meals only, from the type filter (AC-DSH-15)', async () => {

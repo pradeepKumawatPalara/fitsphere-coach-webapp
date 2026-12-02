@@ -5,7 +5,6 @@ import { ApiRequestError } from '@/lib/api'
 
 const MESSAGES: Record<string, string> = {
   FORBIDDEN: 'You can only change programs you created.',
-  TEMPLATE_READ_ONLY: 'FitSphere templates cannot be changed. Use a copy instead.',
   TYPE_LOCKED: 'The type of a program cannot change after it is created.',
   PROGRAM_ARCHIVED: 'This program is archived. Restore it first.',
   NOT_FOUND: 'This program is no longer available.',

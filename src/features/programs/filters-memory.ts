@@ -5,13 +5,12 @@ export type ProgramsSearch = {
   q?: string | undefined
   type?: 'standard' | 'live' | undefined
   level?: 'beginner' | 'intermediate' | 'advanced' | undefined
-  templates?: boolean | undefined
 }
 
 let remembered: ProgramsSearch = {}
 
 export const isEmptySearch = (s: ProgramsSearch) =>
-  s.q === undefined && s.type === undefined && s.level === undefined && s.templates === undefined
+  s.q === undefined && s.type === undefined && s.level === undefined
 
 export function rememberedProgramFilters(): ProgramsSearch {
   return remembered

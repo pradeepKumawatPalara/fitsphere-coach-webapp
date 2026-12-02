@@ -35,18 +35,18 @@ B scores higher on engineering, but the owner chose A on 1 Dec 2026 because the 
 
 1. **Two types, both built.** Standard: weeks and days 1 to 7, each client starts on their own date. Live: calendar dates, everyone does the same day's workout. The type is set at creation and never changes.
 2. **Ownership.** A program belongs to the gym and has an owner (its creator). The head coach sees, edits, changes settings of and archives any program in the gym. A coach sees, opens, duplicates and assigns only programs they created or that a current head coach created, and edits only their own (owner's answer, 1 Dec 2026). Other coaches' programs answer `404` to a coach.
-3. **Templates.** FitSphere templates are programs with no gym (`gym_id` null, `is_template` true), readable by every gym and changed by none. "Use a copy" deep-copies one into the gym, owned by the person who copied it. No templates ship until the owner supplies the data.
+3. **No templates and no copying** (owner, 2 Dec 2026; replaces the earlier "FitSphere templates used through Use a copy" and "Duplicate"). Every program belongs to a gym and can be assigned; the head coach or the program's creator edits it at any time. Ready-made programs are loaded straight into a gym (seed files under `api/seed/programs/`), owned by its head coach. Programs with no gym from before are never shown.
 4. **Archive, not delete.** Archiving hides a program; restore brings it back. Programs are never deleted while a training points at them.
 5. **Sync to clients (Option A).** Editing a program changes assigned clients' calendars on future days that the client has not done and the coach has not edited on that client's calendar, while "Send my changes to assigned clients" is on. Built in D09.1 with a migration that links each calendar workout to its program day and marks it edited.
 6. **Shared workout pieces.** The exercise search, workout API and workout editor needed by the builder are built once under Programs and reused by the client calendar (agreed with the Clients-tab developer).
 
 ## Why
 
-The boards already show both types and the sync switch; the tables already support them. Ownership by creator with head-coach override matches the roles in CW-D-20. Templates as gym-less rows reuse the row level security of migration 0006.
+The boards already show both types and the sync switch; the tables already support them. Ownership by creator with head-coach override matches the roles in CW-D-20. Keeping every program in a gym gives one rule for editing and assigning (owner, 2 Dec 2026).
 
 ## Rejected
 
-Copy-once assignment (B); letting the type change after creation; deleting programs; separate tables for templates.
+Copy-once assignment (B); letting the type change after creation; deleting programs; FitSphere templates and copying programs (dropped by the owner on 2 Dec 2026).
 
 ## Consequences
 

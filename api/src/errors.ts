@@ -25,7 +25,6 @@ export const ERRORS = {
   CLIENT_NOT_ARCHIVED: { status: 409, message: 'This client is not archived.' },
   COACH_REQUIRED: { status: 409, message: 'Choose a coach for this client first.' },
   TYPE_LOCKED: { status: 400, message: 'The type of a program cannot change after it is created.' },
-  TEMPLATE_READ_ONLY: { status: 403, message: 'FitSphere templates cannot be changed. Use a copy instead.' },
   PROGRAM_ARCHIVED: { status: 409, message: 'This program is archived. Restore it first.' },
   WORKOUT_DONE: { status: 409, message: 'The client has done this workout, so it cannot be changed.' },
   NEVER_PUBLISHED: { status: 409, message: 'This item has never been published. Delete it instead.' },

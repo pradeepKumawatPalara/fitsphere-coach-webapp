@@ -174,7 +174,7 @@ describe('assign and sync', () => {
     expect((await items('meera')).map((i) => [i.day, i.title])).toEqual([['2026-12-09', 'Lower A']])
   })
 
-  it('AC-ASG-06: a coach assigns only their own clients; archived, other gyms and templates are refused', async () => {
+  it('AC-ASG-06: a coach assigns only their own clients; archived clients, other gyms and programs with no gym are refused', async () => {
     expect((await assign(std, { clientIds: [client.meera], startDate: '2026-12-07' })).statusCode).toBe(404)
     expect(
       (await assign(std, { clientIds: [client.zoe], startDate: '2026-12-07' }, head.token)).statusCode,
@@ -190,7 +190,7 @@ describe('assign and sync', () => {
       ).rows,
     ).id
     const res = await assign(t, { clientIds: [client.aisha], startDate: '2026-12-07' })
-    expect(res.statusCode).toBe(403)
+    expect(res.statusCode).toBe(404) // a program with no gym is never visible
     const archived = await h.seedUser('a-arch', 'arch@example.test')
     await h.pglite.query(
       "insert into coach.gym_clients (gym_id, client_user_id, status, archived_at) values ($1, $2, 'archived', now())",

@@ -186,7 +186,6 @@ const PROGRAM = (over: Partial<ProgramCard> & { id: string; name: string }): Pro
   description: null,
   type: 'standard',
   level: 'intermediate',
-  isTemplate: false,
   owner: { userId: 'u1', name: 'Rahul Mehra', initials: 'RM' },
   weeks: 8,
   daysPerWeek: { min: 4, max: 4 },
@@ -417,8 +416,6 @@ export class FakeApi {
       all: rows.length,
       standard: rows.filter((x) => x.type === 'standard').length,
       live: rows.filter((x) => x.type === 'live').length,
-      own: rows.length,
-      templates: 0,
     }
     if (type) rows = rows.filter((x) => x.type === type)
     return { programs: rows, total: rows.length, counts }
@@ -768,7 +765,6 @@ export class FakeApi {
         activeClients: 0,
         clientInitials: [],
         canEdit: true,
-        isTemplate: false,
       }
       this.programs.unshift(copy)
       return { status: 201, json: { program: this.programDetail(copy) } }
@@ -946,7 +942,10 @@ export class FakeApi {
           },
         }
       const calendar = /^\/v1\/coach\/clients\/([^/]+)\/calendar\/overview$/.exec(path)
-      if (calendar?.[1]) return { json: this.calendar(url.searchParams.get('from') ?? AS_OF, url.searchParams.get('to') ?? AS_OF) }
+      if (calendar?.[1])
+        return {
+          json: this.calendar(url.searchParams.get('from') ?? AS_OF, url.searchParams.get('to') ?? AS_OF),
+        }
       // the workouts and rest days come from the calendar API (CW-ADR-037), the rest from the overview above
       const items = /^\/v1\/coach\/clients\/([^/]+)\/calendar$/.exec(path)
       if (items?.[1] && method === 'GET')
@@ -1076,17 +1075,66 @@ export class FakeApi {
       const name = names[(new Date(n * DAY).getUTCDay() + 6) % 7]
       if (!name) continue
       const past = day < AS_OF
-      const base = { id: `a-${day}`, day, position: 0, title: name, movedFromDay: null, coachNote: null, trainingId: 't1', commentCount: n % 4 === 0 ? 1 : 0, state: 'published' as const }
+      const base = {
+        id: `a-${day}`,
+        day,
+        position: 0,
+        title: name,
+        movedFromDay: null,
+        coachNote: null,
+        trainingId: 't1',
+        commentCount: n % 4 === 0 ? 1 : 0,
+        state: 'published' as const,
+      }
       if (name === 'Rest') {
-        activities.push({ ...base, type: 'rest', title: null, coachNote: 'Walk 8,000 steps', status: 'planned', exercises: [] })
+        activities.push({
+          ...base,
+          type: 'rest',
+          title: null,
+          coachNote: 'Walk 8,000 steps',
+          status: 'planned',
+          exercises: [],
+        })
         continue
       }
       const exercises = [
-        { id: `${day}-1`, label: 'A1', block: 'main' as const, name: 'Bench press', supersetGroup: 1, setCount: 4, reps: 8, weightKg: 60 },
-        { id: `${day}-2`, label: 'A2', block: 'main' as const, name: 'Bent-over row', supersetGroup: 1, setCount: 4, reps: 10, weightKg: 40 },
-        { id: `${day}-3`, label: 'B', block: 'main' as const, name: 'Incline DB press', supersetGroup: null, setCount: 3, reps: 10, weightKg: 16 },
+        {
+          id: `${day}-1`,
+          label: 'A1',
+          block: 'main' as const,
+          name: 'Bench press',
+          supersetGroup: 1,
+          setCount: 4,
+          reps: 8,
+          weightKg: 60,
+        },
+        {
+          id: `${day}-2`,
+          label: 'A2',
+          block: 'main' as const,
+          name: 'Bent-over row',
+          supersetGroup: 1,
+          setCount: 4,
+          reps: 10,
+          weightKg: 40,
+        },
+        {
+          id: `${day}-3`,
+          label: 'B',
+          block: 'main' as const,
+          name: 'Incline DB press',
+          supersetGroup: null,
+          setCount: 3,
+          reps: 10,
+          weightKg: 16,
+        },
       ]
-      activities.push({ ...base, type: 'workout', status: past ? (n % 7 === 0 ? 'missed' : 'done') : 'planned', exercises })
+      activities.push({
+        ...base,
+        type: 'workout',
+        status: past ? (n % 7 === 0 ? 'missed' : 'done') : 'planned',
+        exercises,
+      })
     }
     return { from, to, today: AS_OF, timeZone: 'Asia/Kolkata', visibleFrom: null, visibleTo: null, activities, trainings: [{ id: 't1', programName: 'Fat loss block', startDate: '2026-10-05' }] }
   }
@@ -1095,8 +1143,19 @@ export class FakeApi {
   private calendarItems(from: string, to: string): CalendarItem[] {
     return this.calendar(from, to).activities.flatMap((a): CalendarItem[] => {
       if (a.type !== 'workout' && a.type !== 'rest') return []
-      const common = { id: a.id, day: a.day, position: a.position, status: a.status, state: a.state, deleted: false, updatedAt: `${a.day}T00:00:00.000Z` }
-      if (a.type === 'rest') return [{ ...common, type: 'rest', title: 'Rest day', content: { kind: 'rest', coachNote: a.coachNote } }]
+      const common = {
+        id: a.id,
+        day: a.day,
+        position: a.position,
+        status: a.status,
+        state: a.state,
+        deleted: false,
+        updatedAt: `${a.day}T00:00:00.000Z`,
+      }
+      if (a.type === 'rest')
+        return [
+          { ...common, type: 'rest', title: 'Rest day', content: { kind: 'rest', coachNote: a.coachNote } },
+        ]
       return [
         {
           ...common,
@@ -1112,15 +1171,28 @@ export class FakeApi {
               position,
               label: e.label ?? 'A',
               block: e.block,
-              exercise: { code: 'x', customId: null, name: e.name, logType: null, equipment: null, videoUrl: null },
+              exercise: {
+                code: 'x',
+                customId: null,
+                name: e.name,
+                logType: null,
+                equipment: null,
+                videoUrl: null,
+              },
               pattern: null,
               supersetGroup: e.supersetGroup,
               supersetWithNext: false,
               perSide: false,
               note: null,
               sets: Array.from({ length: e.setCount }, () => ({
-                reps: e.reps, weightGrams: e.weightKg === null ? null : e.weightKg * 1000, rpe: null, tempo: null,
-                restSeconds: null, durationSeconds: null, distanceMetres: null, note: null,
+                reps: e.reps,
+                weightGrams: e.weightKg === null ? null : e.weightKg * 1000,
+                rpe: null,
+                tempo: null,
+                restSeconds: null,
+                durationSeconds: null,
+                distanceMetres: null,
+                note: null,
               })),
             })),
           },

@@ -8,7 +8,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { UserAvatar } from '@/components/user-avatar'
 import { ApiRequestError } from '@/lib/api'
 import { ClientPill } from './client-pill'
-import { CLIENT_TABS } from './client-page-tabs'
+import { SHOWN_CLIENT_TABS } from './client-page-tabs'
 import { useClient } from './client-queries'
 import { toCardData } from './client-mapper'
 
@@ -85,7 +85,7 @@ export function ClientPage({ clientId, children }: { clientId: string; children:
       </section>
 
       <nav aria-label="Client sections" className="flex flex-wrap gap-1 border-b border-border">
-        {CLIENT_TABS.map((tab) =>
+        {SHOWN_CLIENT_TABS.map((tab) =>
           tab.slug === 'calendar' ? (
             <Link
               key={tab.slug}

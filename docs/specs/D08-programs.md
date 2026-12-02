@@ -14,7 +14,7 @@
 | Question | Answer |
 |---|---|
 | Program types | Build **both Standard and Live**, as the boards show. |
-| FitSphere templates | **None for now.** The owner will supply program data later. The templates switch and "Use a copy" are built and work once data exists. |
+| FitSphere templates | ~~None for now~~. **Dropped on 2 Dec 2026**: no templates and no copying (see "Owner's change" below). |
 | Who edits a program | The **head coach edits any program** in the gym. A **coach edits only their own.** |
 | Program edits after assigning (TPL-002) | **Option A:** an edit to a program reaches every assigned client's calendar, on days still to come that the client has not done and the coach has not edited on that client's calendar. |
 | Overlap with the Clients tab | Another developer builds the calendar (D05.3, D05.4, D06.x). Programs builds **only the parts it is blocked on** (slice P2), made reusable for the calendar. |
@@ -23,6 +23,15 @@
 | P1 approval | **Approved** by the owner on 1 Dec 2026. |
 
 "Created by a head coach" means the program's owner is a head coach of the gym **now** (role at the time of the request). A program whose owner has left the gym or whose owner is unknown is seen only by the head coach, and its card shows no owner. A gym has one head coach at a time, so when the role is handed over, the new head coach's programs become visible to every coach and the former head coach's programs are no longer visible to other coaches (found while building; see open point 6).
+
+### Owner's change, 2 Dec 2026: no templates, no copying
+
+The owner asked for **Assign program on every program**, editing by **the head coach or the program's creator at any time**, and **no copy concept**. So:
+- There are **no FitSphere templates**: the "Show FitSphere templates" switch, the template badge and **Use a copy** are gone. Programs with no gym from before are never shown (AC-PRG-23).
+- There is **no Duplicate** and no copy route (`POST /v1/coach/programs/:id/copy` is removed).
+- **Assign program** and **Clients** are on every program page, also for a coach viewing a head coach's program (they assign it to their own clients).
+- The **6-Week Full-Body Hypertrophy** program is now a normal program of **Test Gym** and **Atom Pace** (each gym its own copy), owned by each gym's head coach (seed `api/seed/programs/6-week-full-body-hypertrophy.sql`, `npm run seed:programs`; applied to the shared database on 2 Dec 2026).
+- Criteria no longer apply: AC-PRG-09 (copying part), AC-PRG-12, 13, 15, 19. Added: **AC-PRG-23** "A program with no gym is never listed or reachable, and programs cannot be copied." Tracker D08.3's "3 FitSphere templates with Use a copy" is replaced by this.
 
 ## 2. Standard and Live
 
@@ -109,6 +118,7 @@ Light and dark themes, `rem` sizes, the same layout at 768, 1024, 1280 and 1440 
 | AC-PRG-08 | A coach can edit, change settings of and archive only programs they own. On a head coach's program the API answers `403` to those writes, and the card shows View, not Edit, with no Settings or Archive in the menu. |
 | AC-PRG-09 | A coach can open (read-only) and duplicate a head coach's program. The copy is owned by the coach who copied it. |
 | AC-PRG-21 | A coach does not see another (non-head) coach's programs: they are missing from the list and counts, and every route answers `404` for them. The head coach sees all of them. |
+| AC-PRG-23 | A program with no gym (the earlier template idea) is never listed or reachable on any route, and programs cannot be copied (owner, 2 Dec 2026). |
 | AC-PRG-22 | When a coach is made head coach, their programs become visible to every coach; a program whose owner has left the gym is seen only by the head coach. |
 | AC-PRG-10 | The type of a program cannot change after creation (`400 TYPE_LOCKED`; no type field in Edit details). |
 | AC-PRG-11 | Settings save and reload with the values chosen. |
@@ -362,7 +372,7 @@ Every write raises `programs.version` by one. Copying a program (P1 "Duplicate" 
 
 **Program settings reach clients:** comments, messages, videos and how far back and ahead the client sees go to the client app through `coach_client.plan_trainings`.
 
-**Only gym programs are assigned.** A FitSphere template is used through **Use a copy** first.
+**Every program can be assigned** (owner, 2 Dec 2026: no templates, no copies).
 
 ### 7.2 API
 
@@ -435,11 +445,11 @@ The calendar API (P2) marks an item `coach_edited_at` when a coach saves, moves 
 - Migration 0018 applied to the shared database on the owner's instruction, 1 Dec 2026 (all 45 existing calendar items marked published).
 - For the calendar developer: mount `WorkoutEditor` with a save function that calls `PUT /v1/coach/clients/:id/calendar/:itemId`, show `state` (Draft, Published, Unpublished changes) and offer Publish and Discard changes.
 
-## 11. FitSphere templates loaded
+## 11. Ready-made programs loaded
 
-| Template | Source | Seed file |
+| Program | Source | Seed file |
 |---|---|---|
-| 6-Week Full-Body Hypertrophy (Standard, Beginner, 6 weeks, 5 days a week) | The coach's document "6-Week Full-Body Hypertrophy Program", supplied by the owner on 1 Dec 2026 | `api/seed/templates/6-week-full-body-hypertrophy.sql` (`npm run seed:templates`), tested by `api/test/seed-templates.test.ts`. Applied to the shared database on 1 Dec 2026. |
+| 6-Week Full-Body Hypertrophy (Standard, Beginner, 6 weeks, 5 days a week) | The coach's document "6-Week Full-Body Hypertrophy Program", supplied by the owner on 1 Dec 2026 | `api/seed/programs/6-week-full-body-hypertrophy.sql` (`npm run seed:programs`), one copy per gym listed in the file (`target_gyms`: **Test Gym** and **Atom Pace**, owner 2 Dec 2026), each owned by that gym's head coach and with its own id; first loaded as a template on 1 Dec. Re-running writes a gym's copy again only while it is unedited and has no clients, tested by `api/test/seed-programs.test.ts`. |
 
 How the document was mapped, to check with the coach:
 - Mon, Wed, Fri: Sessions A, B, C, five exercises each, with the warm-up text and RPE 8. Tue: Moderate Cardio (incline walk, 30 min). Sat: Long Aerobic Cardio (Easy Run Zone 2, 45 min). Thu: rest day "Active recovery, rest or sport". Sun: rest day "Full rest".

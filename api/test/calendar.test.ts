@@ -461,7 +461,7 @@ describe('calendar workouts', () => {
     await h.pglite.query("update coach.calendar_activities set status = 'done' where id = $1", [item.id])
     const edited = await put(aisha, item.id, { ...UPPER, name: 'Upper A (changed)' })
     expect(edited.statusCode).toBe(200)
-    expect(edited.json().item.state).toBe('changed')
+    expect(edited.json<{ item: Item }>().item.state).toBe('changed')
     expect((await h.post(`${base(aisha)}/${item.id}/publish`, {}, neha.token)).statusCode).toBe(200)
     for (const res of [
       await h.post(`${base(aisha)}/${item.id}/move`, { day: '2027-04-02' }, neha.token),

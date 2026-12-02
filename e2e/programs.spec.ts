@@ -98,7 +98,6 @@ for (const width of WIDTHS) {
       await expect(page.getByRole('textbox', { name: 'Search programs' })).toBeVisible()
       await expect(page.getByRole('group', { name: 'Type' })).toBeVisible()
       await expect(page.getByRole('combobox', { name: 'Level' })).toBeVisible()
-      await expect(page.getByRole('switch', { name: 'Show FitSphere templates' })).toBeVisible()
       // at least two cards side by side at every width
       const boxes = await page
         .getByRole('article')

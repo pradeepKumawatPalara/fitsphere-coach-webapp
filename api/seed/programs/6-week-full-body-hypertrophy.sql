@@ -1,11 +1,10 @@
--- FitSphere template: 6-Week Full-Body Hypertrophy (Beginner, full commercial gym, 45–60 min a session).
--- From the coach's document "6-Week Full-Body Hypertrophy Program" (supplied by the owner, 1 Dec 2026).
--- A FitSphere template has no gym (gym_id null, is_template true): every gym sees it under "Show FitSphere templates"
--- and uses it through "Use a copy" (CW-ADR-036). Run: npm run seed:templates (in api/). Safe to run again: it replaces
--- this template only. Exercises are FitSphere library codes; the run stops if one is missing (CW-ADR-037: only real
--- exercises).
---
--- How the document maps to the program (the program model has no rep ranges yet):
+-- Program: 6-Week Full-Body Hypertrophy (Beginner, full commercial gym, 45–60 min a session), for the gym named in
+-- target_gym below, owned by that gym's head coach, who can edit and assign it like any program they built (owner,
+-- 2 Dec 2026: no templates and no copying). From the coach's document "6-Week Full-Body Hypertrophy Program"
+-- (supplied by the owner, 1 Dec 2026). Run: npm run seed:programs (in api/). Safe to run again: it replaces this
+-- program only, and refuses while clients are on it. Exercises are FitSphere library codes; the run stops if one is
+-- missing (CW-ADR-037: only real exercises).
+---- How the document maps to the program (the program model has no rep ranges yet):
 --   * "3 x 8–12" is stored as 3 sets of 8 reps (the bottom of the range); the range is the first words of the note.
 --   * "2–3 x 12–15" is stored as 3 sets of 12; the note says "2–3 sets of 12–15".
 --   * RPE 8 on every working set (the document: finish with 1–2 reps in reserve).
@@ -14,6 +13,9 @@
 do $$
 declare
   tpl constant uuid := 'f5000000-0000-4000-8000-000000000601';
+  target_gym constant text := 'Test Gym';
+  g uuid;
+  head_user uuid;
   wk int;
   d jsonb;
   ex jsonb;
@@ -74,28 +76,37 @@ begin
     raise exception 'Not in the exercise library: %', missing;
   end if;
 
-  -- Replace an earlier run of this template only.
+  select id into g from coach.gyms where name = target_gym order by created_at limit 1;
+  if g is null then
+    raise exception 'No gym named %', target_gym;
+  end if;
+  select user_id into head_user from coach.gym_members where gym_id = g and role = 'head_coach' and status = 'active';
+  if exists (select 1 from coach.trainings where program_id = tpl and status = 'active') then
+    raise exception 'Clients are on this program; remove them first';
+  end if;
+
+  -- Replace an earlier run of this program only (including the earlier template version with no gym).
   -- (the program first: deleting its workouts first would leave its days empty, which the table refuses)
   select coalesce(array_agg(workout_id), '{}') into old_workouts from coach.program_days where program_days.program_id = tpl and workout_id is not null;
   delete from coach.programs where id = tpl;
   delete from coach.workout_templates where id = any(old_workouts);
 
   insert into coach.programs (id, gym_id, owner_user_id, name, description, type, level, is_template)
-  values (tpl, null, null, '6-Week Full-Body Hypertrophy',
+  values (tpl, g, head_user, '6-Week Full-Body Hypertrophy',
     'Three full-body hypertrophy sessions (Mon, Wed, Fri) with moderate cardio on Tuesday, long Zone 2 cardio on Saturday, active recovery Thursday and full rest Sunday. Each session: three compound lifts (lower body, upper push, upper pull) and two isolation exercises, 45–60 min. Double progression: weeks 1–2 technique and baseline, weeks 3–4 add reps, weeks 5–6 add load. Finish each working set with 1–2 reps in reserve (RPE 8).',
-    'standard', 'beginner', true);
+    'standard', 'beginner', false);
 
   for wk in 1..6 loop
-    insert into coach.program_weeks (gym_id, program_id, week_no, name) values (null, tpl, wk, week_names[wk]);
+    insert into coach.program_weeks (gym_id, program_id, week_no, name) values (g, tpl, wk, week_names[wk]);
     for d in select * from jsonb_array_elements(days) loop
       if d->>'kind' = 'rest' then
         insert into coach.program_days (gym_id, program_id, week_no, day_no, position, rest_note)
-        values (null, tpl, wk, (d->>'day')::int, 0, d->>'note');
+        values (g, tpl, wk, (d->>'day')::int, 0, d->>'note');
         continue;
       end if;
       insert into coach.workout_templates (gym_id, owner_user_id, name, coach_note, warmup_text)
       values (
-        null, null, d->>'name',
+        g, head_user, d->>'name',
         case when (d->>'lift')::boolean then week_notes[wk] || ' Finish each working set with 1–2 reps in reserve (RPE 8). Log weight / sets / reps.' else d->>'coach' end,
         case when (d->>'lift')::boolean then warmup end
       )
@@ -103,13 +114,13 @@ begin
       pos := 0;
       for ex in select * from jsonb_array_elements(d->'exercises') loop
         insert into coach.workout_exercises (gym_id, workout_id, position, label, block, exercise_code, exercise_name, coach_note)
-        select null, w_id, pos, chr(65 + pos), 'main', x.code, left(x.name, 80), ex->>'note'
+        select g, w_id, pos, chr(65 + pos), 'main', x.code, left(x.name, 80), ex->>'note'
           from app.exercises x where x.code = ex->>'code'
         returning id into e_id;
         for s in 0..((ex->>'sets')::int - 1) loop
           insert into coach.exercise_sets (gym_id, workout_exercise_id, position, reps, rpe, rest_seconds, duration_seconds, per_side)
           values (
-            null, e_id, s,
+            g, e_id, s,
             (ex->>'reps')::int,
             case when (d->>'lift')::boolean then 8 end,
             (ex->>'rest')::int,
@@ -120,10 +131,10 @@ begin
         pos := pos + 1;
       end loop;
       insert into coach.program_days (gym_id, program_id, week_no, day_no, position, workout_id)
-      values (null, tpl, wk, (d->>'day')::int, 0, w_id);
+      values (g, tpl, wk, (d->>'day')::int, 0, w_id);
     end loop;
   end loop;
 
-  raise notice 'Template "6-Week Full-Body Hypertrophy" written: 6 weeks, 30 workouts, 12 rest days.';
+  raise notice 'Program "6-Week Full-Body Hypertrophy" written for %: 6 weeks, 30 workouts, 12 rest days.', target_gym;
 end
 $$;

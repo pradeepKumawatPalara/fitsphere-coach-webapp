@@ -8,7 +8,6 @@ type Card = {
   name: string
   type: string
   level: string
-  isTemplate: boolean
   owner: { userId: string | null; name: string | null; initials: string } | null
   weeks: number | null
   daysPerWeek: { min: number; max: number } | null
@@ -19,7 +18,7 @@ type Card = {
 type List = {
   programs: Card[]
   total: number
-  counts: { all: number; standard: number; live: number; own: number; templates: number }
+  counts: { all: number; standard: number; live: number }
 }
 type Detail = Card & {
   settings: Record<string, unknown>
@@ -70,8 +69,8 @@ describe('programs (D08.3)', () => {
     arjun = await addCoach('p-arjun', 'arjun@example.test', 'Arjun Rao')
     other = await h.seedHeadCoach('p-other', 'other@example.test', 'Other Gym')
 
-    // A FitSphere template: 2 weeks, a workout with a superset and sets on 2 days, a rest day. Inserted as the
-    // owner (no row level security), as the template data will be.
+    // A program with no gym, as the earlier FitSphere template idea stored them (the owner dropped templates on
+    // 2 Dec 2026): it must never show. Inserted as the database owner (no row level security).
     const t = await h.pglite.query<{ id: string }>(
       "insert into coach.programs (gym_id, name, description, type, level, is_template) values (null, '5-to-8 strength', 'Rest-pause sets', 'standard', 'intermediate', true) returning id",
     )
@@ -178,7 +177,6 @@ describe('programs (D08.3)', () => {
     expect(
       (await h.patch(`/v1/coach/programs/${mine.id}`, { name: 'Hijacked' }, other.token)).statusCode,
     ).toBe(404)
-    expect((await h.post(`/v1/coach/programs/${mine.id}/copy`, {}, other.token)).statusCode).toBe(404)
     expect((await h.post(`/v1/coach/programs/${mine.id}/archive`, {}, other.token)).statusCode).toBe(404)
     expect(
       (await h.get('/v1/coach/programs/00000000-0000-4000-8000-000000000000', head.token)).statusCode,
@@ -222,7 +220,7 @@ describe('programs (D08.3)', () => {
     expect((await h.post(`/v1/coach/programs/${p.id}/restore`, {}, head.token)).statusCode).toBe(204)
   })
 
-  it("AC-PRG-08 and 09: a coach edits only their own; opens and copies the head coach's, read-only", async () => {
+  it("AC-PRG-08 and 09: a coach edits only their own; opens the head coach's read-only", async () => {
     const hp = await createOk(head.token, { name: 'Head shared plan', type: 'standard', level: 'advanced' })
     const card = (await list(neha.token, '?q=Head shared')).programs[0]
     expect(card).toMatchObject({ name: 'Head shared plan', canEdit: false })
@@ -237,13 +235,6 @@ describe('programs (D08.3)', () => {
       expect(res.statusCode).toBe(403)
       expect(h.errorCode(res)).toBe('FORBIDDEN')
     }
-    const copy = await h.post(`/v1/coach/programs/${hp.id}/copy`, {}, neha.token)
-    expect(copy.statusCode).toBe(201)
-    expect(copy.json<{ program: Detail }>().program).toMatchObject({
-      name: 'Copy of Head shared plan',
-      canEdit: true,
-      owner: { userId: neha.userId },
-    })
   })
 
   it("AC-PRG-21: a coach does not see another coach's programs; the head coach does", async () => {
@@ -256,7 +247,6 @@ describe('programs (D08.3)', () => {
     expect(names(await list(neha.token, '?q=Arjun private'))).toEqual([])
     expect((await list(neha.token)).counts.all).toBe(before)
     expect((await h.get(`/v1/coach/programs/${ap.id}`, neha.token)).statusCode).toBe(404)
-    expect((await h.post(`/v1/coach/programs/${ap.id}/copy`, {}, neha.token)).statusCode).toBe(404)
     expect((await h.patch(`/v1/coach/programs/${ap.id}`, { name: 'x' }, neha.token)).statusCode).toBe(404)
     expect(names(await list(head.token, '?q=Arjun private'))).toEqual(['Arjun private plan'])
     const summary = async (token: string) =>
@@ -329,90 +319,25 @@ describe('programs (D08.3)', () => {
     ).toBe(400)
   })
 
-  it('AC-PRG-12: Use a copy of a template copies weeks, days and workouts; the template stays read-only and unchanged', async () => {
-    const withT = await list(neha.token, '?templates=true&q=5-to-8')
-    expect(withT.programs[0]).toMatchObject({
-      isTemplate: true,
-      canEdit: false,
-      owner: { name: 'FitSphere', initials: 'FS' },
-      weeks: 2,
-      daysPerWeek: { min: 1, max: 2 },
-    })
+  it('AC-PRG-23: a program with no gym (the earlier template idea) is never listed or reachable; there is no copying', async () => {
     expect(names(await list(neha.token, '?q=5-to-8'))).toEqual([])
-
-    const res = await h.post(`/v1/coach/programs/${templateId}/copy`, {}, neha.token)
-    expect(res.statusCode).toBe(201)
-    const copy = res.json<{ program: Detail }>().program
-    expect(copy).toMatchObject({
-      name: 'Copy of 5-to-8 strength',
-      isTemplate: false,
-      canEdit: true,
-      weeks: 2,
-      daysPerWeek: { min: 1, max: 2 },
-    })
-    expect(copy.weekList).toEqual([
-      { weekNo: 1, name: 'Build' },
-      { weekNo: 2, name: 'Push' },
-    ])
-
-    const gymOf = async (sql: string) => h.count(sql, [copy.id])
-    expect(await gymOf('select count(*)::int as n from coach.program_days where program_id = $1')).toBe(4)
+    expect(names(await list(head.token, '?q=5-to-8'))).toEqual([])
+    expect((await h.get(`/v1/coach/programs/${templateId}`, head.token)).statusCode).toBe(404)
+    expect((await h.patch(`/v1/coach/programs/${templateId}`, { name: 'Mine' }, head.token)).statusCode).toBe(
+      404,
+    )
     expect(
-      await gymOf(
-        "select count(*)::int as n from coach.program_days where program_id = $1 and rest_note = 'Walk 8,000 steps'",
-      ),
-    ).toBe(1)
-    expect(
-      await gymOf(
-        'select count(distinct workout_id)::int as n from coach.program_days where program_id = $1 and workout_id is not null',
-      ),
-    ).toBe(1)
-    expect(
-      await gymOf(
-        'select count(*)::int as n from coach.workout_exercises e join coach.program_days d on d.workout_id = e.workout_id where d.program_id = $1 and d.week_no = 1 and d.day_no = 1 and e.superset_group = 1',
-      ),
-    ).toBe(2)
-    expect(
-      await gymOf(
-        'select count(*)::int as n from coach.exercise_sets s join coach.workout_exercises e on e.id = s.workout_exercise_id join coach.program_days d on d.workout_id = e.workout_id where d.program_id = $1 and d.week_no = 1 and d.day_no = 1',
-      ),
-    ).toBe(3)
-    // The copy's workout is a new row in the gym, not the template's.
-    expect(
-      await h.count(
-        'select count(*)::int as n from coach.workout_templates w join coach.program_days d on d.workout_id = w.id where d.program_id = $1 and w.gym_id is null',
-        [copy.id],
-      ),
-    ).toBe(0)
-
-    // Template unchanged and read-only.
-    expect(
-      await h.count('select count(*)::int as n from coach.program_days where program_id = $1', [templateId]),
-    ).toBe(4)
-    for (const res2 of [
-      await h.patch(`/v1/coach/programs/${templateId}`, { name: 'Mine' }, head.token),
-      await h.post(`/v1/coach/programs/${templateId}/archive`, {}, head.token),
-    ]) {
-      expect(res2.statusCode).toBe(403)
-      expect(h.errorCode(res2)).toBe('TEMPLATE_READ_ONLY')
-    }
-    expect(
-      await h.count(
-        "select count(*)::int as n from coach.audit_log where action = 'program.copy' and entity_id = $1",
-        [copy.id],
-      ),
-    ).toBe(1)
+      (
+        await h.post(
+          `/v1/coach/programs/${templateId}/assign`,
+          { clientIds: [neha.userId], startDate: '2026-12-07' },
+          head.token,
+        )
+      ).statusCode,
+    ).toBe(404)
+    const mine = await createOk(neha.token, { name: 'No copies', type: 'standard', level: 'all' })
+    expect((await h.post(`/v1/coach/programs/${mine.id}/copy`, {}, neha.token)).statusCode).toBe(404)
   })
-
-  it('AC-PRG-13: Duplicate copies no clients and is named "Copy of …" within 80 characters', async () => {
-    const long = await createOk(neha.token, { name: 'L'.repeat(80), type: 'standard', level: 'all' })
-    const c = (await h.post(`/v1/coach/programs/${long.id}/copy`, {}, neha.token)).json<{ program: Detail }>()
-      .program
-    expect(c.name).toHaveLength(80)
-    expect(c.name.startsWith('Copy of ')).toBe(true)
-    expect(c.activeClients).toBe(0)
-  })
-
   it('AC-PRG-14: archive hides, restore brings back, both audited without names', async () => {
     const p = await createOk(neha.token, { name: 'Archive me', type: 'standard', level: 'all' })
     expect((await h.post(`/v1/coach/programs/${p.id}/archive`, {}, neha.token)).statusCode).toBe(204)
@@ -426,13 +351,6 @@ describe('programs (D08.3)', () => {
     )
     expect(rows.rows.map((r) => r.action)).toEqual(['program.archive', 'program.restore'])
     expect(JSON.stringify(rows.rows)).not.toContain('Archive me')
-  })
-
-  it('AC-PRG-15: with the switch on but no template matching, the list is the same', async () => {
-    const off = await list(neha.token, '?q=Hypertrophy')
-    const on = await list(neha.token, '?q=Hypertrophy&templates=true')
-    expect(names(on)).toEqual(names(off))
-    expect(on.counts.templates).toBe(0)
   })
 
   it('AC-PRG-16: days a week is the smallest and largest across weeks; active clients count active trainings', async () => {
@@ -485,14 +403,6 @@ describe('programs (D08.3)', () => {
       activeClients: 1,
       clientInitials: ['RS'],
     })
-  })
-
-  it('AC-PRG-19: copy is limited to 30 a minute per person', async () => {
-    const p = await createOk(head.token, { name: 'Rate plan', type: 'live', level: 'all' })
-    let last = 0
-    for (let i = 0; i < 31; i += 1)
-      last = (await h.post(`/v1/coach/programs/${p.id}/copy`, {}, head.token)).statusCode
-    expect(last).toBe(429)
   })
 
   it('needs a signed-in member', async () => {

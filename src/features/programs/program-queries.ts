@@ -26,28 +26,25 @@ export type ProgramFilters = {
   search: string
   type: ProgramType | 'all'
   level: Exclude<ProgramLevel, 'all'> | 'any'
-  templates: boolean
 }
 
 export const DEFAULT_PROGRAM_FILTERS: ProgramFilters = {
   search: '',
   type: 'all',
   level: 'any',
-  templates: false,
 }
 
 export function usePrograms(filters: ProgramFilters) {
   const api = useApi()
   const search = filters.search.trim()
   return useInfiniteQuery({
-    queryKey: ['programs', search, filters.type, filters.level, filters.templates] as const,
+    queryKey: ['programs', search, filters.type, filters.level] as const,
     initialPageParam: 0,
     queryFn: ({ pageParam }) => {
       const qs = new URLSearchParams({ limit: String(PROGRAMS_PAGE_SIZE), offset: String(pageParam) })
       if (search) qs.set('q', search)
       if (filters.type !== 'all') qs.set('type', filters.type)
       if (filters.level !== 'any') qs.set('level', filters.level)
-      if (filters.templates) qs.set('templates', 'true')
       return api.get<ProgramListPage>(`/v1/coach/programs?${qs.toString()}`)
     },
     getNextPageParam: (last, all) => {
@@ -101,16 +98,6 @@ export function useUpdateProgram() {
   return useMutation({
     mutationFn: (input: { id: string; change: ProgramChange }) =>
       api.patch<{ program: ProgramDetail }>(`/v1/coach/programs/${input.id}`, input.change),
-    onSuccess: refresh,
-  })
-}
-
-/** "Use a copy" of a template, or "Duplicate" of a gym program. The copy belongs to the caller. */
-export function useCopyProgram() {
-  const api = useApi()
-  const refresh = useRefreshPrograms()
-  return useMutation({
-    mutationFn: (id: string) => api.post<{ program: ProgramDetail }>(`/v1/coach/programs/${id}/copy`, {}),
     onSuccess: refresh,
   })
 }

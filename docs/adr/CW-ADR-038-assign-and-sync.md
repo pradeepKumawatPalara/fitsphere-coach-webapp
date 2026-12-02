@@ -39,7 +39,7 @@ Scores are a proposal for the owner to review.
 4. **Program edits are sent by "Publish changes"** (Option A of this record), only when the program's "Send my changes to assigned clients" switch (`programs.sync_to_clients`, on by default) is on. Publishing rewrites future (from today, Asia/Kolkata unless the client's time zone is known), planned, not hand-changed items; adds new program days; removes items whose program day was deleted; moves items whose program day moved. Each client's plan version goes up once.
 5. **Remove a client from a program** ends the training, keeps the past, and removes future items not changed by hand.
 6. **Archiving a program** keeps its clients' trainings and calendars; Assign and Publish changes stop being offered.
-7. **Templates are not assigned directly**; a coach uses a copy.
+7. **Every program can be assigned** (owner, 2 Dec 2026: there are no templates and no copies).
 8. **Program settings reach the client app** through a read-only view `coach_client.plan_trainings`; granting it is the client repo's work (as CW-D-37).
 9. **Limits:** 50 clients per assign, 10 assigns a minute per person; audit rows for assign, remove and publish changes, without names.
 
@@ -49,7 +49,7 @@ It keeps one rule for clients (they see what a coach published), one cheap signa
 
 ## Rejected
 
-Sending on every builder save; per-client sync from each calendar; assigning as drafts; assigning templates directly; background jobs for now (50 clients a call stays inside one request).
+Sending on every builder save; per-client sync from each calendar; assigning as drafts; background jobs for now (50 clients a call stays inside one request).
 
 ## Consequences
 

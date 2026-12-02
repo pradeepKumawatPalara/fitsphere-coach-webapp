@@ -3,12 +3,12 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { axe } from 'vitest-axe'
 
-import type { FeedMeal } from '@/lib/api'
+import type { FeedItem, FeedMeal, FeedWorkout } from '@/lib/api'
 import { createFakeAuth } from '@/test/fake-auth'
 import { API, headCoach, mockMe, renderApp } from '@/test/render-app'
 import { server } from '@/test/server'
 import { dayIn, shortDate } from './alerts'
-import { feedTime, mealHeadline, mealSummary } from './feed'
+import { duration, feedTime, mealHeadline, mealSummary, workoutHeadline } from './feed'
 
 // The Live feed, meals (D09.3 slice S3, spec docs/specs/D09.3-dashboard-tasks-feed-touchpoints.md 5.3 and 9).
 const signedIn = () => createFakeAuth({ accessToken: 'token', email: 'person@example.test' })
@@ -30,8 +30,19 @@ const meal = (over: Partial<FeedMeal> & { id: string }): FeedMeal => ({
   ...over,
 })
 
+const workout = (over: Partial<FeedWorkout> & { id: string }): FeedWorkout => ({
+  kind: 'workout',
+  at: new Date(Date.now() - 2 * 3_600_000).toISOString(),
+  client: { userId: 'c-rohan', name: 'Rohan Sharma' },
+  day: dayIn(new Date(), ZONE),
+  activityId: 'a1',
+  title: 'Push day',
+  durationSeconds: 2880,
+  ...over,
+})
+
 /** The rest of the Dashboard, empty, and the feed answering from `pages` by cursor. Returns the feed requests. */
-function serveFeed(pages: FeedMeal[][]) {
+function serveFeed(pages: FeedItem[][]) {
   const asked: URL[] = []
   server.use(
     http.get(`${API}/v1/coach/clients/overview`, () =>
@@ -70,6 +81,15 @@ describe('feed words', () => {
     expect(mealSummary(meal({ id: 'a' }))).toBe('Paneer tikka bowl (300 g), Roti · 640 kcal · 38 g protein')
     expect(mealSummary(meal({ id: 'a', foods: [], kcal: null, proteinG: null }))).toBe('No details logged')
   })
+  it('names the workout and says how long the timer ran', () => {
+    expect(workoutHeadline(workout({ id: 'w' }))).toBe('Rohan Sharma finished Push day')
+    expect(workoutHeadline(workout({ id: 'w', title: null, client: { userId: 'x', name: null } }))).toBe('A client finished a workout')
+    expect(duration(null)).toBeNull()
+    expect(duration(20)).toBe('1 min')
+    expect(duration(2880)).toBe('48 min')
+    expect(duration(3600)).toBe('1 h')
+    expect(duration(3900)).toBe('1 h 5 min')
+  })
 })
 
 describe('the Live feed', () => {
@@ -92,10 +112,37 @@ describe('the Live feed', () => {
     expect(within(list).getByText(/Today so far: Calories 1,120 \/ 1,600 · Protein 62 \/ 110 g/)).toBeInTheDocument()
     // meals take no reactions (Dashboard owner, 2 Dec 2026)
     expect(within(card()).queryByRole('button', { name: /react/i })).not.toBeInTheDocument()
-    // the type filter waits for workouts
-    expect(within(card()).queryByRole('combobox')).not.toBeInTheDocument()
+    // with workouts in the feed, the type filter is shown (it was hidden while meals were the only kind)
+    expect(within(card()).getByRole('combobox', { name: 'Show in the feed' })).toHaveValue('all')
     await user.click(headline)
     expect(within(list).queryByText(/Paneer tikka bowl/)).not.toBeInTheDocument()
+  })
+
+  it('shows a finished workout with its logged time, timer and a way to its calendar (AC-DSH-13, 14)', async () => {
+    serveFeed([[workout({ id: 'workout:a1' }), meal({ id: 'm1' })]])
+    mockMe(headCoach)
+    renderApp('/dashboard', signedIn())
+    const user = userEvent.setup()
+    const list = await within(await screen.findByRole('region', { name: 'Live feed' })).findByRole('list', { name: 'Recent activity' })
+    const headline = within(list).getByRole('button', { name: /Rohan Sharma finished Push day/ })
+    expect(within(list).getByText('2 hours ago · Workout')).toBeInTheDocument()
+    await user.click(headline)
+    expect(within(list).getByText('Workout timer: 48 min')).toBeInTheDocument()
+    expect(within(list).getByRole('link', { name: "Open Rohan Sharma's calendar" })).toHaveAttribute('href', '/clients/c-rohan/calendar')
+  })
+
+  it('asks for workouts only, or meals only, from the type filter (AC-DSH-15)', async () => {
+    const asked = serveFeed([[]])
+    mockMe(headCoach)
+    renderApp('/dashboard', signedIn())
+    const user = userEvent.setup()
+    await within(await screen.findByRole('region', { name: 'Live feed' })).findByText('No activity yet')
+    expect(asked.at(-1)?.searchParams.get('type')).toBeNull()
+    await user.selectOptions(within(card()).getByRole('combobox', { name: 'Show in the feed' }), 'Workouts')
+    await vi.waitFor(() => expect(asked.at(-1)?.searchParams.get('type')).toBe('workout'))
+    expect(await within(card()).findByText('Workouts your clients finish in the last 7 days will show here.')).toBeInTheDocument()
+    await user.selectOptions(within(card()).getByRole('combobox', { name: 'Show in the feed' }), 'Meals')
+    await vi.waitFor(() => expect(asked.at(-1)?.searchParams.get('type')).toBe('meal'))
   })
 
   it('follows the header search, and says when there is nothing (AC-DSH-15)', async () => {

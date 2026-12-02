@@ -149,3 +149,116 @@ describe('Dashboard live feed (meals)', () => {
     expect(foodsOf(Array.from({ length: 12 }, (_, i) => ({ name: `f${i}` })))).toHaveLength(10)
   })
 })
+
+// Workouts in the feed: a published calendar workout marked done, at the time the client logged it, paired with the
+// Clients tab's rule (calendar-results.ts): the n-th calendar workout of a day goes with the n-th logged one.
+describe('Dashboard live feed (workouts)', () => {
+  let h: Harness
+  let head: Person & { gymId: string }
+  let neha: Person
+  const id: Record<string, string> = {}
+
+  async function addClient(key: string, name: string, coachUserId: string) {
+    const userId = await h.seedUser(`w-${key}`, `w-${key}@example.test`)
+    await h.pglite.query('insert into app.profiles (user_id, name) values ($1, $2)', [userId, name])
+    await h.pglite.query('insert into coach.gym_clients (gym_id, client_user_id) values ($1, $2)', [head.gymId, userId])
+    await h.pglite.query('insert into coach.client_links (gym_id, coach_user_id, client_user_id) values ($1, $2, $3)', [head.gymId, coachUserId, userId])
+    id[key] = userId
+  }
+  /** A calendar workout; returns its id. */
+  const planned = async (key: string, day: string, title: string, status: string, position = 0, published = true) =>
+    h.only(
+      (
+        await h.pglite.query<{ id: string }>(
+          `insert into coach.calendar_activities (gym_id, client_user_id, day, type, title, status, position, published_at)
+           values ($1, $2, $3, 'workout', $4, $5, $6, case when $7 then now() end) returning id::text as id`,
+          [head.gymId, id[key], day, title, status, position, published],
+        )
+      ).rows,
+    ).id
+  /** A workout the client logged in the phone. */
+  const logged = (key: string, day: string, at: string, seconds: number | null = 2880) =>
+    h.pglite.query(
+      "insert into app.workouts (user_id, id, day, exercises, recorded_at, timer_counted_seconds) values ($1, gen_random_uuid(), $2, '[]'::jsonb, $3, $4)",
+      [id[key], day, at, seconds],
+    )
+  const feed = async (token: string, query = '') => {
+    const res = await h.get(`${FEED}${query}`, token)
+    expect(res.statusCode, query).toBe(200)
+    return res.json<{ items: Array<Record<string, unknown> & { kind: string; at: string; title?: string | null }>; nextCursor: string | null }>()
+  }
+  const brief = (p: Awaited<ReturnType<typeof feed>>) => p.items.map((i) => (i.kind === 'workout' ? `workout:${String(i.title)}` : `meal:${String(i.mealType)}`))
+  let push = ''
+  let legs = ''
+
+  beforeAll(async () => {
+    h = await createHarness({ now: NOW })
+    head = await h.seedHeadCoach('wf-head', 'wf-head@example.test')
+    const nehaId = await h.seedUser('wf-neha', 'wf-neha@example.test')
+    await h.pglite.query("insert into coach.gym_members (gym_id, user_id, role) values ($1, $2, 'coach')", [head.gymId, nehaId])
+    neha = { userId: nehaId, token: await h.tokenFor('wf-neha') }
+    await addClient('rohan', 'Rohan Sharma', nehaId)
+    await addClient('kabir', 'Kabir Shah', nehaId)
+
+    // Rohan, today: two workouts planned (Push first, Legs second), both logged and marked done
+    push = await planned('rohan', '2026-12-02', 'Push day', 'done', 0)
+    legs = await planned('rohan', '2026-12-02', 'Legs', 'done', 1)
+    await logged('rohan', '2026-12-02', '2026-12-02T02:00:00Z', 2880)
+    await logged('rohan', '2026-12-02', '2026-12-02T04:00:00Z', null)
+    // Rohan, yesterday: planned but not done, and a done one never logged: neither is in the feed
+    await planned('rohan', '2026-12-01', 'Upper', 'planned')
+    await planned('rohan', '2026-11-30', 'Cardio', 'done')
+    // a meal between the two workouts
+    await h.pglite.query(
+      "insert into app.meals (user_id, id, day, meal_type, items, kcal, protein_g, recorded_at) values ($1, gen_random_uuid(), '2026-12-02', 'breakfast', '[]', 400, 20, '2026-12-02T03:00:00Z')",
+      [id.rohan],
+    )
+    // Kabir: a done, logged workout, but training is switched off for him
+    await planned('kabir', '2026-12-02', 'Kabir upper', 'done')
+    await logged('kabir', '2026-12-02', '2026-12-02T01:00:00Z')
+    await h.pglite.query('update coach.gym_clients set training_enabled = false where client_user_id = $1', [id.kabir])
+  })
+  afterAll(async () => {
+    await h.close()
+  })
+
+  it('shows done, logged workouts at the logged time, mixed with meals, newest first (AC-DSH-13)', async () => {
+    const p = await feed(neha.token)
+    expect(brief(p)).toEqual(['workout:Legs', 'meal:breakfast', 'workout:Push day'])
+    expect(p.items[0]).toMatchObject({ kind: 'workout', id: `workout:${legs}`, activityId: legs, at: '2026-12-02T04:00:00.000Z', day: '2026-12-02', durationSeconds: null, client: { name: 'Rohan Sharma' } })
+    expect(p.items[2]).toMatchObject({ kind: 'workout', activityId: push, at: '2026-12-02T02:00:00.000Z', durationSeconds: 2880 })
+  })
+
+  it('pairs by order on the day: the first planned workout gets the first logged time', async () => {
+    const p = await feed(neha.token, '?type=workout')
+    const byId = new Map(p.items.map((i) => [i.activityId, i.at]))
+    expect(byId.get(push)).toBe('2026-12-02T02:00:00.000Z')
+    expect(byId.get(legs)).toBe('2026-12-02T04:00:00.000Z')
+  })
+
+  it('filters by type (AC-DSH-15)', async () => {
+    expect(brief(await feed(neha.token, '?type=workout'))).toEqual(['workout:Legs', 'workout:Push day'])
+    expect(brief(await feed(neha.token, '?type=meal'))).toEqual(['meal:breakfast'])
+    expect((await h.get(`${FEED}?type=checkin`, neha.token)).statusCode).toBe(400)
+  })
+
+  it('leaves out workouts not done, done but never logged, unpublished, and those of clients with training off (AC-DSH-18)', async () => {
+    const titles = brief(await feed(neha.token, '?type=workout'))
+    for (const t of ['Upper', 'Cardio', 'Kabir upper']) expect(titles).not.toContain(`workout:${t}`)
+    // a draft the client cannot see, even if marked done and logged, stays out
+    await planned('rohan', '2026-12-02', 'Draft', 'done', 2, false)
+    await logged('rohan', '2026-12-02', '2026-12-02T04:30:00Z')
+    expect(brief(await feed(neha.token, '?type=workout'))).not.toContain('workout:Draft')
+  })
+
+  it('pages across workouts and meals with one cursor, nothing repeated or skipped (AC-DSH-16)', async () => {
+    const seen: string[] = []
+    let cursor: string | null = null
+    do {
+      const p = await feed(neha.token, `?limit=1${cursor ? `&cursor=${cursor}` : ''}`)
+      seen.push(...brief(p))
+      cursor = p.nextCursor
+    } while (cursor)
+    expect(seen).toEqual(['workout:Legs', 'meal:breakfast', 'workout:Push day'])
+  })
+})

@@ -154,7 +154,8 @@ Set up as in section 0. Meals come from the seed data (`npm run seed` in `api/`)
 
 | # | Steps | Expected |
 |---|---|---|
-| 13.1 | Open the Dashboard. | The Live feed lists meals from the last 7 days, newest first, each as "4 hours ago · Meal" over "Meera Iyer logged lunch". No Everything / Workouts / Meals filter yet. |
+| 13.1 | Open the Dashboard. | The Live feed lists finished workouts and logged meals from the last 7 days, newest first: "2 hours ago · Workout" over "Rohan Sharma finished Push day", "4 hours ago · Meal" over "Meera Iyer logged lunch". An Everything / Workouts / Meals filter is beside the heading. |
+| 13.1a | Click a workout headline; then pick **Workouts**, then **Meals** in the filter. | It opens with "Workout timer: … min" (when the client used the timer) and **Open in calendar**, which goes to that client's calendar. The filter shows only workouts, then only meals. A workout appears only if the client logged it in the app and it is marked done. |
 | 13.2 | Click a headline. | It opens: the food, calories and protein, and "Today so far: Calories … / … · Protein … / … g" (the target part only when the client has targets). There is no reaction button. Click again: it closes. |
 | 13.3 | Type a client's name in **Search clients** at the top. | The feed shows only that client's meals. |
 | 13.4 | As the head coach, pick one coach under **Showing**. | Only that coach's clients' meals. As a coach: only your own clients. |
@@ -184,6 +185,6 @@ Set up as in section 0. Meals come from the seed data (`npm run seed` in `api/`)
 | What | Command (folder) | Expected |
 |---|---|---|
 | Goal: defaults, head coach change and audit, validation, coach refused, gyms separate | `npx vitest run test/gym-settings.test.ts` (`api/`) | 6 passed |
-| Feed: 7 days, newest first, totals and targets, roles and Showing, search, nutrition off, cursor paging | `npx vitest run test/dashboard-feed.test.ts` (`api/`) | 8 passed |
+| Feed: meals and workouts, 7 days, newest first, totals and targets, workout pairing and type filter, roles and Showing, search, services off, cursor paging | `npx vitest run test/dashboard-feed.test.ts` (`api/`) | 13 passed |
 | Needs attention with every filter ticked | `npx vitest run test/dashboard-alerts.test.ts` (`api/`) | 13 passed |
-| Dashboard screen (to-do, feed, goal, filters, auto-load, scrolling touchpoints card) | `npx vitest run src/features/dashboard` (project folder) | 55 passed |
+| Dashboard screen (to-do, feed, goal, filters, auto-load, scrolling touchpoints card) | `npx vitest run src/features/dashboard` (project folder) | 58 passed |

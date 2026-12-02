@@ -166,7 +166,7 @@ export type DashboardTaskPage = {
   total: number
 }
 
-/** One Live feed item (D09.3 S3). Meals for now; finished workouts join with their own kind later. */
+/** A Live feed meal (D09.3 S3): a meal the client logged in the client app. */
 export type FeedMeal = {
   id: string
   kind: 'meal'
@@ -182,7 +182,23 @@ export type FeedMeal = {
   /** That day's totals so far, and the calorie and protein targets in force then (null when none is set). */
   dayTotals: { kcal: number; proteinG: number; kcalTarget: number | null; proteinTarget: number | null } | null
 }
-export type FeedItem = FeedMeal
+/** A Live feed workout (D09.3 S3): a published calendar workout the client marked done, at the time they logged it. */
+export type FeedWorkout = {
+  id: string
+  kind: 'workout'
+  /** When the client logged it (ISO, UTC), from their logged workout paired as the workout results are (D07.1). */
+  at: string
+  client: { userId: string; name: string | null }
+  /** The workout's calendar day, "YYYY-MM-DD". */
+  day: string
+  /** The calendar item, for its results, reactions and comments (Clients tab, D07.1 and D07.2). */
+  activityId: string
+  title: string | null
+  /** How long the client's workout timer counted, or null when it was not used. */
+  durationSeconds: number | null
+}
+export type FeedItem = FeedMeal | FeedWorkout
+export type FeedType = 'all' | 'workout' | 'meal'
 export type FeedPage = { items: FeedItem[]; nextCursor: string | null }
 
 /** The gym's touchpoint goal (0 = no goal) and the day its week starts (0 = Sunday ... 6 = Saturday). D09.3 S2. */

@@ -1,4 +1,4 @@
-import type { FeedMeal } from '@/lib/api'
+import type { FeedMeal, FeedWorkout } from '@/lib/api'
 import { dayIn, shortDate } from './alerts'
 
 // Words for the Live feed (D09.3 slice S3, spec 5.3). Times are shown in the gym's time zone.
@@ -46,4 +46,18 @@ export function mealSummary(meal: FeedMeal): string {
     meal.proteinG === null ? '' : `${fmt(meal.proteinG)} g protein`,
   ]
   return parts.filter(Boolean).join(' · ') || 'No details logged'
+}
+
+/** "Rohan Sharma finished Push day". */
+export function workoutHeadline(workout: FeedWorkout): string {
+  return `${workout.client.name ?? 'A client'} finished ${workout.title ?? 'a workout'}`
+}
+
+/** "48 min", "1 h 5 min", or null when the timer was not used. */
+export function duration(seconds: number | null): string | null {
+  if (seconds === null) return null
+  const minutes = Math.max(1, Math.round(seconds / 60))
+  if (minutes < 60) return `${minutes} min`
+  const m = minutes % 60
+  return `${Math.floor(minutes / 60)} h${m ? ` ${m} min` : ''}`
 }

@@ -50,6 +50,56 @@ test.describe('the Coaches page', () => {
     await expect(page.getByRole('region', { name: /invited clients/ })).toHaveCount(0)
   })
 
+  test('invites a coach and hands over the link to copy', async ({ page, api }) => {
+    await page.goto('/coaches')
+    await page.getByRole('button', { name: 'Add coach' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Add coach' })
+    await dialog.getByRole('button', { name: 'Send invite' }).click()
+    await expect(dialog.getByText(/required|enter/i).first()).toBeVisible()
+
+    await dialog.getByLabel('First name').fill('Kavya')
+    await dialog.getByLabel('Last name').fill('Menon')
+    await dialog.getByLabel('Email').fill('Kavya@Example.test')
+    await dialog.getByRole('button', { name: 'Send invite' }).click()
+
+    const done = page.getByRole('dialog', { name: 'Invitation created' })
+    await expect(done).toContainText('kavya@example.test')
+    expect(api.calls).toContain('POST /v1/coach/invitations')
+    await done.getByRole('button', { name: 'Done' }).click()
+    await expect(page.getByRole('list', { name: 'Coaches' }).getByText('Kavya Menon')).toBeVisible()
+  })
+
+  test('moves a client to another coach after confirming', async ({ page, api }) => {
+    await page.goto('/coaches')
+    await page.getByRole('button', { name: /^Open clients of\s*.*Neha Kapoor/ }).click()
+    await page.getByRole('button', { name: /^Move .* to another coach$/ }).first().click()
+    const dialog = page.getByRole('dialog', { name: /^Move / })
+    await expect(dialog.getByRole('button', { name: 'Move client' })).toBeDisabled()
+    await dialog.getByLabel('New coach').selectOption('u3')
+    await dialog.getByRole('button', { name: 'Move client' }).click()
+    await expect(page.getByText(/ moved to Arjun Rao/)).toBeVisible()
+    expect(api.calls.some((c) => /^POST \/v1\/coach\/clients\/[^/]+\/move$/.test(c))).toBe(true)
+  })
+
+  test('deactivates a coach after choosing where their clients go', async ({ page, api }) => {
+    await page.goto('/coaches')
+    await page.getByRole('button', { name: /^Open clients of\s*.*Neha Kapoor/ }).click()
+    await page.getByRole('button', { name: 'More actions for Neha Kapoor' }).click()
+    await page.getByRole('menuitem', { name: 'Deactivate coach' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Deactivate Neha Kapoor?' })
+    const confirm = dialog.getByRole('button', { name: /^Move \d+ clients? and deactivate$/ })
+    await expect(confirm).toBeDisabled()
+    await dialog.getByLabel('New coach for all clients').selectOption('u3')
+    await confirm.click()
+    await expect(page.getByText('Neha Kapoor deactivated')).toBeVisible()
+    expect(api.calls).toContain('POST /v1/coach/coaches/u2/deactivate')
+
+    const list = page.getByRole('list', { name: 'Coaches' })
+    await expect(list.getByText('Neha Kapoor')).toHaveCount(0)
+    await page.getByRole('group', { name: 'Show coaches' }).getByRole('button', { name: /^Deactivated/ }).click()
+    await expect(list.getByText('Neha Kapoor')).toBeVisible()
+  })
+
   test('has no accessibility violations on either list', async ({ page }) => {
     await page.goto('/coaches')
     await expect(page.getByRole('list', { name: 'Coaches' }).getByText('Neha Kapoor')).toBeVisible()

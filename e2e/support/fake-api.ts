@@ -14,6 +14,7 @@ import type {
   CoachMember,
   DashboardTask,
   GymSettings,
+  Invitation,
   InvitedClientItem,
   Me,
   NeedKey,
@@ -241,6 +242,9 @@ export class FakeApi {
   unhandled: string[] = []
   clients: ClientListItem[]
   invited: InvitedClientItem[]
+  /** Coaches deactivated during the test (Coaches page), and coach invitations created during it. */
+  private leftCoaches = new Set<string>()
+  private coachInvites: Invitation[] = []
   private services = new Map<string, ClientServices>()
   programs: ProgramCard[] = PROGRAMS.map((p) => ({ ...p }))
   /** Builder items and week names per program (Programs slice P3). */
@@ -890,13 +894,26 @@ export class FakeApi {
           } satisfies Settings,
         }
       if (path === '/v1/coach/notifications') return { json: { notifications: [] } }
-      if (path === '/v1/coach/invitations/mine' || path === '/v1/coach/invitations')
-        return { json: { invitations: [] } }
+      if (path === '/v1/coach/invitations/mine') return { json: { invitations: [] } }
+      if (path === '/v1/coach/invitations') return { json: { invitations: this.coachInvites } }
       if (path === '/v1/coach/coaches') {
         if (this.role !== 'head_coach')
           return { status: 403, json: { error: { code: 'FORBIDDEN', message: 'x' } } }
+        const gone = this.leftCoaches.size
         if (url.searchParams.get('status') === 'deactivated') {
           const left: CoachMember[] = [
+            ...[...this.leftCoaches].map(
+              (id): CoachMember => ({
+                id: `m-${id}`,
+                userId: id,
+                role: 'coach',
+                status: 'deactivated',
+                displayName: COACHES[id]?.displayName ?? id,
+                email: COACHES[id]?.email ?? '',
+                clientCount: 0,
+                deactivatedAt: '2026-12-02T08:00:00.000Z',
+              }),
+            ),
             {
               id: 'm9',
               userId: 'u9',
@@ -908,7 +925,7 @@ export class FakeApi {
               deactivatedAt: '2026-11-12T08:00:00.000Z',
             },
           ]
-          return { json: { coaches: left, counts: { active: 3, deactivated: 1 } } }
+          return { json: { coaches: left, counts: { active: 3 - gone, deactivated: 1 + gone } } }
         }
         const people: CoachMember[] = [
           {
@@ -939,7 +956,8 @@ export class FakeApi {
             clientCount: this.active().filter((c) => c.coach?.userId === 'u3').length,
           },
         ]
-        return { json: { coaches: people, counts: { active: 3, deactivated: 1 } } }
+        const stay = people.filter((m) => !this.leftCoaches.has(m.userId))
+        return { json: { coaches: stay, counts: { active: 3 - gone, deactivated: 1 + gone } } }
       }
       const coachClients = /^\/v1\/coach\/coaches\/([^/]+)\/clients$/.exec(path)
       if (coachClients?.[1]) {
@@ -1056,6 +1074,38 @@ export class FakeApi {
       }
     }
     if (method === 'POST') {
+      // Coaches page (D04.2): invite a coach, move a client, deactivate a coach
+      if (path === '/v1/coach/invitations') {
+        const id = `ci${100 + this.next++}`
+        const invitation: Invitation = {
+          id,
+          email: String(body.email),
+          invitedName: `${String(body.firstName)} ${String(body.lastName)}`,
+          role: 'coach',
+          status: 'pending',
+          sentAt: '2026-12-02T05:00:00.000Z',
+          expiresAt: '2026-12-09T05:00:00.000Z',
+          resendCount: 0,
+        }
+        this.coachInvites.push(invitation)
+        return { status: 201, json: { invitation, delivery: 'link', inviteLink: `https://app.e2e.test/join?token=${id}` } }
+      }
+      const moveClient = /^\/v1\/coach\/clients\/([^/]+)\/move$/.exec(path)
+      if (moveClient?.[1]) {
+        const client = this.clients.find((c) => c.userId === moveClient[1])
+        const to = typeof body.toCoachUserId === 'string' ? body.toCoachUserId : ''
+        if (!client) return { status: 404, json: { error: { code: 'NOT_FOUND', message: 'x' } } }
+        client.coach = COACHES[to] ?? null
+        return { json: { ok: true } }
+      }
+      const deactivate = /^\/v1\/coach\/coaches\/([^/]+)\/deactivate$/.exec(path)
+      if (deactivate?.[1]) {
+        const from = deactivate[1]
+        const allTo = typeof body.allTo === 'string' ? body.allTo : null
+        for (const c of this.clients.filter((x) => x.coach?.userId === from)) c.coach = allTo ? (COACHES[allTo] ?? null) : null
+        this.leftCoaches.add(from)
+        return { json: { ok: true } }
+      }
       if (path === '/v1/coach/clients') {
         const userId = `c${300 + this.next++}`
         const coachId = typeof body.coachUserId === 'string' ? body.coachUserId : 'u1'

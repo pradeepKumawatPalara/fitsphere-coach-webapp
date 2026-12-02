@@ -20,6 +20,20 @@
 - Head coach only: `GET /v1/coach/coaches`, `…/:userId/clients`, `…/assignable-clients`, `…/invited-clients`, `POST …/:userId/clients`, `…/deactivate`, `…/make-head`, `POST /v1/coach/clients/:userId/move`. Migrations 0011, 0016.
 - The filter and invited list are not on the canvas board.
 
+**Acceptance criteria (D04.2, written 2 Dec 2026 from what is built; 🟡 Proposed until the owner confirms them)**
+
+| ID | Criterion | Test |
+|---|---|---|
+| AC-COA-01 | **Given** the head coach, **when** they open Coaches, **then** the active team is listed with roles and client counts; a plain coach is refused (403). | `coaches-page.test.tsx`, `api/test/coaches.test.ts` |
+| AC-COA-02 | **When** they invite a coach with a valid name and email, **then** a pending invitation shows as an Invited row, and the link is handed over to copy when no email service is set. | `coaches-page.test.tsx`, `e2e/coaches.spec.ts` |
+| AC-COA-03 | **When** they click a coach, **then** the list folds left and that coach's clients show on the right, 5 at a time, searchable, with the coach's invited clients below. | `coach-clients.test.tsx`, `e2e/coaches.spec.ts` |
+| AC-COA-04 | **When** they move a client, **then** the client changes coach and the old coach loses access at once. | `coach-clients.test.tsx`, `api/test/coaches.test.ts`, `e2e/coaches.spec.ts` |
+| AC-COA-05 | **Given** a coach with clients, **then** Deactivate stays disabled until every client has a new coach (all to one, or one by one); the coach then moves to the Deactivated filter. | `coach-clients.test.tsx`, `e2e/coaches.spec.ts` |
+| AC-COA-06 | **When** they make another coach head coach, **then** their password is checked first, and they lose the head-coach pages. | `coach-clients.test.tsx`, `api/test/coaches.test.ts` |
+| AC-COA-07 | **Then** the Deactivated filter shows coaches read-only with the day they left, and nothing to open. | `e2e/coaches.spec.ts`, `api/test/coaches-deactivated.test.ts` |
+| AC-COA-08 | **Then** the page has loading, empty and error states, and no accessibility violations. | `coaches-page.test.tsx`, `e2e/coaches.spec.ts` |
+| AC-COA-09 | **Then** per-coach compliance, needs-attention and check-in numbers show a dash until CQ-30 is decided. | `coaches-page.test.tsx` |
+
 ## D04.3 Add client and invites
 - **Add client** (`POST /v1/coach/clients`, CW-D-33): active at once, no invitation or email, five service switches (Training, Nutrition, Weekly check-ins, Touchpoints on; Client freedom off), optional details. One active client per email per gym.
 - **Development only.** In production it returns `ADD_CLIENT_UNAVAILABLE` until the client repo supplies a pending-user function. Dev stand-in `coach_dev.create_pending_client` (never a migration).
@@ -33,5 +47,6 @@
 - Pending: owner manual test at 768, 1024, 1280, 1440 px.
 
 ## Gaps
-- No acceptance criteria for D04.2 and D04.4.
+- No acceptance criteria for D04.4 (D04.2 now has AC-COA-01 to 09).
+- Per-coach compliance numbers wait for CQ-30.
 - Add client does not work in production.

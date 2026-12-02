@@ -144,10 +144,14 @@ export type DashboardAlertsPage = {
   clients: AlertClient[]
 }
 
-/** One row of the Dashboard's "Today's to-do" (D09.3). Only the caller's own tasks are ever returned. */
+/**
+ * One row of the Dashboard's "Today's to-do" (D09.3). `manual`: the caller's own task (only theirs are returned).
+ * `program_ending`: an automatic task, worked out by the API (id "program_ending:<training id>"); it can only be
+ * marked done or moved back, never edited or deleted.
+ */
 export type DashboardTask = {
   id: string
-  kind: 'manual'
+  kind: 'manual' | 'program_ending'
   text: string
   /** "YYYY-MM-DD", or null when the task has no due date. */
   dueDate: string | null

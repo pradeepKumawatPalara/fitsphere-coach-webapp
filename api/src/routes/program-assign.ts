@@ -94,7 +94,7 @@ function wanted(
 }
 
 /** The last date a training can reach (for Replace and progress). Null for a Live program with no dates yet. */
-function lastDate(
+export function lastDate(
   type: 'standard' | 'live',
   weeks: number,
   days: ProgramDay[],

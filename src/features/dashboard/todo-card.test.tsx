@@ -270,6 +270,30 @@ describe("Today's to-do", () => {
     expect(within(row).getByText(`Overdue · ${shortDate(addDays(today(), -2))}`)).toBeInTheDocument()
   })
 
+  it('shows "Program ending soon" as an automatic task: pill, calendar link, no Edit or Delete, and Mark as done (AC-DSH-08, 12)', async () => {
+    const key = 'program_ending:3f6c2a10-0000-4000-8000-000000000001'
+    const text = 'Meera\'s program "Fat loss foundations" ends in 3 days: assign the next one'
+    const { sent } = serveTasks([
+      task({ id: key, kind: 'program_ending', text, dueDate: addDays(today(), 3), client: { userId: 'c-meera', name: 'Meera Iyer' } }),
+      task({ id: 'a', text: 'Call Kabir' }),
+    ])
+    const user = userEvent.setup()
+    await openDashboard()
+    const row = (await within(card()).findByText(text)).closest('li')
+    expect(row).not.toBeNull()
+    if (!row) return
+    expect(within(row).getByText('Automatic')).toBeInTheDocument()
+    expect(within(row).getByRole('link', { name: "Open Meera Iyer's calendar" })).toHaveAttribute('href', '/clients/c-meera/calendar')
+    expect(within(row).queryByRole('button', { name: /More for task/ })).not.toBeInTheDocument()
+    // the manual task keeps its menu
+    expect(within(card()).getByRole('button', { name: 'More for task: Call Kabir' })).toBeInTheDocument()
+
+    await user.click(within(row).getByRole('checkbox', { name: `Select ${text}` }))
+    await user.click(within(card()).getByRole('button', { name: 'Mark as done' }))
+    await waitFor(() => expect(within(card()).queryByText(text)).not.toBeInTheDocument())
+    expect(sent.status).toEqual([{ ids: [key], done: true }])
+  })
+
   it('offers Retry when the tasks cannot be loaded (AC-DSH-25)', async () => {
     serveTasks()
     let fail = true

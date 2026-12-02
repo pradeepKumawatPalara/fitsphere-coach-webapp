@@ -608,7 +608,7 @@ Google Cloud budget alerts are set up from day one.
 
 **Rejected:** stored automatic tasks (a job or Programs code would keep them in step and they could go stale); more automatic tasks for the MVP; a goal per coach or client; a client picker in the feed; chat from the touchpoints card.
 
-**Consequences:** migration 0023 (`coach_tasks.source_key`) for "Program ending soon", applied to the shared database only after the 0021 checksum mismatch there is fixed; the Programs tab is asked to export `lastDate()`. Architect note: a done time saved on the calendar item would score higher than the pairing for the feed's workout time, but that table belongs to the Clients tab.
+**Consequences:** no migration: a marked-done automatic task is a hidden row using the existing `coach_tasks.automatic` column; `lastDate()` in the Programs tab is exported (no behaviour change) so its end-day rule is reused. Architect note: a done time saved on the calendar item would score higher than the pairing for the feed's workout time, but that table belongs to the Clients tab.
 
 **To confirm:** Unnati: the feed using her pairing (O4), "Last contact" (O7); Mudit: `lastDate()`; the owner: the spec's acceptance criteria.
 

@@ -188,3 +188,40 @@ Set up as in section 0. Meals come from the seed data (`npm run seed` in `api/`)
 | Feed: meals and workouts, 7 days, newest first, totals and targets, workout pairing and type filter, roles and Showing, search, services off, cursor paging | `npx vitest run test/dashboard-feed.test.ts` (`api/`) | 13 passed |
 | Needs attention with every filter ticked | `npx vitest run test/dashboard-alerts.test.ts` (`api/`) | 13 passed |
 | Dashboard screen (to-do, feed, goal, filters, auto-load, scrolling touchpoints card) | `npx vitest run src/features/dashboard` (project folder) | 58 passed |
+
+---
+
+# Manual tests · D09.3 slice S6 ("Program ending soon")
+
+**Make a test case** (seed clients only; paste in the Supabase SQL editor). It gives Meera Iyer the seed's 6-week Standard program, started so it ends in 3 days:
+
+```sql
+insert into coach.trainings (gym_id, client_user_id, program_id, start_date, status)
+select c.gym_id, c.client_user_id, p.id, current_date - (7 * (select count(*)::int from coach.program_weeks w where w.program_id = p.id) - 1) + 3, 'active'
+  from coach.gym_clients c
+  join coach_read.client_names n on n.client_user_id = c.client_user_id and n.name = 'Meera Iyer'
+  join coach.programs p on p.gym_id = c.gym_id and p.type = 'standard' and p.name ilike '6-week%'
+ limit 1;
+-- undo afterwards:
+-- delete from coach.trainings where id = (select t.id from coach.trainings t join coach_read.client_names n on n.client_user_id = t.client_user_id
+--   where n.name = 'Meera Iyer' order by t.created_at desc limit 1);
+```
+
+## 17. Program ending soon
+
+| # | Steps | Expected |
+|---|---|---|
+| 17.1 | As the head coach, open the Dashboard. | At the top of To do: "Meera's program "6-Week Full-Body Hypertrophy" ends in 3 days: assign the next one", with an **Automatic** pill, "Due …" and **Open calendar**. No ⋯ menu on that row. |
+| 17.2 | Click **Open calendar**. | Meera's calendar opens. |
+| 17.3 | **Showing** → a coach who is not Meera's. | The task is not shown. Back to All coaches: it is. |
+| 17.4 | Tick it, **Mark as done**. | It moves to **Done** (still "Automatic"). Reload: it stays in Done. |
+| 17.5 | Done → tick it → **Move back to To do**. | It is back in To do. |
+| 17.6 | In Programs, assign Meera a next program starting after the end day. | Reload the Dashboard: the task is gone without ticking anything. |
+| 17.7 | Run the undo SQL above. | No task for Meera. |
+
+## 18. Automated checks for S6
+
+| What | Command (folder) | Expected |
+|---|---|---|
+| Rule and API: 7-day window, Live never, next program, roles and Showing, mark done and back, clears when fixed, paging | `npx vitest run test/program-ending.test.ts` (`api/`) | 12 passed |
+| To-do card with an automatic task | `npx vitest run src/features/dashboard/todo-card.test.tsx` (project folder) | 11 passed |

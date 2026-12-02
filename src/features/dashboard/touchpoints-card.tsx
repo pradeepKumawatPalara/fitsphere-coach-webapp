@@ -1,18 +1,32 @@
+import { useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
+import { Settings } from 'lucide-react'
 
 import { ErrorState, LoadingState } from '@/components/page-states'
 import { Button } from '@/components/ui/button'
 import { UserAvatar } from '@/components/user-avatar'
 import { useClients } from '@/features/app/queries'
 import { toneFor } from '@/lib/avatar-tone'
+import { AutoLoadMore } from './auto-load-more'
 import { TOUCHPOINT_PAGE_SIZE, isActiveClient, type DashboardScope } from './needs'
+import { TouchpointSettingsDialog } from './touchpoint-settings-dialog'
+import { useGymSettings } from './use-gym-settings'
 
-/** "No touchpoint yet this week": clients nobody has commented on, reacted to or planned for this week. */
-export function TouchpointsCard({ scope }: { scope: DashboardScope }) {
+/** "Goal: 3 a week per client", or "No weekly goal" for 0. */
+const goalLine = (goal: number) => (goal === 0 ? 'No weekly goal' : `Goal: ${goal} a week per client`)
+
+/**
+ * "No touchpoint yet this week": clients nobody has commented on, reacted to or planned for this week. Under the
+ * heading, the gym's weekly goal; the head coach changes it from the settings button (D09.3 slice S2).
+ */
+export function TouchpointsCard({ scope, isHead }: { scope: DashboardScope; isHead: boolean }) {
   const list = useClients(
     { search: scope.search, status: 'active', coaches: scope.coaches, tags: [], needs: ['no_touchpoint'], sort: 'urgent' },
     TOUCHPOINT_PAGE_SIZE,
   )
+  const settings = useGymSettings()
+  const [editing, setEditing] = useState(false)
+  const scroller = useRef<HTMLDivElement>(null)
   const rows = (list.data?.pages ?? []).flatMap((p) => p.clients).filter(isActiveClient)
   const total = list.data?.pages[0]?.total
 
@@ -22,18 +36,15 @@ export function TouchpointsCard({ scope }: { scope: DashboardScope }) {
         <h2 id="touchpoints-heading" className="flex-1 text-lg font-extrabold">
           No touchpoint yet this week{total !== undefined ? ` · ${total}` : ''}
         </h2>
-        {list.hasNextPage ? (
-          <button
-            type="button"
-            className="rounded-md text-[0.8125rem] font-bold text-accent-text hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-            disabled={list.isFetchingNextPage}
-            onClick={() => void list.fetchNextPage()}
-          >
-            {list.isFetchingNextPage ? 'Loading…' : 'Show more'}
-          </button>
+        {isHead && settings.data ? (
+          <Button variant="ghost" size="icon-sm" className="rounded-xl text-muted-foreground" aria-label="Touchpoint settings" onClick={() => setEditing(true)}>
+            <Settings aria-hidden="true" className="size-[1.0625rem]" />
+          </Button>
         ) : null}
       </div>
+      {settings.data ? <p className="mt-1 text-[0.8125rem] font-bold">{goalLine(settings.data.touchpointWeeklyGoal)}</p> : null}
       <p className="mt-1 mb-1.5 text-[0.8125rem] text-muted-foreground">A comment, a reaction or a change to their calendar counts.</p>
+      {settings.data ? <TouchpointSettingsDialog open={editing} settings={settings.data} onClose={() => setEditing(false)} /> : null}
 
       {list.isPending ? (
         <LoadingState label="Loading clients without a touchpoint" />
@@ -47,7 +58,9 @@ export function TouchpointsCard({ scope }: { scope: DashboardScope }) {
       ) : rows.length === 0 ? (
         <p className="py-2 text-sm font-bold">Every client has had a touchpoint this week.</p>
       ) : (
-        <ul>
+        // with clients: about five rows tall on every screen, scrolling inside and loading more at the bottom (5.6)
+        <div ref={scroller} className="h-[17.5rem] overflow-y-auto pr-1">
+        <ul aria-label="Clients without a touchpoint this week">
           {rows.map((client) => {
             const name = client.name ?? 'Unnamed client'
             const tp = client.compliance?.touchpoints
@@ -65,6 +78,14 @@ export function TouchpointsCard({ scope }: { scope: DashboardScope }) {
             )
           })}
         </ul>
+        <AutoLoadMore
+          rootRef={scroller}
+          hasMore={list.hasNextPage}
+          loading={list.isFetchingNextPage}
+          onMore={() => void list.fetchNextPage()}
+          label="Loading more clients"
+        />
+        </div>
       )}
     </section>
   )

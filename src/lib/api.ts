@@ -143,6 +143,66 @@ export type DashboardAlertsPage = {
   counts: Record<AlertKey, number>
   clients: AlertClient[]
 }
+
+/** One row of the Dashboard's "Today's to-do" (D09.3). Only the caller's own tasks are ever returned. */
+export type DashboardTask = {
+  id: string
+  kind: 'manual'
+  text: string
+  /** "YYYY-MM-DD", or null when the task has no due date. */
+  dueDate: string | null
+  /** Null when no client is named, or when the client is no longer the caller's (then `formerClient` is true). */
+  client: { userId: string; name: string | null } | null
+  formerClient: boolean
+  status: 'todo' | 'done'
+  doneAt: string | null
+  createdAt: string
+}
+export type DashboardTaskPage = {
+  tasks: DashboardTask[]
+  /** To do: every open task. Done: those done in the last 7 days. */
+  counts: { todo: number; done: number }
+  /** How many tasks the asked-for list holds, for "Show more". */
+  total: number
+}
+
+/** A Live feed meal (D09.3 S3): a meal the client logged in the client app. */
+export type FeedMeal = {
+  id: string
+  kind: 'meal'
+  /** When the client logged it (ISO, UTC). */
+  at: string
+  client: { userId: string; name: string | null }
+  /** The meal's day, "YYYY-MM-DD" in the client's own calendar. */
+  day: string
+  mealType: string | null
+  foods: Array<{ name: string; grams: number | null }>
+  kcal: number | null
+  proteinG: number | null
+  /** That day's totals so far, and the calorie and protein targets in force then (null when none is set). */
+  dayTotals: { kcal: number; proteinG: number; kcalTarget: number | null; proteinTarget: number | null } | null
+}
+/** A Live feed workout (D09.3 S3): a published calendar workout the client marked done, at the time they logged it. */
+export type FeedWorkout = {
+  id: string
+  kind: 'workout'
+  /** When the client logged it (ISO, UTC), from their logged workout paired as the workout results are (D07.1). */
+  at: string
+  client: { userId: string; name: string | null }
+  /** The workout's calendar day, "YYYY-MM-DD". */
+  day: string
+  /** The calendar item, for its results, reactions and comments (Clients tab, D07.1 and D07.2). */
+  activityId: string
+  title: string | null
+  /** How long the client's workout timer counted, or null when it was not used. */
+  durationSeconds: number | null
+}
+export type FeedItem = FeedMeal | FeedWorkout
+export type FeedType = 'all' | 'workout' | 'meal'
+export type FeedPage = { items: FeedItem[]; nextCursor: string | null }
+
+/** The gym's touchpoint goal (0 = no goal) and the day its week starts (0 = Sunday ... 6 = Saturday). D09.3 S2. */
+export type GymSettings = { touchpointWeeklyGoal: number; weekResetDay: number }
 export type ClientServices = { training: boolean; nutrition: boolean; checkins: boolean; touchpoints: boolean; autonomy: boolean }
 export type ClientCounts = { active: number; invited: number; archived: number }
 /** 'link': share inviteLink. 'none': no link is set up yet (CLIENT_INVITE_URL), the invitation still exists. */

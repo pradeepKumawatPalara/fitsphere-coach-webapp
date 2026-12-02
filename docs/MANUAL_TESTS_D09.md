@@ -83,3 +83,108 @@ select c.gym_id, c.client_user_id, current_date - 9, current_date + 5, 2, 'weeks
 | Dashboard screen | `npx vitest run src/features/dashboard` (project folder) | 31 passed |
 
 On Windows, run these from PowerShell or a terminal whose path starts with a capital `D:\`; a lower-case `d:` path (Git Bash) loads vitest twice and every API test file fails with "Cannot read properties of undefined (reading 'config')".
+
+---
+
+# Manual tests · D09.3 slice S1 (Dashboard: Today's to-do, manual tasks)
+
+Spec: `docs/specs/D09.3-dashboard-tasks-feed-touchpoints.md` (sections 5.1, 7.1, 9). Set up as in section 0 above. Use the head coach and one coach account. Later slices (live feed, touchpoints card and goal, "Program ending soon") get their own sections when they are built.
+
+## 7. The demo step: add a task
+
+| # | Steps | Expected |
+|---|---|---|
+| 7.1 | As a coach, open the Dashboard. | "Today's to-do" shows "No tasks yet", a **Task** button and **To do 0 / Done 0**. |
+| 7.2 | Click **Task**. Type "Swap Kabir's Mon–Wed sessions". Leave the due date (today). In **Client (optional)** type the first letters of one of your clients and pick them. Click **Add task**. | The dialog closes with "Task added". The task is under To do with the client's name in a pill and "Due today". To do shows 1. |
+| 7.3 | Add a task with an empty text. | "Write the task." under the field; nothing is added. |
+| 7.4 | Add a task, then in **Client** type the name of a client who belongs to another coach. | They are not offered. |
+| 7.5 | Add three tasks with due dates yesterday, Friday and none. | Order: the overdue one first ("Overdue · …" in words), then by date, then the one with no date. |
+
+## 8. Select, mark as done, edit, delete
+
+| # | Steps | Expected |
+|---|---|---|
+| 8.1 | Tick two tasks. | They are only selected: a bar shows "2 selected", **Mark as done** and **Clear**. Nothing moves yet. |
+| 8.2 | Click **Mark as done**. | Both leave To do; Done's count goes up by 2. Reload: they are still in Done. |
+| 8.3 | Open **Done**, tick one, click **Move back to To do**. | It is back in To do. |
+| 8.4 | On a task, open **⋯ → Edit**, change the text and due date, **Save**. | The row shows the new text and due line. |
+| 8.5 | On a task, open **⋯ → Delete**. Within 10 seconds click **Undo** in the message. | The task disappears, then comes back with the same text, date and client. |
+| 8.6 | Sign in as the head coach. | None of the coach's tasks are shown; the head coach sees only their own. |
+| 8.7 | Archive a client who is named on one of your tasks (Clients tab), then come back. | The task shows "Former client" instead of the name. |
+
+## 9. Screen sizes and accessibility (S1)
+
+| # | Steps | Expected |
+|---|---|---|
+| 9.1 | Window at about 768, 1024, 1280 and 1440 px wide. | Same layout; the card fits its column; long task text wraps. |
+| 9.2 | Keyboard only. | Task button, dialog fields, client results, checkboxes, Mark as done, To do / Done and the ⋯ menu all work with Tab, Space, Enter and Escape, with a visible focus ring. |
+| 9.3 | Dark mode. | Pills, due lines and the selection bar stay readable. |
+
+## 10. Record your result (S1)
+
+| Task | Steps | Result (Pass / Fail) | Date | Notes |
+|---|---|---|---|---|
+| D09.3 S1 Today's to-do | sections 7 to 9 | | | |
+
+## 11. Automated checks for S1
+
+| What | Command (folder) | Expected |
+|---|---|---|
+| Tasks API: add, validation, roles, order, Mark as done, edit, delete, Done window, former client, limit, no audit row | `npx vitest run test/dashboard-tasks.test.ts` (`api/`) | 14 passed |
+| To-do card | `npx vitest run src/features/dashboard/todo-card.test.tsx` (project folder) | 10 passed |
+| Browser test of the demo (needs `npx playwright install` once) | `npx playwright test e2e/dashboard.spec.ts` (project folder) | 1 passed |
+
+---
+
+# Manual tests · D09.3 slice S2, S3 (meals) and the layout changes (spec section 5.6)
+
+Set up as in section 0. Meals come from the seed data (`npm run seed` in `api/`), which logs breakfast, lunch and dinner for the dummy clients.
+
+## 12. Touchpoint goal (S2)
+
+| # | Steps | Expected |
+|---|---|---|
+| 12.1 | As the head coach, look at "No touchpoint yet this week". | Under the heading: "Goal: 1 a week per client", and a ⚙ **Touchpoint settings** button. |
+| 12.2 | Click ⚙, set **Weekly touchpoints per client** to 2 and **Week starts on** to Sunday, **Save**. | "Touchpoint settings saved"; the line reads "Goal: 2 a week per client". The Touchpoints tile and the list may change, because clients now need 2. |
+| 12.3 | Open ⚙ again and type 51, Save. | "Enter a whole number from 0 to 50." Nothing is saved. |
+| 12.4 | Set it to 0. | "No weekly goal"; nobody is listed for missing the goal. Set it back to 1 afterwards. |
+| 12.5 | Sign in as a coach. | The goal line shows; there is no ⚙ button. |
+
+## 13. Live feed, meals (S3)
+
+| # | Steps | Expected |
+|---|---|---|
+| 13.1 | Open the Dashboard. | The Live feed lists finished workouts and logged meals from the last 7 days, newest first: "2 hours ago · Workout" over "Rohan Sharma finished Push day", "4 hours ago · Meal" over "Meera Iyer logged lunch". An Everything / Workouts / Meals filter is beside the heading. |
+| 13.1a | Click a workout headline; then pick **Workouts**, then **Meals** in the filter. | It opens with "Workout timer: … min" (when the client used the timer) and **Open in calendar**, which goes to that client's calendar. The filter shows only workouts, then only meals. A workout appears only if the client logged it in the app and it is marked done. |
+| 13.2 | Click a headline. | It opens: the food, calories and protein, and "Today so far: Calories … / … · Protein … / … g" (the target part only when the client has targets). There is no reaction button. Click again: it closes. |
+| 13.3 | Type a client's name in **Search clients** at the top. | The feed shows only that client's meals. |
+| 13.4 | As the head coach, pick one coach under **Showing**. | Only that coach's clients' meals. As a coach: only your own clients. |
+| 13.5 | Turn a client's Nutrition service off (row menu → Manage coaching services). | Their meals leave the feed. |
+| 13.6 | Scroll to the bottom of the feed. | More meals load by themselves until there are no more. |
+
+## 14. Layout, card heights and Needs attention filters (5.6)
+
+| # | Steps | Expected |
+|---|---|---|
+| 14.1 | In Needs attention, tick **Missed workouts in a row**, then **Training not logged** (More filters). | Only clients with both alerts are listed. Each filter's number in the menu is how many would be listed if you ticked it too. |
+| 14.2 | Look at the filter row. | A **Clear filters** button is there. Click it: everyone with an alert is back, the button is gone. Sort, search and Showing are unchanged. |
+| 14.3 | With many clients flagged (seed data), look at Needs attention. | The card keeps the same height; the list scrolls inside it and loads more at its bottom. "Show N snoozed clients" stays at the foot of the card. |
+| 14.4 | Add 10 tasks; look at Today's to-do. Then mark them all done. | With tasks: a fixed height, scrolling inside. Empty: a small card with "No tasks yet". Same for the Live feed and for "No touchpoint yet this week" (about five rows, then it scrolls and loads more). |
+| 14.5 | Window at about 768, 1024, 1280 and 1440 px wide. | Four tiles in one row every time; To-do and Live feed always on the right of Needs attention. On narrow widths the words wrap and the columns are narrower, but nothing moves below. |
+
+## 15. Record your result (S2, S3 meals, 5.6)
+
+| Task | Steps | Result (Pass / Fail) | Date | Notes |
+|---|---|---|---|---|
+| D09.3 S2 Touchpoint goal | section 12 | | | |
+| D09.3 S3 Live feed (meals) | section 13 | | | |
+| D09.3 5.6 Layout and filters | section 14 | | | |
+
+## 16. Automated checks for S2, S3 and 5.6
+
+| What | Command (folder) | Expected |
+|---|---|---|
+| Goal: defaults, head coach change and audit, validation, coach refused, gyms separate | `npx vitest run test/gym-settings.test.ts` (`api/`) | 6 passed |
+| Feed: meals and workouts, 7 days, newest first, totals and targets, workout pairing and type filter, roles and Showing, search, services off, cursor paging | `npx vitest run test/dashboard-feed.test.ts` (`api/`) | 13 passed |
+| Needs attention with every filter ticked | `npx vitest run test/dashboard-alerts.test.ts` (`api/`) | 13 passed |
+| Dashboard screen (to-do, feed, goal, filters, auto-load, scrolling touchpoints card) | `npx vitest run src/features/dashboard` (project folder) | 58 passed |

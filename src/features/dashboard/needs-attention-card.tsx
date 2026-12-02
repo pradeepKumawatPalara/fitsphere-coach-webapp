@@ -1,6 +1,6 @@
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { CalendarDays, Check, ChevronDown, ListFilter, MoreHorizontal } from 'lucide-react'
+import { CalendarDays, Check, ChevronDown, ListFilter, MoreHorizontal, X } from 'lucide-react'
 
 import { ErrorState, LoadingState } from '@/components/page-states'
 import { Button } from '@/components/ui/button'
@@ -20,6 +20,7 @@ import type { AlertClient, AlertKey } from '@/lib/api'
 import { toneFor } from '@/lib/avatar-tone'
 import { cn } from '@/lib/utils'
 import { ALERT_KEYS, ALERT_LABEL, alertPill, dayIn } from './alerts'
+import { AutoLoadMore } from './auto-load-more'
 import { NEEDS_PAGE_SIZE, clientSubline, type DashboardScope } from './needs'
 import { SnoozeMenu, SnoozedNote } from './snooze-menu'
 
@@ -58,9 +59,11 @@ export function NeedsAttentionCard({ scope, timeZone, actions }: Props) {
   const narrowed = scope.search !== '' || picked.length > 0
 
   const toggle = (key: AlertKey) => setPicked((p) => (p.includes(key) ? p.filter((k) => k !== key) : [...p, key]))
+  const scroller = useRef<HTMLDivElement>(null)
 
   return (
-    <section aria-labelledby="needs-attention-heading" className="overflow-hidden rounded-[1.375rem] border border-border bg-card">
+    // A fixed height on every screen; the list scrolls inside and loads more at its bottom (spec D09.3 5.6).
+    <section aria-labelledby="needs-attention-heading" className="flex h-[38rem] flex-col overflow-hidden rounded-[1.375rem] border border-border bg-card">
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-[1.125rem]">
         <div className="flex items-baseline gap-1.5 border-b border-border">
           <h2 id="needs-attention-heading" className="-mb-px border-b-[3px] border-primary pb-3 text-[1.0625rem] font-extrabold">
@@ -123,9 +126,16 @@ export function NeedsAttentionCard({ scope, timeZone, actions }: Props) {
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+          {picked.length > 0 ? (
+            <Button variant="ghost" className={cn(chip, 'text-accent-text')} onClick={() => setPicked([])}>
+              <X aria-hidden="true" className="size-4" />
+              Clear filters
+            </Button>
+          ) : null}
         </div>
       )}
 
+      <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto">
       {list.isPending ? (
         <div className="px-5 pb-5">
           <LoadingState label="Loading clients who need attention" />
@@ -154,14 +164,17 @@ export function NeedsAttentionCard({ scope, timeZone, actions }: Props) {
           ))}
         </ul>
       )}
+      <AutoLoadMore
+        rootRef={scroller}
+        hasMore={list.hasNextPage}
+        loading={list.isFetchingNextPage}
+        onMore={() => void list.fetchNextPage()}
+        label="Loading more clients"
+      />
+      </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-[1.625rem] py-3.5">
         <div className="flex flex-wrap items-center gap-4">
-          {list.hasNextPage ? (
-            <button type="button" className={linkButton} disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>
-              {list.isFetchingNextPage ? 'Loading…' : 'Show more'}
-            </button>
-          ) : null}
           {!snoozedView && first && first.snoozed > 0 ? (
             <button type="button" className={linkButton} onClick={() => setSnoozedView(true)}>
               Show {first.snoozed} snoozed {first.snoozed === 1 ? 'client' : 'clients'}

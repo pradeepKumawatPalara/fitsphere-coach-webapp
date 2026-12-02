@@ -54,6 +54,7 @@ Related docs: `CLAUDE.md` (rules for Claude Code), `docs/FITSPHERE_COACH_WEBAPP.
 | [CW-D-40](adr/CW-ADR-040-client-workouts-read-function.md) | The client app reads coach plans only through `client_workouts_v1` and `client_plan_version_v1` (replaces CW-ADR-037 decision 7 and open point 1; asks C5, C8) | 🟡 Proposed | Dec 2026 |
 | [CW-D-41](adr/CW-ADR-041-client-visibility-window.md) | The program's "Show past workouts" and "Show upcoming" settings limit what `client_workouts_v1` returns (D06.4); the most generous active program wins, null is all | 🟡 Proposed | Dec 2026 |
 | [CW-D-42](adr/CW-ADR-042-habits-in-the-calendar.md) | Habits are added from the calendar's hover menu, assigned in a side drawer and shown in the day columns like workouts; the existing calendar design stays (board 02g, D08.2) | 🟡 Proposed | Dec 2026 |
+| [CW-D-44](adr/CW-ADR-044-dashboard-tasks-feed-touchpoints.md) | Dashboard (D09.3): private manual tasks with select and Mark as done; automatic tasks worked out when read ("Program ending soon" only); live feed of finished workouts and logged meals, reactions on workouts only via D07.2; one gym-wide touchpoint goal set by the head coach; no Message button; Needs attention shows clients with every ticked filter; one layout at every width with scrolling cards | 🟡 Proposed | Dec 2026 |
 
 ---
 
@@ -593,6 +594,23 @@ Google Cloud budget alerts are set up from day one.
 **Rejected:** a separate Habits tab or view (three options were drawn and not chosen).
 
 **To confirm:** the "met" rule (inside target ± range), whether an unlogged day counts as missed, and how the client app reads habits (a read function like CW-D-40 is likely needed, with the client team).
+
+---
+
+## CW-D-44 · Dashboard: tasks, live feed, touchpoint goal and card layout
+**Status:** 🟡 Proposed (see [CW-ADR-044](adr/CW-ADR-044-dashboard-tasks-feed-touchpoints.md))
+
+**Context:** D09.3 asks for tasks (manual and automatic), a live feed with expandable items, a touchpoints card and goal setting; acceptance: automatic tasks clear when fixed, a feed reaction counts as a touchpoint. The Dashboard reuses, and never rebuilds, what the Clients and Programs tabs own; their decisions win where they overlap.
+
+**Decision:** manual tasks are private to their owner (select, then Mark as done; edit and delete with Undo). Automatic tasks are worked out each time the list loads, so they clear when fixed; the MVP has only "Program ending soon" (Standard programs, 7 days, the Programs tab's end date; not a Needs-attention alert, replacing CW-ADR-039 C3). The live feed shows finished workouts and logged meals of the last 7 days; a workout's time comes from the client's log, paired as the Clients tab's workout results pair them; reactions only on workouts, through D07.2. One weekly touchpoint goal for the gym, changed only by the head coach. No Message button (chat is out, CW-D-19). Needs attention shows clients with every ticked filter, with a Clear filters button. One layout at every width; list cards are fixed height, scroll and load more at the bottom.
+
+**Why:** "clear when fixed" is always true when tasks are worked out when read; one gym goal fits the existing table and role; reusing the Clients tab keeps one source per behaviour; the layout is what the Dashboard owner asked for.
+
+**Rejected:** stored automatic tasks (a job or Programs code would keep them in step and they could go stale); more automatic tasks for the MVP; a goal per coach or client; a client picker in the feed; chat from the touchpoints card.
+
+**Consequences:** migration 0023 (`coach_tasks.source_key`) for "Program ending soon", applied to the shared database only after the 0021 checksum mismatch there is fixed; the Programs tab is asked to export `lastDate()`. Architect note: a done time saved on the calendar item would score higher than the pairing for the feed's workout time, but that table belongs to the Clients tab.
+
+**To confirm:** Unnati: the feed using her pairing (O4), "Last contact" (O7); Mudit: `lastDate()`; the owner: the spec's acceptance criteria.
 
 ---
 

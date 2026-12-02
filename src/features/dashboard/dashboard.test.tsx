@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { axe } from 'vitest-axe'
 
-import type { AlertClient, AlertKey, ClientAlert, ClientListItem, ClientOverview, CoachMember, DashboardAlertsPage } from '@/lib/api'
+import type { AlertClient, AlertKey, ClientAlert, ClientListItem, ClientOverview, CoachMember, DashboardAlertsPage, GymSettings } from '@/lib/api'
 import { serveCalendarApi } from '@/test/calendar-fixtures'
 import { AISHA, serveClient } from '@/test/client-fixtures'
 import { createFakeAuth } from '@/test/fake-auth'
@@ -54,7 +54,14 @@ const TEAM: CoachMember[] = [
  * Returns what was asked for, so tests can check the requests.
  */
 function mockDashboard(clients: AlertClient[] = [AISHA_ROW, DEV, MEERA], overview: ClientOverview = OVERVIEW) {
-  const asked = { alerts: [] as URL[], overview: [] as URL[], snoozes: [] as Array<{ id: string; until: string }>, unsnoozes: [] as string[] }
+  const asked = {
+    alerts: [] as URL[],
+    overview: [] as URL[],
+    snoozes: [] as Array<{ id: string; until: string }>,
+    unsnoozes: [] as string[],
+    gymSettings: [] as Array<Partial<GymSettings>>,
+  }
+  const gym: GymSettings = { touchpointWeeklyGoal: 1, weekResetDay: 1 }
   const snoozed = new Map<string, string>()
   server.use(
     http.get(`${API}/v1/coach/clients/overview`, ({ request }) => {
@@ -74,8 +81,10 @@ function mockDashboard(clients: AlertClient[] = [AISHA_ROW, DEV, MEERA], overvie
       const showing = inScope.filter((c) => !snoozed.has(c.userId))
       const hidden = inScope.filter((c) => snoozed.has(c.userId)).map((c) => ({ ...c, snoozedUntil: snoozed.get(c.userId) ?? null }))
       const base = url.searchParams.get('snoozed') === 'true' ? hidden : showing
-      const hits = base.filter((c) => wanted.length === 0 || c.alerts.some((x) => wanted.includes(x.key)))
-      const counts = Object.fromEntries(KEYS.map((k) => [k, showing.filter((c) => c.alerts.some((x) => x.key === k)).length])) as Record<AlertKey, number>
+      // several filters: a client must have every one (D09.3 5.6); a count is the rows that filter would add
+      const hasAll = (c: AlertClient, keys: string[]) => keys.every((k) => c.alerts.some((x) => x.key === k))
+      const hits = base.filter((c) => hasAll(c, wanted))
+      const counts = Object.fromEntries(KEYS.map((k) => [k, showing.filter((c) => hasAll(c, [...wanted, k])).length])) as Record<AlertKey, number>
       const page: DashboardAlertsPage = { total: hits.length, all: showing.length, snoozed: hidden.length, counts, clients: hits.slice(offset, offset + limit) }
       return HttpResponse.json(page)
     }),
@@ -94,6 +103,17 @@ function mockDashboard(clients: AlertClient[] = [AISHA_ROW, DEV, MEERA], overvie
     http.get(`${API}/v1/coach/clients`, () => {
       const dev: ClientListItem = { ...DEV, needs: ['no_touchpoint'] }
       return HttpResponse.json({ total: 1, clients: [dev] })
+    }),
+    // Today's to-do and the Live feed (D09.3): empty here; their own tests are in todo-card and live-feed-card
+    http.get(`${API}/v1/coach/dashboard/tasks`, () => HttpResponse.json({ tasks: [], counts: { todo: 0, done: 0 }, total: 0 })),
+    http.get(`${API}/v1/coach/dashboard/feed`, () => HttpResponse.json({ items: [], nextCursor: null })),
+    // the touchpoint goal (D09.3 S2), kept in memory so a save shows on the card
+    http.get(`${API}/v1/coach/gym-settings`, () => HttpResponse.json(gym)),
+    http.patch(`${API}/v1/coach/gym-settings`, async ({ request }) => {
+      const patch = (await request.json()) as Partial<GymSettings>
+      asked.gymSettings.push(patch)
+      Object.assign(gym, patch)
+      return HttpResponse.json(gym)
     }),
   )
   return asked
@@ -250,6 +270,37 @@ describe('needs attention', () => {
     expect(await within(card).findByText('Dev Patel')).toBeInTheDocument()
   })
 
+  it('with several filters shows only clients who have every one, and Clear filters brings everyone back (D09.3 5.6)', async () => {
+    mockMe(headCoach)
+    const asked = mockDashboard()
+    renderApp('/dashboard', signedIn())
+    const user = userEvent.setup()
+    const card = await screen.findByRole('region', { name: 'Needs attention' })
+    await within(card).findByText('Dev Patel')
+    // no filter ticked: no Clear filters button
+    expect(within(card).queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument()
+
+    await user.click(within(card).getByRole('button', { name: 'More filters' }))
+    await user.click(await screen.findByRole('menuitemcheckbox', { name: /Missed workouts in a row/ }))
+    // with that one ticked, the other counts are what ticking them as well would show
+    expect(await screen.findByRole('menuitemcheckbox', { name: /Training not logged/ })).toHaveTextContent('Training not logged1')
+    expect(screen.getByRole('menuitemcheckbox', { name: /No food logged/ })).toHaveTextContent('No food logged0')
+    await user.click(screen.getByRole('menuitemcheckbox', { name: /Training not logged/ }))
+    await user.keyboard('{Escape}')
+
+    // Aisha has both; Dev and Meera have neither pair
+    await waitFor(() => expect(within(card).queryByText('Dev Patel')).not.toBeInTheDocument())
+    expect(within(card).getByText('Aisha Khan')).toBeInTheDocument()
+    expect(within(card).queryByText('Meera Iyer')).not.toBeInTheDocument()
+    expect(asked.alerts.some((u) => u.searchParams.get('alerts') === 'missed_workouts_in_row,training_due')).toBe(true)
+
+    await user.click(within(card).getByRole('button', { name: 'Clear filters' }))
+    expect(await within(card).findByText('Dev Patel')).toBeInTheDocument()
+    expect(within(card).getByText('Meera Iyer')).toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: /^All/, pressed: true })).toBeInTheDocument()
+    expect(within(card).queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument()
+  })
+
   it("snoozes Dev until tomorrow, hides him, and Undo brings him back", async () => {
     mockMe(headCoach)
     const asked = mockDashboard()
@@ -373,8 +424,84 @@ describe('the rest of the page', () => {
     mockMe(headCoach)
     mockDashboard()
     renderApp('/dashboard', signedIn())
-    expect(within(await screen.findByRole('region', { name: "Today's to-do" })).getByText('No tasks yet')).toBeInTheDocument()
-    expect(within(screen.getByRole('region', { name: 'Live feed' })).getByText('No activity yet')).toBeInTheDocument()
+    // both cards now load their data first (D09.3), so wait for their empty states
+    expect(await within(await screen.findByRole('region', { name: "Today's to-do" })).findByText('No tasks yet')).toBeInTheDocument()
+    expect(await within(screen.getByRole('region', { name: 'Live feed' })).findByText('No activity yet')).toBeInTheDocument()
+  })
+
+  it('lets the head coach set the weekly touchpoint goal and week start, and shows the new goal (AC-DSH-22)', async () => {
+    mockMe(headCoach)
+    const asked = mockDashboard()
+    renderApp('/dashboard', signedIn())
+    const user = userEvent.setup()
+    const card = await screen.findByRole('region', { name: /^No touchpoint yet this week/ })
+    expect(await within(card).findByText('Goal: 1 a week per client')).toBeInTheDocument()
+
+    await user.click(within(card).getByRole('button', { name: 'Touchpoint settings' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Touchpoint settings' })
+    expect(within(dialog).getByLabelText('Week starts on')).toHaveValue('1')
+    await user.clear(within(dialog).getByLabelText('Weekly touchpoints per client'))
+    await user.type(within(dialog).getByLabelText('Weekly touchpoints per client'), '2')
+    await user.selectOptions(within(dialog).getByLabelText('Week starts on'), 'Sunday')
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(asked.gymSettings).toEqual([{ touchpointWeeklyGoal: 2, weekResetDay: 0 }])
+    expect(await within(screen.getByRole('region', { name: /^No touchpoint yet this week/ })).findByText('Goal: 2 a week per client')).toBeInTheDocument()
+    // the touchpoints tile is asked for again, so it counts against the new goal
+    await waitFor(() => expect(asked.overview.length).toBeGreaterThan(1))
+  })
+
+  it('refuses a goal over 50 and sends nothing (AC-DSH-23)', async () => {
+    mockMe(headCoach)
+    const asked = mockDashboard()
+    renderApp('/dashboard', signedIn())
+    const user = userEvent.setup()
+    const card = await screen.findByRole('region', { name: /^No touchpoint yet this week/ })
+    await user.click(await within(card).findByRole('button', { name: 'Touchpoint settings' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Touchpoint settings' })
+    await user.clear(within(dialog).getByLabelText('Weekly touchpoints per client'))
+    await user.type(within(dialog).getByLabelText('Weekly touchpoints per client'), '51')
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+    expect(await within(dialog).findByText('Enter a whole number from 0 to 50.')).toBeInTheDocument()
+    expect(asked.gymSettings).toEqual([])
+    expect(await axe(dialog)).toHaveNoViolations()
+  })
+
+  it('shows a coach the goal but no way to change it (AC-DSH-24)', async () => {
+    mockMe(coach)
+    mockDashboard()
+    renderApp('/dashboard', signedIn())
+    const card = await screen.findByRole('region', { name: /^No touchpoint yet this week/ })
+    expect(await within(card).findByText('Goal: 1 a week per client')).toBeInTheDocument()
+    expect(within(card).queryByRole('button', { name: 'Touchpoint settings' })).not.toBeInTheDocument()
+  })
+
+  it('lists clients without a touchpoint in a scrolling list that loads more at its bottom (D09.3 5.6)', async () => {
+    mockMe(headCoach)
+    mockDashboard()
+    const many: ClientListItem[] = Array.from({ length: 12 }, (_, i) => ({ ...DEV, userId: `t${i}`, name: `Client ${i + 1}`, needs: ['no_touchpoint'] }))
+    const offsets: string[] = []
+    server.use(
+      http.get(`${API}/v1/coach/clients`, ({ request }) => {
+        const url = new URL(request.url)
+        const offset = Number(url.searchParams.get('offset') ?? 0)
+        const limit = Number(url.searchParams.get('limit') ?? 10)
+        offsets.push(String(offset))
+        return HttpResponse.json({ total: many.length, clients: many.slice(offset, offset + limit) })
+      }),
+    )
+    renderApp('/dashboard', signedIn())
+    const user = userEvent.setup()
+    const card = await screen.findByRole('region', { name: /^No touchpoint yet this week · 12$/ })
+    const list = await within(card).findByRole('list', { name: 'Clients without a touchpoint this week' })
+    expect(within(list).getAllByRole('listitem')).toHaveLength(10)
+    // jsdom cannot watch the scroll, so the fallback button stands in for reaching the bottom of the list
+    await user.click(within(card).getByRole('button', { name: 'Show more' }))
+    expect(await within(list).findByText('Client 12')).toBeInTheDocument()
+    expect(within(list).getAllByRole('listitem')).toHaveLength(12)
+    expect(offsets).toContain('10')
+    expect(within(card).queryByRole('button', { name: 'Show more' })).not.toBeInTheDocument()
   })
 })
 

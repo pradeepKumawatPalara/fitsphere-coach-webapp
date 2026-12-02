@@ -103,8 +103,24 @@ describe('Needs attention alerts', () => {
       expect(one.total, key).toBe(all.counts[key])
       expect(one.clients.every((c) => c.alerts.some((a) => a.key === key)), key).toBe(true)
     }
-    const two = await page(head.token, '?alerts=no_food_logged,plan_ends_soon')
-    expect(names(two)).toEqual(['Dev Patel', 'Meera Iyer'])
+  })
+
+  it('with several filters, shows only clients with every one of them, and counts follow (D09.3 5.6, FUNC-021)', async () => {
+    // Aisha has missed workouts in a row, a workout not logged and training under 50 %
+    const both = await page(head.token, '?alerts=missed_workouts_in_row,training_due&limit=50')
+    expect(names(both)).toEqual(['Aisha Khan'])
+    expect(both.total).toBe(1)
+    // each count is the rows that filter would add to the ones ticked: only Aisha's other rule is left
+    expect(both.counts).toEqual({ ...Object.fromEntries(ALERT_KEYS.map((k) => [k, 0])), missed_workouts_in_row: 1, training_due: 1, training_under_50: 1 })
+    expect(both.all).toBe(4)
+    for (const key of ALERT_KEYS) {
+      const three = await page(head.token, `?alerts=missed_workouts_in_row,training_due,${key}&limit=50`)
+      expect(three.total, key).toBe(both.counts[key])
+    }
+    // Dev has no food logged, Meera's plan ends: nobody has both
+    const none = await page(head.token, '?alerts=no_food_logged,plan_ends_soon')
+    expect(none.clients).toEqual([])
+    expect(none.total).toBe(0)
   })
 
   it('sorts by name or newest, and pages', async () => {

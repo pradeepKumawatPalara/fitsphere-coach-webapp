@@ -4,8 +4,20 @@ import { toast } from 'sonner'
 
 import { useApi } from '@/features/auth/auth-context'
 import { contentToInput } from '@/features/workouts/workout-draft'
-import { ApiRequestError, type CalendarActivity, type CalendarItem, type ClientCalendar } from '@/lib/api'
-import type { CalendarActions, Clipboard, EntryChange, EntryInput } from './calendar-actions-context'
+import {
+  ApiRequestError,
+  type CalendarActivity,
+  type CalendarItem,
+  type ClientCalendar,
+  type WorkoutResults,
+} from '@/lib/api'
+import type {
+  CalendarActions,
+  Clipboard,
+  EntryChange,
+  EntryInput,
+  WorkoutTarget,
+} from './calendar-actions-context'
 import { addDays, dayDiff, dayName, type Day } from './calendar-weeks'
 
 // The calendar writes (task D06.3) over the calendar API (routes/calendar.ts, CW-ADR-037): a new item is a draft
@@ -55,15 +67,21 @@ const entries = (n: number) => (n === 1 ? '1 entry' : `${n} entries`)
 const chunks = <T>(list: T[]): T[][] =>
   Array.from({ length: Math.ceil(list.length / MAX_IDS) }, (_, i) => list.slice(i * MAX_IDS, (i + 1) * MAX_IDS))
 
-export function useCalendarActionsState(clientId: string): CalendarActions {
+/** The workout the results drawer shows. It lives in the address, so the screen passes it in. */
+export type ResultsControl = { id: string | null; set: (id: string | null) => void }
+
+export function useCalendarActionsState(clientId: string, results: ResultsControl): CalendarActions {
   const api = useApi()
   const qc = useQueryClient()
   const [clipboard, setClipboard] = useState<Clipboard | null>(null)
   const [selecting, setSelecting] = useState(false)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
+  const [workoutDrawer, setWorkoutDrawer] = useState<WorkoutTarget | null>(null)
   const base = `/v1/coach/clients/${clientId}/calendar`
   const apiRef = useRef(api)
   apiRef.current = api
+  const setResults = useRef(results.set)
+  setResults.current = results.set
 
   return useMemo<CalendarActions>(() => {
     const call = apiRef
@@ -226,7 +244,57 @@ export function useCalendarActionsState(clientId: string): CalendarActions {
       }
     }
 
+    /** Shows one saved workout to the client; used by the "Publish" button of the save toast. */
+    async function publishById(id: string, name: string) {
+      try {
+        await call.current.post<ItemResponse>(`${base}/${id}/publish`, {})
+        await refresh(qc, clientId)
+        toast.success(`Published ${name}. The client can see it.`)
+      } catch (error) {
+        toast.error(failureText(error))
+      }
+    }
+
     return {
+      resultsId: results.id,
+      openResults: (id) => setResults.current(id),
+      closeResults: () => setResults.current(null),
+      readItem: async (id) => (await call.current.get<ItemResponse>(`${base}/${id}`)).item,
+      readResults: (id) => call.current.get<WorkoutResults>(`${base}/${id}/results`),
+      workoutDrawer,
+      openWorkout: setWorkoutDrawer,
+      closeWorkout: () => setWorkoutDrawer(null),
+      readWorkout: async (id) => {
+        const { item } = await call.current.get<ItemResponse>(`${base}/${id}`)
+        if (item.content.kind !== 'workout') throw new Error('This entry is not a workout.')
+        return item.content
+      },
+      saveWorkout: async (target, content) => {
+        try {
+          // The whole workout goes in one call, never row by row while the coach types (client-app contract C6).
+          const { item } =
+            target.kind === 'new'
+              ? await call.current.post<ItemResponse>(base, { day: target.day, type: 'workout', content })
+              : await call.current.put<ItemResponse>(`${base}/${target.activity.id}`, content)
+          await refresh(qc, clientId)
+          setWorkoutDrawer(null)
+          if (item.state === 'published') toast.success(`Saved ${content.name}.`)
+          else
+            toast.success(
+              item.state === 'changed'
+                ? `Saved ${content.name}. The client sees the changes after you publish.`
+                : `Saved ${content.name} as a draft. The client cannot see it yet.`,
+              {
+                duration: UNDO_MS,
+                action: { label: 'Publish', onClick: () => void publishById(item.id, content.name) },
+              },
+            )
+          return true
+        } catch (error) {
+          toast.error(failureText(error))
+          return false
+        }
+      },
       clipboard,
       copy: (a) => {
         setClipboard({ id: a.id, title: label(a) })
@@ -351,5 +419,5 @@ export function useCalendarActionsState(clientId: string): CalendarActions {
       },
       remove: (a) => removeLater([a], `Deleted ${label(a)}`),
     }
-  }, [qc, clientId, base, clipboard, selecting, selected])
+  }, [qc, clientId, base, clipboard, selecting, selected, workoutDrawer, results.id])
 }

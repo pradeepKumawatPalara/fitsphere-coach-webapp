@@ -456,11 +456,14 @@ describe('calendar workouts', () => {
     ).toBe(404)
     // the head coach reaches any client of the gym
     expect((await h.get(`${base(aisha)}/${item.id}`, head.token)).statusCode).toBe(200)
-    // a done workout cannot be changed
+    // a done workout can be edited and published again (CW-ADR-037 point 8), but not moved or deleted
     await h.post(`${base(aisha)}/${item.id}/publish`, {}, neha.token)
     await h.pglite.query("update coach.calendar_activities set status = 'done' where id = $1", [item.id])
+    const edited = await put(aisha, item.id, { ...UPPER, name: 'Upper A (changed)' })
+    expect(edited.statusCode).toBe(200)
+    expect(edited.json().item.state).toBe('changed')
+    expect((await h.post(`${base(aisha)}/${item.id}/publish`, {}, neha.token)).statusCode).toBe(200)
     for (const res of [
-      await put(aisha, item.id, UPPER),
       await h.post(`${base(aisha)}/${item.id}/move`, { day: '2027-04-02' }, neha.token),
       await h.del(`${base(aisha)}/${item.id}`, neha.token),
     ]) {

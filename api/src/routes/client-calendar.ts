@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import type { Deps } from '../app.ts'
-import { dayDiff, toDay } from '../compliance/dates.ts'
+import { addDays, dayDiff, toDay } from '../compliance/dates.ts'
 import { ApiError } from '../errors.ts'
 import { clientVisible } from './client-summary.ts'
 
@@ -32,6 +32,8 @@ type ActivityRow = {
 }
 
 type TrainingRow = { id: string; program_name: string; start_date: string; status: string }
+// the most generous visibility settings of the client's active programs (CW-D-41); null is "all"
+type LimitRow = { past: number | null; upcoming: number | null }
 
 export function registerClientCalendarRoutes(app: FastifyInstance, deps: Deps) {
   app.get<{ Params: { id: string }; Querystring: Record<string, string> }>(
@@ -85,7 +87,18 @@ export function registerClientCalendarRoutes(app: FastifyInstance, deps: Deps) {
             )
           ).rows
 
-          return { zone: zone ?? DEFAULT_ZONE, activities, trainings }
+          // same rule as coach.client_workouts_v1 (migration 0021): "all" (null) beats any number, no program means all
+          const limit = (
+            await q.query<LimitRow>(
+              `select case when coalesce(bool_or(p.show_past_days is null), true) then null else max(p.show_past_days) end as past,
+                      case when coalesce(bool_or(p.show_upcoming_days is null), true) then null else max(p.show_upcoming_days) end as upcoming
+                 from coach.trainings t join coach.programs p on p.id = t.program_id
+                where t.client_user_id = $1 and t.status = 'active'`,
+              [id.data],
+            )
+          ).rows[0]
+
+          return { zone: zone ?? DEFAULT_ZONE, activities, trainings, limit: limit ?? { past: null, upcoming: null } }
         },
         membership.gymId,
         account.id,
@@ -99,6 +112,9 @@ export function registerClientCalendarRoutes(app: FastifyInstance, deps: Deps) {
         to,
         today: toDay(now, result.zone),
         timeZone: result.zone,
+        // the days the client app can see: null on a side means no limit on that side (CW-D-41)
+        visibleFrom: result.limit.past === null ? null : addDays(toDay(now, result.zone), -result.limit.past),
+        visibleTo: result.limit.upcoming === null ? null : addDays(toDay(now, result.zone), Math.max(result.limit.upcoming - 1, 0)),
         activities: result.activities.map((a) => ({
           id: a.id,
           day: a.day,

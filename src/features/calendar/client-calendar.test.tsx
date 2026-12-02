@@ -8,7 +8,14 @@ import { CLIENT_ID, serveClient } from '@/test/client-fixtures'
 import { headCoach, mockMe, renderApp } from '@/test/render-app'
 import { server } from '@/test/server'
 import type { ClientCalendar } from '@/lib/api'
-import { activity, OVERVIEW_URL, serveCalendarApi, toItems, ITEMS_URL } from '@/test/calendar-fixtures'
+import {
+  activity,
+  OVERVIEW_URL,
+  serveCalendarApi,
+  toItems,
+  ITEMS_URL,
+  serveHabits,
+} from '@/test/calendar-fixtures'
 
 const signedIn = () => createFakeAuth({ accessToken: 'token', email: 'head@example.test' })
 const CALENDAR_URL = OVERVIEW_URL
@@ -19,6 +26,8 @@ const CALENDAR: ClientCalendar = {
   to: '2026-12-06',
   today: '2026-11-27',
   timeZone: 'Asia/Kolkata',
+  visibleFrom: null,
+  visibleTo: null,
   trainings: [{ id: 't1', programName: 'Fat loss block', startDate: '2026-11-02' }],
   activities: [
     activity({
@@ -178,6 +187,7 @@ describe('client calendar', () => {
 
   it('shows a message with Retry when more weeks cannot be loaded, and keeps the weeks it has', async () => {
     let failMore = false
+    serveHabits() // this test serves the calendar by hand; habits are not what it is about
     server.use(
       http.get(ITEMS_URL, () => HttpResponse.json({ items: toItems(CALENDAR.activities) })),
       http.get(CALENDAR_URL, ({ request }) => {

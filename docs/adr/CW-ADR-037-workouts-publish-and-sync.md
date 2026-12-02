@@ -60,7 +60,7 @@ Scores are a proposal for the owner to review.
 5. **Deletes are soft** (`deleted_at`), so a phone that syncs later learns the item is gone, and Undo can bring it back.
 6. **A plan version per client** (`coach.client_plan_versions`): a database trigger raises it whenever a published calendar item is added, changed, moved, deleted or restored, whoever made the change. The phone asks "is my version still current?" (a tiny answer) and downloads only when it is not, and then only the items changed since its version.
 7. **What the client app may read** is a set of read-only views in a new schema `coach_client`: published, not deleted items (plus deleted ones as tombstones with a flag), their exercises and sets, and the plan versions. Drafts and working copies are not in them. Granting them to the client API's database role, and the phone endpoint itself, are the client repo's work.
-8. **A workout the client has marked done** cannot be edited, moved or deleted by the coach (`409`).
+8. **A workout the client has marked done** can be edited and published again by the coach, with the same working copy and Publish as any other item (owner's answer, 2 Dec 2026; to be confirmed here). It still cannot be moved or deleted (`409 WORKOUT_DONE`). The client's results are in the phone's own tables, so editing the plan never changes what the client logged.
 
 ## Why
 
@@ -84,5 +84,5 @@ CW-D-23 (coach API), CW-D-25 (gym scoping), CW-D-28 (own client link, read views
 ## Open points
 
 1. The client repo team: who builds the phone's read path and the "has anything changed?" endpoint, and which database role gets the `coach_client` views.
-2. Whether a coach may edit a workout the client marked done (here: no).
+2. ~~Whether a coach may edit a workout the client marked done.~~ The owner said yes on 2 Dec 2026 (edit and publish; move and delete stay blocked). Still to confirm: what the phone shows when a done workout's plan changes under the client's results (client repo).
 3. Whether moving a published item should also wait for Publish (here: it applies at once).

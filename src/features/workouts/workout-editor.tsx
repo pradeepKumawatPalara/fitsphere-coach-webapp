@@ -56,6 +56,8 @@ type Props = {
   onCancel: () => void
   /** A heading for screen readers, e.g. "Workout for Sun 29 Nov". */
   title?: string
+  /** Drops the orange card (border, rounding, padding) so the editor sits flat in a panel that has its own frame, as in the calendar's workout drawer (board 02c). */
+  flat?: boolean
 }
 
 const FIELD_LABEL: Record<SetField, (unit: 'kg' | 'lb') => string> = {
@@ -77,7 +79,7 @@ const FIELD_MODE: Record<SetField, 'numeric' | 'decimal' | 'text'> = {
   distance: 'numeric',
 }
 
-export function WorkoutEditor({ initial, weightUnit, gymName, onSave, onCancel, title }: Props) {
+export function WorkoutEditor({ initial, weightUnit, gymName, onSave, onCancel, title, flat = false }: Props) {
   const [draft, setDraft] = useState<WorkoutDraft>(() => toDraft(initial, weightUnit))
   const [open, setOpen] = useState({
     note: Boolean(initial?.coachNote),
@@ -171,6 +173,7 @@ export function WorkoutEditor({ initial, weightUnit, gymName, onSave, onCancel, 
               first={i === 0}
               last={i === list.length - 1}
               unit={weightUnit}
+              flat={flat}
               gymName={gymName}
               autoFocus={focusKey === x.e.key}
               issue={rowIssue(x.e.key)}
@@ -201,7 +204,10 @@ export function WorkoutEditor({ initial, weightUnit, gymName, onSave, onCancel, 
   return (
     <section
       aria-labelledby={headingId}
-      className="flex flex-col gap-3 rounded-[1.375rem] border-[1.5px] border-primary bg-card p-4"
+      className={cn(
+        'flex flex-col gap-3',
+        !flat && 'rounded-[1.375rem] border-[1.5px] border-primary bg-card p-4',
+      )}
     >
       <h2 id={headingId} className="sr-only">
         {title ?? 'Edit workout'}
@@ -212,11 +218,13 @@ export function WorkoutEditor({ initial, weightUnit, gymName, onSave, onCancel, 
         value={draft.name}
         maxLength={80}
         onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
-        className="h-11 text-base font-extrabold"
+        className={cn('h-11 text-base font-extrabold', flat && 'border-0 bg-field')}
       />
 
       {open.note ? (
         <TextBlock
+          flat={flat}
+          accent
           label="Coach's note"
           value={draft.coachNote}
           onChange={(v) => setDraft((d) => ({ ...d, coachNote: v }))}
@@ -224,6 +232,7 @@ export function WorkoutEditor({ initial, weightUnit, gymName, onSave, onCancel, 
       ) : null}
       {open.warmup ? (
         <TextBlock
+          flat={flat}
           label="Warm-up"
           value={draft.warmup}
           onChange={(v) => setDraft((d) => ({ ...d, warmup: v }))}
@@ -265,6 +274,7 @@ export function WorkoutEditor({ initial, weightUnit, gymName, onSave, onCancel, 
 
       {open.cooldown ? (
         <TextBlock
+          flat={flat}
           label="Cool-down"
           value={draft.cooldown}
           onChange={(v) => setDraft((d) => ({ ...d, cooldown: v }))}
@@ -283,7 +293,13 @@ export function WorkoutEditor({ initial, weightUnit, gymName, onSave, onCancel, 
           {failure ?? generalIssues[0]?.message ?? 'Fix the rows marked below before saving.'}
         </div>
       ) : null}
-      <div className="flex justify-end gap-2 border-t border-border pt-3">
+      <div
+        className={cn(
+          'flex justify-end gap-2 border-t border-border pt-3',
+          // in the drawer the buttons stay in view while a long workout scrolls
+          flat && 'sticky bottom-0 z-10 bg-popover pb-1',
+        )}
+      >
         <Button type="button" variant="outline" onClick={onCancel} disabled={saving}>
           Cancel
         </Button>
@@ -299,18 +315,36 @@ function TextBlock({
   label,
   value,
   onChange,
+  flat,
+  accent,
 }: {
   label: string
   value: string
   onChange: (v: string) => void
+  flat?: boolean
+  /** The coach's note: an orange callout on board 02c; the warm-up and cool-down are grey bars. */
+  accent?: boolean
 }) {
   const id = useId()
   return (
-    <div className="space-y-1">
-      <label htmlFor={id} className="text-xs font-extrabold tracking-wide text-muted-foreground uppercase">
+    <div className={cn('space-y-1', flat && (accent ? 'rounded-2xl bg-accent p-3' : 'rounded-xl bg-field p-3'))}>
+      <label
+        htmlFor={id}
+        className={cn(
+          'text-xs font-extrabold tracking-wide text-muted-foreground uppercase',
+          flat && accent && 'text-accent-text',
+        )}
+      >
         {label}
       </label>
-      <Textarea id={id} rows={2} maxLength={1000} value={value} onChange={(e) => onChange(e.target.value)} />
+      <Textarea
+        id={id}
+        rows={2}
+        maxLength={1000}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className={cn(flat && 'border-0 bg-transparent px-0 shadow-none focus-visible:ring-0')}
+      />
     </div>
   )
 }
@@ -321,6 +355,7 @@ type RowProps = {
   first: boolean
   last: boolean
   unit: 'kg' | 'lb'
+  flat: boolean
   gymName: string
   autoFocus: boolean
   issue: string | undefined
@@ -335,6 +370,7 @@ function ExerciseRow({
   first,
   last,
   unit,
+  flat,
   gymName,
   autoFocus,
   issue,
@@ -367,9 +403,11 @@ function ExerciseRow({
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn(
-        'flex flex-col gap-2 rounded-2xl border bg-card p-3',
+        'flex flex-col gap-2',
+        // board 02c: a flat row under a line; the framed card is the editor's own look elsewhere
+        flat ? 'border-t py-3.5' : 'rounded-2xl border bg-card p-3',
         issue ? 'border-destructive' : 'border-border',
-        isDragging && 'z-10 shadow-lg',
+        isDragging && 'z-10 bg-card shadow-lg',
       )}
       aria-describedby={issue ? issueId : undefined}
     >
@@ -386,13 +424,25 @@ function ExerciseRow({
         </button>
         <span
           aria-hidden="true"
-          className="flex h-6 min-w-7 items-center justify-center rounded-lg bg-metric-training/15 px-1.5 text-xs font-extrabold"
+          className={cn(
+            'flex items-center justify-center px-1.5 text-xs font-extrabold',
+            flat
+              ? cn(
+                  'h-[1.375rem] min-w-[1.625rem] rounded-md text-[0.6875rem]',
+                  label.startsWith('B')
+                    ? 'bg-av-cyan text-av-cyan-ink'
+                    : label.startsWith('C')
+                      ? 'bg-av-purple text-av-purple-ink'
+                      : 'bg-av-pink text-av-pink-ink',
+                )
+              : 'h-6 min-w-7 rounded-lg bg-metric-training/15',
+          )}
         >
           {label}
         </span>
         {row.exercise ? (
           <div className="flex min-w-0 flex-1 items-center gap-2">
-            <b className="truncate text-sm">
+            <b className={cn('truncate', flat ? 'text-[0.9375rem]' : 'text-sm')}>
               <span className="sr-only">{label} </span>
               {row.exercise.name}
             </b>
@@ -493,6 +543,7 @@ function ExerciseRow({
                     fields={fields}
                     unit={unit}
                     name={name}
+                    flat={flat}
                     onField={(f, v) => setField(i, f, v)}
                   />
                 ))}
@@ -519,13 +570,14 @@ function ExerciseRow({
               </div>
             ) : (
               <div className="flex flex-wrap items-end gap-2">
-                <SetsField name={name} count={row.count} onChange={(count) => onChange({ count })} />
+                <SetsField name={name} flat={flat} count={row.count} onChange={(count) => onChange({ count })} />
                 <SetRow
                   index={0}
                   set={row.sets[0] ?? EMPTY_SET}
                   fields={fields}
                   unit={unit}
                   name={name}
+                  flat={flat}
                   bare
                   onField={(f, v) => setField(0, f, v)}
                 />
@@ -558,7 +610,7 @@ function ExerciseRow({
                 maxLength={40}
                 placeholder="e.g. Squat"
                 onChange={(e) => onChange({ pattern: e.target.value })}
-                className="h-8"
+                className={cn('h-8', flat && 'border-0 bg-field')}
                 aria-label={`Movement pattern for ${name}`}
               />
             </label>
@@ -569,7 +621,7 @@ function ExerciseRow({
                 maxLength={500}
                 placeholder="Optional"
                 onChange={(e) => onChange({ note: e.target.value })}
-                className="h-8"
+                className={cn('h-8', flat && 'border-0 bg-field')}
                 aria-label={`Note for ${name}`}
               />
             </label>
@@ -590,16 +642,19 @@ function SetsField({
   name,
   count,
   onChange,
+  flat,
 }: {
   name: string
   count: number
   onChange: (count: number) => void
+  flat: boolean
 }) {
   const [text, setText] = useState(String(count))
   return (
     <NumberField
       label="Sets"
       name={name}
+      flat={flat}
       value={text}
       onChange={(v) => {
         setText(v)
@@ -615,12 +670,14 @@ function NumberField({
   name,
   value,
   onChange,
+  flat,
   mode = 'numeric',
 }: {
   label: string
   name: string
   value: string
   onChange: (v: string) => void
+  flat: boolean
   mode?: 'numeric' | 'decimal' | 'text'
 }) {
   const id = useId()
@@ -638,7 +695,8 @@ function NumberField({
         value={value}
         maxLength={mode === 'text' ? 10 : 7}
         onChange={(e) => onChange(e.target.value)}
-        className="h-9"
+        // board 02c: the set cells are grey boxes without a line
+        className={cn('h-9', flat && 'border-0 bg-field')}
       />
     </div>
   )
@@ -651,6 +709,7 @@ function SetRow({
   unit,
   name,
   bare,
+  flat,
   onField,
 }: {
   index: number
@@ -659,6 +718,7 @@ function SetRow({
   unit: 'kg' | 'lb'
   name: string
   bare?: boolean
+  flat: boolean
   onField: (f: SetField, v: string) => void
 }) {
   const items = fields.map((f) => (
@@ -666,6 +726,7 @@ function SetRow({
       key={f}
       label={FIELD_LABEL[f](unit)}
       name={bare ? name : `${name}, set ${index + 1}`}
+      flat={flat}
       mode={FIELD_MODE[f]}
       value={set[f]}
       onChange={(v) => onField(f, v)}

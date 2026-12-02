@@ -9,6 +9,8 @@ const overview = (activities: CalendarActivity[]) => ({
   to: '2026-11-29',
   today: '2026-11-27',
   timeZone: 'Asia/Kolkata',
+  visibleFrom: null,
+  visibleTo: null,
   trainings: [],
   activities,
 })

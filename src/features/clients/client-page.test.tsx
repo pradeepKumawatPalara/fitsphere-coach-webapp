@@ -28,29 +28,18 @@ describe('client page', () => {
     expect(within(header).queryByRole('button', { name: /message/i })).not.toBeInTheDocument()
 
     const tabs = screen.getByRole('navigation', { name: 'Client sections' })
-    expect(within(tabs).getAllByRole('link').map((l) => l.textContent)).toEqual([
-      'Calendar',
-      'Progress',
-      'Targets',
-      'Food log',
-      'Check-ins and notes',
-      'Goals',
-      'Training days',
-      'Equipment',
-      'Files',
-      'Profile and settings',
-    ])
+    // only Calendar and Profile and settings for now (owner, 2 Dec 2026); the other eight come back as they are built
+    expect(within(tabs).getAllByRole('link').map((l) => l.textContent)).toEqual(['Calendar', 'Profile and settings'])
     expect(within(tabs).getByRole('link', { name: 'Calendar' })).toHaveAttribute('aria-current', 'page')
   })
 
-  it('says a section is coming soon instead of pretending it works', async () => {
+  it('a hidden section still says it is coming soon when opened from a direct link', async () => {
     mockMe(headCoach)
     serveClient()
-    const user = userEvent.setup()
-    renderApp(at('calendar'), auth())
-    await user.click(await screen.findByRole('link', { name: 'Food log' }))
+    renderApp(at('food-log'), auth())
     expect(await screen.findByText('Food log is coming soon')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Food log' })).toHaveAttribute('aria-current', 'page')
+    const tabs = screen.getByRole('navigation', { name: 'Client sections' })
+    expect(within(tabs).queryByRole('link', { name: 'Food log' })).not.toBeInTheDocument()
   })
 
   it('tells an unknown client apart from a failure, and offers Retry for a failure', async () => {

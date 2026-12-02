@@ -1,8 +1,9 @@
--- Program: 6-Week Full-Body Hypertrophy (Beginner, full commercial gym, 45–60 min a session), for the gym named in
--- target_gym below, owned by that gym's head coach, who can edit and assign it like any program they built (owner,
--- 2 Dec 2026: no templates and no copying). From the coach's document "6-Week Full-Body Hypertrophy Program"
--- (supplied by the owner, 1 Dec 2026). Run: npm run seed:programs (in api/). Safe to run again: it replaces this
--- program only, and refuses while clients are on it. Exercises are FitSphere library codes; the run stops if one is
+-- Program: 6-Week Full-Body Hypertrophy (Beginner, full commercial gym, 45–60 min a session), for each gym named in
+-- target_gyms below: each gym gets its own program, owned by its head coach, who can edit and assign it like any
+-- program they built (owner, 2 Dec 2026: no templates and no copying). From the coach's document "6-Week Full-Body
+-- Hypertrophy Program" (supplied by the owner, 1 Dec 2026). Run: npm run seed:programs (in api/). Safe to run again:
+-- a gym's copy is written again only while it is unedited and has no clients; an edited one, or one with clients,
+-- is kept as it is. Exercises are FitSphere library codes; the run stops if one is
 -- missing (CW-ADR-037: only real exercises).
 ---- How the document maps to the program (the program model has no rep ranges yet):
 --   * "3 x 8–12" is stored as 3 sets of 8 reps (the bottom of the range); the range is the first words of the note.
@@ -12,8 +13,14 @@
 
 do $$
 declare
-  tpl constant uuid := 'f5000000-0000-4000-8000-000000000601';
-  target_gym constant text := 'Test Gym';
+  -- the gyms that get this program (owner: Test Gym on 2 Dec 2026, Atom Pace added the same day)
+  target_gyms constant text[] := array['Test Gym', 'Atom Pace'];
+  -- the id the first run used for Test Gym; each gym now has its own id, worked out from the gym
+  legacy constant uuid := 'f5000000-0000-4000-8000-000000000601';
+  gname text;
+  tpl uuid;
+  h text;
+  bad_id uuid;
   g uuid;
   head_user uuid;
   wk int;
@@ -76,16 +83,40 @@ begin
     raise exception 'Not in the exercise library: %', missing;
   end if;
 
-  select id into g from coach.gyms where name = target_gym order by created_at limit 1;
-  if g is null then
-    raise exception 'No gym named %', target_gym;
-  end if;
-  select user_id into head_user from coach.gym_members where gym_id = g and role = 'head_coach' and status = 'active';
-  if exists (select 1 from coach.trainings where program_id = tpl and status = 'active') then
-    raise exception 'Clients are on this program; remove them first';
+  -- The first run's single copy (fixed id): removed while it is unedited and unused; the loop writes it again
+  -- under the gym's own id.
+  if exists (select 1 from coach.programs where id = legacy and version = 1)
+     and not exists (select 1 from coach.trainings where program_id = legacy) then
+    select coalesce(array_agg(workout_id), '{}') into old_workouts from coach.program_days where program_days.program_id = legacy and workout_id is not null;
+    delete from coach.programs where id = legacy;
+    delete from coach.workout_templates where id = any(old_workouts);
   end if;
 
-  -- Replace an earlier run of this program only (including the earlier template version with no gym).
+  foreach gname in array target_gyms loop
+  select id into g from coach.gyms where name = gname order by created_at limit 1;
+  if g is null then
+    raise notice 'Skipped %: no gym with that name', gname;
+    continue;
+  end if;
+  -- A stable id per gym, shaped as a valid version-4 UUID (the API accepts only valid UUIDs).
+  h := md5('fitsphere-seed:6-week-full-body-hypertrophy:' || g::text);
+  tpl := (substr(h, 1, 8) || '-' || substr(h, 9, 4) || '-4' || substr(h, 14, 3) || '-8' || substr(h, 18, 3) || '-' || substr(h, 21, 12))::uuid;
+  -- An earlier run used the raw hash as the id, which is not a valid UUID: remove that copy while unedited and unused.
+  bad_id := h::uuid;
+  if bad_id <> tpl and exists (select 1 from coach.programs where id = bad_id and version = 1)
+     and not exists (select 1 from coach.trainings where program_id = bad_id) then
+    select coalesce(array_agg(workout_id), '{}') into old_workouts from coach.program_days where program_days.program_id = bad_id and workout_id is not null;
+    delete from coach.programs where id = bad_id;
+    delete from coach.workout_templates where id = any(old_workouts);
+  end if;
+  select user_id into head_user from coach.gym_members where gym_id = g and role = 'head_coach' and status = 'active';
+  if exists (select 1 from coach.programs where id = tpl and version > 1)
+     or exists (select 1 from coach.trainings where program_id = tpl) then
+    raise notice 'Kept %: its copy has been edited or has clients', gname;
+    continue;
+  end if;
+
+  -- Write this gym's copy again (it is unedited and unused).
   -- (the program first: deleting its workouts first would leave its days empty, which the table refuses)
   select coalesce(array_agg(workout_id), '{}') into old_workouts from coach.program_days where program_days.program_id = tpl and workout_id is not null;
   delete from coach.programs where id = tpl;
@@ -135,6 +166,7 @@ begin
     end loop;
   end loop;
 
-  raise notice 'Program "6-Week Full-Body Hypertrophy" written for %: 6 weeks, 30 workouts, 12 rest days.', target_gym;
+  raise notice 'Program "6-Week Full-Body Hypertrophy" written for %: 6 weeks, 30 workouts, 12 rest days.', gname;
+  end loop;
 end
 $$;

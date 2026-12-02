@@ -30,7 +30,7 @@ The owner asked for **Assign program on every program**, editing by **the head c
 - There are **no FitSphere templates**: the "Show FitSphere templates" switch, the template badge and **Use a copy** are gone. Programs with no gym from before are never shown (AC-PRG-23).
 - There is **no Duplicate** and no copy route (`POST /v1/coach/programs/:id/copy` is removed).
 - **Assign program** and **Clients** are on every program page, also for a coach viewing a head coach's program (they assign it to their own clients).
-- The **6-Week Full-Body Hypertrophy** program is now a normal program of **Test Gym**, owned by its head coach (seed `api/seed/programs/6-week-full-body-hypertrophy.sql`, `npm run seed:programs`; applied to the shared database on 2 Dec 2026).
+- The **6-Week Full-Body Hypertrophy** program is now a normal program of **Test Gym** and **Atom Pace** (each gym its own copy), owned by each gym's head coach (seed `api/seed/programs/6-week-full-body-hypertrophy.sql`, `npm run seed:programs`; applied to the shared database on 2 Dec 2026).
 - Criteria no longer apply: AC-PRG-09 (copying part), AC-PRG-12, 13, 15, 19. Added: **AC-PRG-23** "A program with no gym is never listed or reachable, and programs cannot be copied." Tracker D08.3's "3 FitSphere templates with Use a copy" is replaced by this.
 
 ## 2. Standard and Live
@@ -449,7 +449,7 @@ The calendar API (P2) marks an item `coach_edited_at` when a coach saves, moves 
 
 | Program | Source | Seed file |
 |---|---|---|
-| 6-Week Full-Body Hypertrophy (Standard, Beginner, 6 weeks, 5 days a week) | The coach's document "6-Week Full-Body Hypertrophy Program", supplied by the owner on 1 Dec 2026 | `api/seed/programs/6-week-full-body-hypertrophy.sql` (`npm run seed:programs`), a program of **Test Gym** owned by its head coach since 2 Dec 2026 (first loaded as a template on 1 Dec), tested by `api/test/seed-programs.test.ts`. |
+| 6-Week Full-Body Hypertrophy (Standard, Beginner, 6 weeks, 5 days a week) | The coach's document "6-Week Full-Body Hypertrophy Program", supplied by the owner on 1 Dec 2026 | `api/seed/programs/6-week-full-body-hypertrophy.sql` (`npm run seed:programs`), one copy per gym listed in the file (`target_gyms`: **Test Gym** and **Atom Pace**, owner 2 Dec 2026), each owned by that gym's head coach and with its own id; first loaded as a template on 1 Dec. Re-running writes a gym's copy again only while it is unedited and has no clients, tested by `api/test/seed-programs.test.ts`. |
 
 How the document was mapped, to check with the coach:
 - Mon, Wed, Fri: Sessions A, B, C, five exercises each, with the warm-up text and RPE 8. Tue: Moderate Cardio (incline walk, 30 min). Sat: Long Aerobic Cardio (Easy Run Zone 2, 45 min). Thu: rest day "Active recovery, rest or sport". Sun: rest day "Full rest".

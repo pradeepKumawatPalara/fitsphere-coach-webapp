@@ -2,8 +2,8 @@ import type { ClientListItem, ClientListRow } from '@/lib/api'
 
 /** Rows shown first in Needs attention, and added by each "Show more". */
 export const NEEDS_PAGE_SIZE = 6
-/** Rows shown first in "No touchpoint yet this week". */
-export const TOUCHPOINT_PAGE_SIZE = 3
+/** Rows loaded at a time in "No touchpoint yet this week" (enough to fill its scrolling list). */
+export const TOUCHPOINT_PAGE_SIZE = 10
 
 /** The dashboard lists only active clients; an invited one (no client row yet) is never in them. */
 export const isActiveClient = (row: ClientListRow): row is ClientListItem => row.userId !== null

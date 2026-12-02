@@ -12,6 +12,8 @@ import type {
   ClientServices,
   ClientTag,
   CoachMember,
+  DashboardTask,
+  GymSettings,
   InvitedClientItem,
   Me,
   NeedKey,
@@ -246,6 +248,10 @@ export class FakeApi {
   days = new Map<string, ProgramDayItem[]>()
   weekNames = new Map<string, Array<string | null>>()
   private next = 1
+  /** Today's to-do (D09.3): the signed-in person's tasks. */
+  tasks: DashboardTask[] = []
+  /** The gym's touchpoint goal and week start (D09.3 S2). */
+  gym: GymSettings = { touchpointWeeklyGoal: 1, weekResetDay: 1 }
   readonly role: 'head_coach' | 'coach'
 
   constructor(options: FakeOptions = {}) {
@@ -777,6 +783,64 @@ export class FakeApi {
   }
 
   /** The answer to one request, or null when there is none (the caller then answers 404). */
+  /** The tasks routes (D09.3, spec section 7.1), kept in memory. */
+  private taskAnswer(
+    method: string,
+    path: string,
+    url: URL,
+    body: Record<string, unknown>,
+  ): { status?: number; json: unknown } {
+    const missing = { status: 404, json: { error: { code: 'NOT_FOUND', message: 'x' } } }
+    const counts = () => ({
+      todo: this.tasks.filter((t) => t.status === 'todo').length,
+      done: this.tasks.filter((t) => t.status === 'done').length,
+    })
+    if (method === 'GET' && path === '/v1/coach/dashboard/tasks') {
+      const status = url.searchParams.get('status') ?? 'todo'
+      const rows = this.tasks.filter((t) => t.status === status)
+      return { json: { tasks: rows, counts: counts(), total: rows.length } }
+    }
+    if (method === 'POST' && path === '/v1/coach/dashboard/tasks/status') {
+      const ids = (body.ids as string[] | undefined) ?? []
+      const done = body.done === true
+      for (const t of this.tasks)
+        if (ids.includes(t.id))
+          Object.assign(t, { status: done ? 'done' : 'todo', doneAt: done ? new Date().toISOString() : null })
+      return { json: { updated: ids.length } }
+    }
+    if (method === 'POST' && path === '/v1/coach/dashboard/tasks') {
+      const clientId = typeof body.clientId === 'string' ? body.clientId : null
+      const named = clientId ? this.clients.find((c) => c.userId === clientId) : undefined
+      const task: DashboardTask = {
+        id: `task-${this.next++}`,
+        kind: 'manual',
+        text: typeof body.text === 'string' ? body.text.trim() : '',
+        dueDate: typeof body.dueDate === 'string' ? body.dueDate : null,
+        client: named ? { userId: named.userId, name: named.name } : null,
+        formerClient: false,
+        status: body.done === true ? 'done' : 'todo',
+        doneAt: body.done === true ? new Date().toISOString() : null,
+        createdAt: new Date().toISOString(),
+      }
+      this.tasks.unshift(task)
+      return { json: task }
+    }
+    const one = /^\/v1\/coach\/dashboard\/tasks\/([^/]+)$/.exec(path)
+    const found = one?.[1] ? this.tasks.find((t) => t.id === one[1]) : undefined
+    if (!found) return missing
+    if (method === 'PATCH') {
+      if (typeof body.text === 'string') found.text = body.text.trim()
+      if (body.dueDate !== undefined) found.dueDate = typeof body.dueDate === 'string' ? body.dueDate : null
+      return { json: found }
+    }
+    if (method === 'DELETE') {
+      this.tasks = this.tasks.filter((t) => t !== found)
+      return { json: found }
+    }
+    return missing
+  }
+
+
   private answer(
     method: string,
     path: string,
@@ -788,11 +852,24 @@ export class FakeApi {
       team: { id: 'g1', name: 'Iron Gym', role: this.role },
     }
     if (path === '/v1/coach/exercises' && method === 'GET') return { json: this.exerciseSearch(url) }
+    // the gym's touchpoint goal (D09.3 S2): any member reads it, the head coach changes it
+    if (path === '/v1/coach/gym-settings') {
+      if (method === 'GET') return { json: this.gym }
+      if (method === 'PATCH') {
+        if (this.role !== 'head_coach') return { status: 403, json: { error: { code: 'FORBIDDEN', message: 'x' } } }
+        if (typeof body.touchpointWeeklyGoal === 'number') this.gym.touchpointWeeklyGoal = body.touchpointWeeklyGoal
+        if (typeof body.weekResetDay === 'number') this.gym.weekResetDay = body.weekResetDay
+        return { json: this.gym }
+      }
+    }
+    // the Live feed (D09.3 S3): no client has logged anything in this stand-in
+    if (path === '/v1/coach/dashboard/feed' && method === 'GET') return { json: { items: [], nextCursor: null } }
     if (/^\/v1\/coach\/programs\/[^/]+\/(days|weeks)/.test(path))
       return this.builderAnswer(method, path, url, body)
     if (/^\/v1\/coach\/programs\/[^/]+\/(assignable|assign|clients|publish-changes)/.test(path))
       return this.assignAnswer(method, path, body)
     if (path.startsWith('/v1/coach/programs')) return this.programAnswer(method, path, url, body)
+    if (path.startsWith('/v1/coach/dashboard/tasks')) return this.taskAnswer(method, path, url, body)
     if (method === 'GET') {
       if (path === '/v1/coach/me') return { json: me }
       if (path === '/v1/coach/summary')

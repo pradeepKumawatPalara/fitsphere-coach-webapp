@@ -29,7 +29,8 @@ export function DashboardTiles({ coaches, people }: { coaches: string[]; people:
   const clients = one ? one.clientCount : summary.data?.clients
 
   return (
-    <section aria-label="Today at a glance" className="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-3.5">
+    // four tiles in one row at every width (spec D09.3 5.6); on narrow screens their words wrap
+    <section aria-label="Today at a glance" className="grid grid-cols-4 gap-3.5 [&>*]:min-w-0">
       <StatTile
         tone="border-[1.5px] border-action bg-action text-action-foreground"
         dot="bg-primary text-primary-foreground"

@@ -27,6 +27,9 @@ import { registerSettingsRoutes } from './routes/settings.ts'
 import { registerSummaryRoutes } from './routes/summary.ts'
 import { registerCoachRoutes } from './routes/coaches.ts'
 import { registerDashboardRoutes } from './routes/dashboard.ts'
+import { registerDashboardTaskRoutes } from './routes/dashboard-tasks.ts'
+import { registerGymSettingsRoutes } from './routes/gym-settings.ts'
+import { registerDashboardFeedRoutes } from './routes/dashboard-feed.ts'
 import { registerProgramRoutes } from './routes/programs.ts'
 import { registerExerciseRoutes } from './routes/exercises.ts'
 import { registerCalendarRoutes } from './routes/calendar.ts'
@@ -163,6 +166,9 @@ export async function buildApp(deps: Deps): Promise<FastifyInstance> {
   registerClientSummaryRoutes(app, deps)
   registerClientCalendarRoutes(app, deps)
   registerDashboardRoutes(app, deps)
+  registerDashboardTaskRoutes(app, deps)
+  registerGymSettingsRoutes(app, deps)
+  registerDashboardFeedRoutes(app, deps)
   registerInvitationRoutes(app, deps)
   registerSettingsRoutes(app, deps)
   registerSummaryRoutes(app, deps)

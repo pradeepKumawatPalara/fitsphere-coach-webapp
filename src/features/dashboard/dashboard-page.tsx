@@ -10,8 +10,9 @@ import { ALL_COACHES, DashboardHeader } from './dashboard-header'
 import { DashboardTiles } from './dashboard-tiles'
 import { FirstVisitSteps } from './first-visit-steps'
 import { NeedsAttentionCard, type RowActions } from './needs-attention-card'
+import { LiveFeedCard } from './live-feed-card'
+import { TodoCard } from './todo-card'
 import { TouchpointsCard } from './touchpoints-card'
-import { LiveFeedCard, TodoCard } from './upcoming-cards'
 
 type Props = { team: { name: string; role: TeamRole } }
 
@@ -20,7 +21,8 @@ const DEFAULT_TIME_ZONE = 'Asia/Kolkata'
 /**
  * The Dashboard, laid out as design "01 · Dashboard · Needs attention as a list... | 2 · Live feed collapsed
  * headlines · LIGHT" (Main2): header, four tiles, then a wide column (Needs attention, touchpoints) beside a
- * narrow one (to-do, live feed). The columns wrap the way the design's own flex layout does.
+ * narrow one (to-do, live feed). The structure is the same at every width from 768 px up (Dashboard owner, 2 Dec
+ * 2026; spec D09.3 5.6): the two columns always sit side by side and only get narrower.
  * The "Showing" switcher (head coach only) narrows the tiles and the lists to one coach's clients (D09.2).
  */
 export function DashboardPage({ team }: Props) {
@@ -46,14 +48,15 @@ export function DashboardPage({ team }: Props) {
       {/* D03.3: first-visit steps, head coach only, while the team has no clients (design "01b", F). */}
       {isHead ? <FirstVisitSteps teamName={team.name} /> : null}
       <DashboardTiles coaches={coaches} people={people} />
-      <div className="flex flex-wrap items-start gap-[1.375rem]">
-        <div className="flex min-w-0 flex-[999_1_37.5rem] flex-col gap-4">
+      {/* the narrow column is the design's 22.5rem, and never more than 36 % of the width on smaller screens */}
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,min(22.5rem,36%))] items-start gap-[1.375rem]">
+        <div className="flex min-w-0 flex-col gap-4">
           <NeedsAttentionCard scope={scope} timeZone={timeZone} actions={actions} />
-          <TouchpointsCard scope={scope} />
+          <TouchpointsCard scope={scope} isHead={isHead} />
         </div>
-        <div className="flex min-w-0 flex-[1_1_22.5rem] flex-col gap-4">
-          <TodoCard />
-          <LiveFeedCard />
+        <div className="flex min-w-0 flex-col gap-4">
+          <TodoCard timeZone={timeZone} />
+          <LiveFeedCard scope={scope} timeZone={timeZone} />
         </div>
       </div>
       <ClientServicesDialog client={services ? toCardData(services) : null} onClose={() => setServices(null)} />

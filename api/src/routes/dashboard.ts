@@ -225,11 +225,19 @@ export function registerDashboardRoutes(app: FastifyInstance, deps: Deps) {
       const withAlerts = ids.filter((id) => (alerts.get(id)?.length ?? 0) > 0)
       const showing = withAlerts.filter((id) => !snoozes.has(id))
       const hidden = withAlerts.filter((id) => snoozes.has(id))
-      // the count on each filter is over the clients the list shows when nothing is ticked (not the snoozed ones)
+      // Several filters ticked: a client must have EVERY one of them (Dashboard owner, 2 Dec 2026; spec D09.3 5.6).
+      // The count on each filter is how many (not snoozed) clients the list would show with that filter ticked
+      // as well as those already ticked, so a count always equals the rows it leads to (FUNC-021).
+      const picked = wanted ?? []
+      const keysOf = (id: string) => new Set((alerts.get(id) ?? []).map((a) => a.key))
+      const hasAll = (id: string, keys: readonly AlertKey[]) => {
+        const has = keysOf(id)
+        return keys.every((k) => has.has(k))
+      }
       const counts = Object.fromEntries(ALERT_KEYS.map((k) => [k, 0])) as Record<AlertKey, number>
-      for (const id of showing) for (const a of alerts.get(id) ?? []) counts[a.key] += 1
+      for (const id of showing) for (const k of keysOf(id)) if (hasAll(id, picked)) counts[k] += 1
 
-      let kept = (snoozed === 'true' ? hidden : showing).filter((id) => !wanted || wanted.length === 0 || (alerts.get(id) ?? []).some((a) => wanted.includes(a.key)))
+      let kept = (snoozed === 'true' ? hidden : showing).filter((id) => picked.length === 0 || hasAll(id, picked))
       // Array.sort is stable: clients that tie stay in name order
       if (sort === 'urgent') kept = [...kept].sort((a, b) => alertRank(alerts.get(a) ?? []) - alertRank(alerts.get(b) ?? []))
       const pageIds = kept.slice(offset, offset + limit)

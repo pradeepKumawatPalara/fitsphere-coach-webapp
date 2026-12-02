@@ -27,7 +27,8 @@ export function useApi() {
       post: <T>(path: string, body: unknown) => apiFetch<T>(getToken, path, { method: 'POST', body }),
       patch: <T>(path: string, body: unknown) => apiFetch<T>(getToken, path, { method: 'PATCH', body }),
       put: <T>(path: string, body: unknown) => apiFetch<T>(getToken, path, { method: 'PUT', body }),
-      del: (path: string) => apiFetch<void>(getToken, path, { method: 'DELETE' }),
+      /** A delete; `T` when the API answers what it deleted (a task, so Undo can add it back). */
+      del: <T = void>(path: string) => apiFetch<T>(getToken, path, { method: 'DELETE' }),
       /** A file the API builds (the CSV export), read as text. */
       text: (path: string) => apiFetch<string>(getToken, path, { as: 'text' }),
     }),

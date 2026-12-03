@@ -150,7 +150,7 @@ describe('the Live feed', () => {
     expect(within(list).getByRole('link', { name: "See Rohan Sharma's sets and notes for Push day" })).toHaveAttribute('href', '/clients/c-rohan/calendar?workout=a1')
   })
 
-  it('reacts to a feed workout and comments on it with the calendar conversation, a touchpoint (AC-DSH-14, 19)', async () => {
+  it('reacts and comments on a feed workout in a side panel with the calendar conversation, a touchpoint (AC-DSH-14, 19)', async () => {
     const sent = serveFeed([[workout({ id: 'workout:a1' })]])
     mockMe(headCoach)
     renderApp('/dashboard', signedIn())
@@ -158,8 +158,15 @@ describe('the Live feed', () => {
     const list = await within(await screen.findByRole('region', { name: 'Live feed' })).findByRole('list', { name: 'Recent activity' })
     await user.click(within(list).getByRole('button', { name: /Rohan Sharma finished Push day/ }))
 
-    // all six reactions of the Clients tab's conversation
-    const bar = await within(list).findByRole('toolbar', { name: 'React to this workout' })
+    // in the row: a one-line summary and a button, not the whole conversation squeezed into the narrow column
+    expect(await within(list).findByText('No reactions or comments yet')).toBeInTheDocument()
+    expect(within(list).queryByRole('toolbar', { name: 'React to this workout' })).not.toBeInTheDocument()
+    await user.click(within(list).getByRole('button', { name: "React and comment on Rohan Sharma's Push day" }))
+
+    // the side panel: the Clients tab's own conversation, all six reactions
+    const panel = await screen.findByRole('dialog', { name: 'Push day' })
+    expect(within(panel).getByText(/Rohan Sharma ·/)).toBeInTheDocument()
+    const bar = await within(panel).findByRole('toolbar', { name: 'React to this workout' })
     for (const label of ['Thumbs up', 'Thumbs down', 'Strong', 'On fire', 'Love', 'Celebrate']) expect(within(bar).getByRole('button', { name: label })).toBeInTheDocument()
     const overviewsBefore = sent.overviews
     await user.click(within(bar).getByRole('button', { name: 'Thumbs up' }))
@@ -167,10 +174,14 @@ describe('the Live feed', () => {
     expect(sent.reactions).toEqual([{ path: '/v1/coach/clients/c-rohan/calendar/a1/conversation/reactions', reaction: 'thumbs_up' }])
     // a reaction is a touchpoint: the Dashboard asks for its touchpoint numbers again, no reload needed
     await vi.waitFor(() => expect(sent.overviews).toBeGreaterThan(overviewsBefore))
-
     // and the conversation's composer, for a comment the client sees or a private note
-    expect(within(list).getByText(/No comments yet/)).toBeInTheDocument()
-    expect(await axe(card())).toHaveNoViolations()
+    expect(within(panel).getByText(/No comments yet/)).toBeInTheDocument()
+    expect(await axe(panel)).toHaveNoViolations()
+
+    // closing the panel keeps the coach on the Dashboard, and the row's summary now counts the reaction
+    await user.click(within(panel).getByRole('button', { name: 'Close' }))
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(await within(list).findByText('1 reaction')).toBeInTheDocument()
   })
 
   it('asks for workouts only, or meals only, from the type filter (AC-DSH-15)', async () => {

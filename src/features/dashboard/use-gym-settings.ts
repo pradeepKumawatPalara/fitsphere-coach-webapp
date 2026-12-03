@@ -20,7 +20,7 @@ export function useUpdateGymSettings() {
     mutationFn: (patch: Partial<GymSettings>) => api.patch<GymSettings>('/v1/coach/gym-settings', patch),
     onSuccess: async (saved) => {
       queryClient.setQueryData(KEY, saved)
-      // the touchpoints tile, the "No touchpoint yet" card and the Clients list all count against the goal
+      // the touchpoints tile, the "Touchpoints for this week" card and the Clients list all count against the goal
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['client-overview'] }),
         queryClient.invalidateQueries({ queryKey: ['clients'] }),

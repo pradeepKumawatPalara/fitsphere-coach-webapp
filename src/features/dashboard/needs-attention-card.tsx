@@ -18,6 +18,7 @@ import { useDashboardAlerts } from '@/features/app/queries'
 import { ClientPill } from '@/features/clients/client-pill'
 import type { AlertClient, AlertKey } from '@/lib/api'
 import { toneFor } from '@/lib/avatar-tone'
+import { FROM_DASHBOARD } from '@/lib/router-history'
 import { cn } from '@/lib/utils'
 import { ALERT_KEYS, ALERT_LABEL, alertPill, dayIn } from './alerts'
 import { AutoLoadMore } from './auto-load-more'
@@ -260,7 +261,7 @@ function NeedRow({
         <div className="flex items-center gap-0.5">
           {client.snoozedUntil ? <SnoozedNote client={who} snoozedUntil={client.snoozedUntil} timeZone={timeZone} /> : <SnoozeMenu client={who} today={today} />}
           <Button asChild variant="ghost" size="icon-sm" className="rounded-xl text-muted-foreground">
-            <Link to="/clients/$clientId/calendar" params={{ clientId: client.userId }} aria-label={`Open calendar of ${who.first}`}>
+            <Link to="/clients/$clientId/calendar" params={{ clientId: client.userId }} state={FROM_DASHBOARD} aria-label={`Open calendar of ${who.first}`}>
               <CalendarDays aria-hidden="true" className="size-[1.125rem]" />
             </Link>
           </Button>
@@ -275,14 +276,11 @@ function NeedRow({
             <Stat label="Training · 30d" value={pct(c?.training?.d30)} />
             <Stat label="Nutrition · 30d" value={pct(c?.nutrition?.d30)} />
           </dl>
+          {/* The calendar is the row's calendar icon; "Open calendar" here was the same thing twice (removed, Dashboard
+              owner, 3 Dec 2026). */}
           <div className="flex flex-col justify-center gap-2">
-            <Button asChild variant="action" className="h-10 rounded-[0.875rem] text-[0.8125rem] font-extrabold">
-              <Link to="/clients/$clientId/calendar" params={{ clientId: client.userId }}>
-                Open calendar
-              </Link>
-            </Button>
             <Button asChild variant="outline" className="h-10 rounded-[0.875rem] text-[0.8125rem] font-extrabold">
-              <Link to="/clients/$clientId/profile" params={{ clientId: client.userId }}>
+              <Link to="/clients/$clientId/profile" params={{ clientId: client.userId }} state={FROM_DASHBOARD}>
                 Open profile
               </Link>
             </Button>
@@ -305,7 +303,7 @@ function RowMenu({ client, first, actions }: { client: AlertClient; first: strin
       <DropdownMenuContent align="end" className="min-w-60">
         <DropdownMenuItem onSelect={() => actions.services(client)}>Manage coaching services</DropdownMenuItem>
         <DropdownMenuItem asChild>
-          <Link to="/clients/$clientId/profile" params={{ clientId: client.userId }}>
+          <Link to="/clients/$clientId/profile" params={{ clientId: client.userId }} state={FROM_DASHBOARD}>
             Open client profile
           </Link>
         </DropdownMenuItem>

@@ -1,7 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { PGlite } from '@electric-sql/pglite'
 import { createHarness, type Harness } from './harness.ts'
 
-// CW-ADR-045 (Proposed): a coach reads and changes one client's profile details and daily targets. Synthetic data only.
+// CW-ADR-045, CW-ADR-046 and CW-ADR-048 (Proposed): a coach reads and changes one client's profile details and daily
+// targets, saved in the coach's own tables (coach.client_profiles, coach.client_targets). Synthetic data only.
 
 const DETAILS = {
   goal: 'strength',
@@ -25,7 +28,7 @@ describe('client profile details and targets', () => {
   }
   async function addClient(coach: { userId: string; token: string }, details: object = DETAILS) {
     seq += 1
-    const res = await h.post('/v1/coach/clients', { firstName: 'Kabir', lastName: `Shah${seq}`, email: `kabir${seq}@seed.fitsphere.test`, details }, coach.token)
+    const res = await h.post('/v1/coach/clients', { firstName: 'Kabir', lastName: `Shah${"abcdefghij"[seq % 10]}`, email: `kabir${seq}@seed.fitsphere.test`, details }, coach.token)
     expect(res.statusCode).toBe(201)
     return res.json<{ client: { userId: string } }>().client.userId
   }
@@ -48,6 +51,8 @@ describe('client profile details and targets', () => {
       const { details } = res.json<Details>()
       expect(details.email).toMatch(/^kabir\d+@seed\.fitsphere\.test$/)
       expect(details.profile).toEqual({
+        firstName: 'Kabir',
+        lastName: (expect.stringMatching(/^Shah[a-j]$/) as string),
         dateOfBirth: '1990-01-02',
         sex: 'male',
         heightCm: 178,
@@ -153,8 +158,8 @@ describe('client profile details and targets', () => {
     })
   })
 
-  describe('where the client repo function is not there', () => {
-    it('saves targets without the stand-in, and answers 503 DETAILS_UNAVAILABLE for the profile part (production today)', async () => {
+  describe('profile details (CW-ADR-048)', () => {
+    it('saves the profile in the coach own table, with no client-repo function, and never writes the client app profile', async () => {
       const off = await createHarness({})
       try {
         const owner = await off.seedHeadCoach('off-head', 'off@example.test')
@@ -162,17 +167,82 @@ describe('client profile details and targets', () => {
         await off.pglite.query('insert into app.profiles (user_id, name) values ($1, $2)', [id, 'Off Client'])
         await off.pglite.query('insert into coach.gym_clients (gym_id, client_user_id) values ($1, $2)', [owner.gymId, id])
         await off.pglite.query('insert into coach.client_links (gym_id, coach_user_id, client_user_id) values ($1, $2, $3)', [owner.gymId, owner.userId, id])
-        const targets = await off.patch(`/v1/coach/clients/${id}/details`, { targets: { steps: 9000 } }, owner.token)
-        expect(targets.statusCode).toBe(200)
-        const res = await off.patch(`/v1/coach/clients/${id}/details`, { profile: { heightCm: 170 }, targets: { steps: 9500 } }, owner.token)
-        expect(res.statusCode).toBe(503)
-        expect(off.errorCode(res)).toBe('DETAILS_UNAVAILABLE')
-        // nothing of the refused request was saved, not even its targets
-        expect((await off.pglite.query<{ value: number }>("select value from coach.client_targets where client_user_id = $1 and kind = 'steps'", [id])).rows[0]?.value).toBe(9000)
-        // reading still works: it needs only the view
-        expect((await off.get(`/v1/coach/clients/${id}/details`, owner.token)).statusCode).toBe(200)
+        const res = await off.patch(`/v1/coach/clients/${id}/details`, { profile: { heightCm: 170, firstName: 'Offa' }, targets: { steps: 9500 } }, owner.token)
+        expect(res.statusCode).toBe(200)
+        expect((await off.pglite.query<{ height_cm: number; first_name: string }>('select height_cm, first_name from coach.client_profiles where client_user_id = $1', [id])).rows[0]).toEqual({ height_cm: 170, first_name: 'Offa' })
+        expect((await off.pglite.query<{ height_mm: number | null }>('select height_mm from app.profiles where user_id = $1', [id])).rows[0]?.height_mm).toBeNull()
+        const read = await off.get(`/v1/coach/clients/${id}/details`, owner.token)
+        expect(read.json<Details>().details.profile).toMatchObject({ firstName: 'Offa', heightCm: 170 })
       } finally {
         await off.close()
+      }
+    })
+
+    it('shows the coach value first and the client own value for a detail the coach left empty', async () => {
+      const mine = await addClient(neha, { profile: { heightCm: 171 } })
+      await h.pglite.query("update app.profiles set sex = 'female', date_of_birth = '1991-05-05', height_mm = 1600 where user_id = $1", [mine])
+      const { profile } = (await h.get(url(mine), neha.token)).json<Details>().details
+      expect(profile).toMatchObject({ heightCm: 171, sex: 'female', dateOfBirth: '1991-05-05' })
+    })
+
+    it('changes the name and merges the rest, and a blank keeps what is saved', async () => {
+      const id = await addClient(neha)
+      expect((await h.patch(url(id), { profile: { firstName: 'Kabeer', lastName: "D'Souza-Rao" } }, neha.token)).statusCode).toBe(200)
+      expect((await h.patch(url(id), { profile: { heightCm: 181, phone: '' } }, neha.token)).statusCode).toBe(200)
+      const { profile } = (await h.get(url(id), neha.token)).json<Details>().details
+      expect(profile).toMatchObject({ firstName: 'Kabeer', lastName: "D'Souza-Rao", heightCm: 181, phone: '+919123456789', sex: 'male' })
+    })
+
+    it('refuses what the client app would drop: a PIN starting with 0, a short line 1, digits in a name or a city, a name that is too long', async () => {
+      const bad = (profile: object) => h.patch(url(client), { profile }, neha.token)
+      const whole = { line1: '5 Lake Road', city: 'Kochi', state: 'Kerala', pinCode: '682001' }
+      expect((await bad({ address: { ...whole, pinCode: '012345' } })).statusCode).toBe(400)
+      expect((await bad({ address: { ...whole, line1: 'ab' } })).statusCode).toBe(400)
+      expect((await bad({ address: { ...whole, city: 'K0chi' } })).statusCode).toBe(400)
+      expect((await bad({ address: { ...whole, state: 'K' } })).statusCode).toBe(400)
+      expect((await bad({ firstName: 'Kabir2' })).statusCode).toBe(400)
+      expect((await bad({ firstName: 'A'.repeat(40), lastName: 'B'.repeat(40) })).statusCode).toBe(400)
+      expect((await bad({ firstName: '<b>' })).statusCode).toBe(400)
+    })
+
+    it('raises the client plan version once when a detail changes, and not when the same details are saved again', async () => {
+      const id = await addClient(neha)
+      const v = async () => (await h.pglite.query<{ v: string }>('select coach.client_plan_version_v1($1) v', [id])).rows[0]?.v ?? ''
+      const n = (t: string) => t.split(',').reduce((sum, part) => sum + Number(part.split(':')[1]), 0)
+      const before = n(await v())
+      await h.patch(url(id), { profile: { heightCm: 166 } }, neha.token)
+      expect(n(await v()) - before).toBe(1)
+      await h.patch(url(id), { profile: { heightCm: 166 } }, neha.token)
+      expect(n(await v()) - before).toBe(1)
+    })
+
+    it('gives the client app the contract answer through coach.client_profile_v1, without the email', async () => {
+      const id = await addClient(neha)
+      const answer = (await h.pglite.query<{ a: Record<string, unknown> }>('select coach.client_profile_v1($1) a', [id])).rows[0]?.a
+      expect(answer).toMatchObject({ coach: { name: null }, profile: { firstName: 'Kabir', dateOfBirth: '1990-01-02', sex: 'male', heightCm: 178, phone: '9123456789', goal: 'strength', address: { line1: '5 Lake Road', city: 'Kochi', state: 'Kerala', pinCode: '682001' } } })
+      expect(JSON.stringify(answer)).not.toContain('@')
+      expect((answer?.profile as Record<string, unknown>).address).not.toHaveProperty('line2')
+      const none = (await h.pglite.query<{ a: unknown }>('select coach.client_profile_v1($1) a', ['00000000-0000-4000-8000-000000000000'])).rows[0]?.a
+      expect(none).toEqual({ version: '0', coach: null, profile: null })
+    })
+
+    it('has a stub (coach-profile-contract-stub.sql) that runs alone and has the same keys as the real answer', async () => {
+      const stub = new PGlite()
+      try {
+        await stub.exec(readFileSync(new URL('./coach-profile-contract-stub.sql', import.meta.url), 'utf8'))
+        type Answer = { version: string; coach: object; profile: { address: object } & Record<string, unknown> }
+        const sample = (await stub.query<{ a: Answer }>("select coach.client_profile_v1('6b6f0a3e-0000-4000-8000-000000000001') as a")).rows[0]?.a
+        const id = await addClient(neha, { ...DETAILS, profile: { ...DETAILS.profile, address: { ...DETAILS.profile.address, line2: 'Near the lake' } } })
+        await h.pglite.query("insert into coach.member_profiles (user_id, display_name) values ($1, 'Neha') on conflict (user_id) do update set display_name = 'Neha'", [neha.userId])
+        const real = (await h.pglite.query<{ a: Answer }>('select coach.client_profile_v1($1) a', [id])).rows[0]?.a
+        const keys = (o: object | undefined) => Object.keys(o ?? {}).sort()
+        expect(keys(sample)).toEqual(keys(real))
+        expect(keys(sample?.coach)).toEqual(keys(real?.coach))
+        expect(keys(sample?.profile)).toEqual(keys(real?.profile))
+        expect(keys(sample?.profile.address)).toEqual(keys(real?.profile.address))
+        expect((await stub.query<{ v: string }>("select coach.client_plan_version_v1('6b6f0a3e-0000-4000-8000-000000000001') as v")).rows[0]?.v).toBe(sample?.version)
+      } finally {
+        await stub.close()
       }
     })
   })

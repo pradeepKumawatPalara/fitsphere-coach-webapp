@@ -27,7 +27,7 @@ describe('adding a client directly', () => {
   const email = (name: string) => `${name}@seed.fitsphere.test`
   const add = (body: object = {}, token = head.token) => {
     seq += 1
-    return h.post('/v1/coach/clients', { firstName: 'Kabir', lastName: `Shah${seq}`, email: email(`kabir${seq}`), ...body }, token)
+    return h.post('/v1/coach/clients', { firstName: 'Kabir', lastName: `Shah${"abcdefghij"[seq % 10]}`, email: email(`kabir${seq}`), ...body }, token)
   }
   const added = async (body: object = {}, token = head.token) => {
     const res = await add(body, token)
@@ -64,15 +64,19 @@ describe('adding a client directly', () => {
 
   it('puts the profile on the client own user and the starting targets in the coach table', async () => {
     const userId = await added({ details: DETAILS })
-    expect(await row('select date_of_birth::text as dob, sex, height_mm, phone, address_line1, city, pin_code from app.profiles where user_id = $1', [userId])).toEqual({
+    // the profile the coach typed is the coach's own data (CW-ADR-048), saved per gym with the name; nothing else goes into the client app's profile
+    expect(await row('select first_name, last_name, date_of_birth::text as dob, sex, height_cm, phone, address_line1, city, pin_code, goal from coach.client_profiles where client_user_id = $1', [userId])).toMatchObject({
+      first_name: 'Kabir',
       dob: '1990-01-02',
       sex: 'male',
-      height_mm: 1780,
-      phone: '+919123456789',
+      height_cm: 178,
+      phone: '9123456789',
       address_line1: '5 Lake Road',
       city: 'Kochi',
       pin_code: '682001',
+      goal: 'strength',
     })
+    expect(await row('select date_of_birth::text as dob, height_mm, phone from app.profiles where user_id = $1', [userId])).toEqual({ dob: null, height_mm: null, phone: null })
     // the starting targets are the coach's: saved in coach.client_targets, never written into the client app's own table (CW-ADR-046)
     expect((await h.pglite.query('select 1 from app.targets where user_id = $1', [userId])).rows).toHaveLength(0)
     const targets = Object.fromEntries((await h.pglite.query<{ kind: string; value: number }>('select kind, value from coach.client_targets where client_user_id = $1', [userId])).rows.map((r) => [r.kind, r.value]))
@@ -120,7 +124,10 @@ describe('adding a client directly', () => {
     const res = await h.post('/v1/coach/clients', { firstName: 'Changed', lastName: 'Name', email: mail, details: { profile: { heightCm: 150 } } }, other.token)
     expect(res.statusCode).toBe(201)
     expect(res.json<Added>().client.userId).toBe(first)
-    expect(await row('select height_mm from app.profiles where user_id = $1', [first])).toEqual({ height_mm: 1780 })
+    // each gym keeps its own coach's details for the same person; the client app's own profile is not touched
+    expect(await row('select height_cm from coach.client_profiles where client_user_id = $1 and gym_id = $2', [first, other.gymId])).toEqual({ height_cm: 150 })
+    expect(await row('select height_cm from coach.client_profiles where client_user_id = $1 and gym_id <> $2', [first, other.gymId])).toEqual({ height_cm: 178 })
+    expect(await row('select height_mm from app.profiles where user_id = $1', [first])).toEqual({ height_mm: null })
     expect(await h.count('select count(*)::int n from coach.gym_clients where client_user_id = $1', [first])).toBe(2)
     // and each gym sees only its own client
     expect((await h.get('/v1/coach/clients?status=active', other.token)).json<{ clients: ListedClient[] }>().clients.map((c) => c.userId)).toEqual([first])

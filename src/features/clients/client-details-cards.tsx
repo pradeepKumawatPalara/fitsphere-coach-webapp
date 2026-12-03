@@ -98,7 +98,8 @@ export function PersonalDetailsCard({
       {d ? (
         <Facts
           rows={[
-            ['Name', name],
+            // the coach's own name for the client when they typed one (it shows in the client's app), else the client's own
+            ['Name', [d.profile.firstName, d.profile.lastName].filter(Boolean).join(' ') || name],
             ['Email', d.email],
             ['Mobile', phoneText(d.profile.phone)],
             ['Born', bornText(d.profile.dateOfBirth)],

@@ -222,7 +222,7 @@ describe('client_targets_v1 and coach.client_targets (CW-ADR-046)', () => {
   describe('T6 starting targets', () => {
     it('become the client\'s first coach rows when the client is added directly', async () => {
       seq += 1
-      const res = await h.post('/v1/coach/clients', { firstName: 'Kabir', lastName: `Shah${seq}`, email: `kabir${seq}@seed.fitsphere.test`, details: { targets: { calories: 2400, weeklyWorkouts: 5, bodyWeightKg: 80 } } }, neha.token)
+      const res = await h.post('/v1/coach/clients', { firstName: 'Kabir', lastName: `Shah${"abcdefghij"[seq % 10]}`, email: `kabir${seq}@seed.fitsphere.test`, details: { targets: { calories: 2400, weeklyWorkouts: 5, bodyWeightKg: 80 } } }, neha.token)
       expect(res.statusCode).toBe(201)
       const id = res.json<{ client: { userId: string } }>().client.userId
       const a = await read(id)

@@ -62,6 +62,7 @@ Granting `coach_read.client_profiles` as it is (it carries more than the card ne
 - CW-ADR-033 point 6 is **narrowed, not replaced**: the details are still never returned by a list or logged, but one client's details can now be read and changed on the client page.
 
 - **Changed on 3 Dec 2026 by [CW-ADR-046](CW-ADR-046-coach-set-targets-own-table.md):** the targets part (decisions 2, 4 and 6 above) no longer goes through a client-repo function. A coach's targets are saved in our own table `coach.client_targets` and the client app's API copies them at its sync. Only the profile part still waits on the client repo's function and Q-059.
+- **Changed on 3 Dec 2026 by [CW-ADR-048](CW-ADR-048-coach-profile-own-table.md):** the profile part (decisions 1, 4 and 6) no longer goes through a client-repo function either. A coach's profile details are saved in our own table `coach.client_profiles`, and the client app's API copies them at its sync. The 503 `DETAILS_UNAVAILABLE` answer is gone.
 
 ## Related decisions
 

@@ -25,7 +25,7 @@ describe('client details on an invitation', () => {
 
   const create = (details?: unknown, token = head.token) => {
     seq += 1
-    return h.post('/v1/coach/client-invitations', { firstName: 'Anika', lastName: `Rao${seq}`, email: `anika${seq}@example.test`, ...(details === undefined ? {} : { details }) }, token)
+    return h.post('/v1/coach/client-invitations', { firstName: 'Anika', lastName: `Rao${"abcdefghij"[seq % 10]}`, email: `anika${seq}@example.test`, ...(details === undefined ? {} : { details }) }, token)
   }
   const created = async (details?: unknown) => {
     const res = await create(details)
@@ -42,16 +42,18 @@ describe('client details on an invitation', () => {
 
   it('works with no details at all', async () => {
     const id = await created()
-    expect(await stored(id)).toEqual({})
+    // the name typed on the form is all that is kept when nothing else was given (CW-ADR-048)
+    expect(await stored(id)).toEqual({ profile: { firstName: 'Anika', lastName: (expect.stringMatching(/^Rao[a-j]$/) as string) } })
     const blank = await created({ goal: '', referredBy: ' ', profile: { phone: '', address: {} }, targets: {} })
-    expect(await stored(blank)).toEqual({})
+    expect(await stored(blank)).toEqual({ profile: { firstName: 'Anika', lastName: (expect.stringMatching(/^Rao[a-j]$/) as string) } })
   })
 
   it('keeps every detail that was given, and saves the phone the way the client app does', async () => {
     const id = await created(FULL)
-    expect(await stored(id)).toEqual({ ...FULL, profile: { ...FULL.profile, phone: '+919876543210' } })
+    const name = { firstName: 'Anika', lastName: (expect.stringMatching(/^Rao[a-j]$/) as string) }
+    expect(await stored(id)).toEqual({ ...FULL, profile: { ...FULL.profile, ...name, phone: '+919876543210' } })
     const partial = await created({ profile: { heightCm: 180 }, targets: { steps: 8000 } })
-    expect(await stored(partial)).toEqual({ profile: { heightCm: 180 }, targets: { steps: 8000 } })
+    expect(await stored(partial)).toEqual({ profile: { ...name, heightCm: 180 }, targets: { steps: 8000 } })
   })
 
   it.each([
@@ -114,13 +116,15 @@ describe('client details on an invitation', () => {
     expect(await stored(id)).toEqual({ goal: 'fat_loss', referredBy: 'Instagram', timeZone: 'Asia/Kolkata' })
   })
 
-  it('the dev-only simulated accept applies the suggested profile to its fake client, and the targets become coach rows', async () => {
+  it('the dev-only simulated accept keeps the suggested profile and targets as the coach rows, and writes none of them into its fake client', async () => {
     const id = await created(FULL)
     const userId = (await h.post(`/v1/coach/client-invitations/${id}/simulate-accept`, {}, head.token)).json<{ client: { userId: string } }>().client.userId
+    // the profile is the coach's own data, saved on acceptance with the name typed on the form (CW-ADR-048), in the units the client app uses
     const profile = only(
-      (await h.pglite.query<Record<string, unknown>>('select date_of_birth::text as dob, sex, height_mm, phone, address_line1, address_line2, city, state, pin_code from app.profiles where user_id = $1', [userId])).rows,
+      (await h.pglite.query<Record<string, unknown>>('select first_name, date_of_birth::text as dob, sex, height_cm, phone, address_line1, address_line2, city, state, pin_code, goal from coach.client_profiles where client_user_id = $1', [userId])).rows,
     )
-    expect(profile).toEqual({ dob: '1992-04-18', sex: 'female', height_mm: 1650, phone: '+919876543210', address_line1: '12 Park Street', address_line2: 'Near the clock tower', city: 'Pune', state: 'Maharashtra', pin_code: '411001' })
+    expect(profile).toEqual({ first_name: 'Anika', dob: '1992-04-18', sex: 'female', height_cm: 165, phone: '9876543210', address_line1: '12 Park Street', address_line2: 'Near the clock tower', city: 'Pune', state: 'Maharashtra', pin_code: '411001', goal: 'fat_loss' })
+    expect(only((await h.pglite.query<Record<string, unknown>>('select date_of_birth::text as dob, height_mm, phone from app.profiles where user_id = $1', [userId])).rows)).toEqual({ dob: null, height_mm: null, phone: null })
     // the stand-in writes no targets; they are the coach's rows, saved on acceptance (CW-ADR-046)
     expect((await h.pglite.query('select 1 from app.targets where user_id = $1', [userId])).rows).toHaveLength(0)
     const targets = Object.fromEntries((await h.pglite.query<{ kind: string; value: number }>('select kind, value from coach.client_targets where client_user_id = $1', [userId])).rows.map((r) => [r.kind, r.value]))

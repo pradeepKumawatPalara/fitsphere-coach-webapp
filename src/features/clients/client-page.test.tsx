@@ -163,8 +163,34 @@ describe('Profile and settings tab', () => {
     await user.clear(pin)
     await user.type(pin, '12')
     await user.click(within(drawer).getByRole('button', { name: 'Save' }))
-    expect(await within(drawer).findByText('A PIN code has 6 digits.')).toBeInTheDocument()
+    expect(
+      await within(drawer).findByText('A PIN code has 6 digits and does not start with 0.'),
+    ).toBeInTheDocument()
+    // a PIN starting with 0 is one the client app drops (FitSphere D-184)
+    await user.clear(pin)
+    await user.type(pin, '012345')
+    await user.click(within(drawer).getByRole('button', { name: 'Save' }))
+    expect(
+      await within(drawer).findByText('A PIN code has 6 digits and does not start with 0.'),
+    ).toBeInTheDocument()
     expect(sent.some((s) => s.path === 'details')).toBe(false)
+  })
+
+  it('lets the coach change the client name in the drawer and sends only the changed part (CW-ADR-048)', async () => {
+    mockMe(headCoach)
+    const sent = serveClient()
+    const user = userEvent.setup()
+    renderApp(at('profile'), auth())
+    await user.click(await screen.findByRole('button', { name: 'Edit personal details' }))
+    const drawer = await screen.findByRole('dialog', { name: 'Edit personal details' })
+    const last = within(drawer).getByLabelText('Last name')
+    expect(within(drawer).getByLabelText('First name')).toHaveValue('Aisha')
+    await user.clear(last)
+    await user.type(last, 'Khan-Rao')
+    await user.click(within(drawer).getByRole('button', { name: 'Save' }))
+    await waitFor(() =>
+      expect(sent.find((s) => s.path === 'details')?.body).toEqual({ profile: { lastName: 'Khan-Rao' } }),
+    )
   })
 
   it('edits the daily targets and sends only the changed numbers', async () => {

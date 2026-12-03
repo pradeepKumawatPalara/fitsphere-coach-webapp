@@ -42,6 +42,8 @@ export const AISHA: ClientDetail = {
 export const AISHA_DETAILS: ClientProfileDetails = {
   email: 'aisha.khan@example.test',
   profile: {
+    firstName: null,
+    lastName: null,
     dateOfBirth: '1994-03-14',
     sex: 'female',
     heightCm: 162,

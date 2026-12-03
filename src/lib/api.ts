@@ -276,6 +276,9 @@ export type ClientAddress = {
 export type ClientProfileDetails = {
   email: string
   profile: {
+    /** The coach's own name for the client; null until the coach has typed one (CW-ADR-048). */
+    firstName: string | null
+    lastName: string | null
     dateOfBirth: string | null
     sex: string | null
     heightCm: number | null
@@ -307,6 +310,8 @@ export type ClientTargetChange = {
 /** What a coach may change: only the fields given are sent, and only a value, never "empty". */
 export type ClientProfileDetailsPatch = {
   profile?: {
+    firstName?: string
+    lastName?: string
     dateOfBirth?: string
     sex?: string
     heightCm?: number

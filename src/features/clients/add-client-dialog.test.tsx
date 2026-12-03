@@ -32,7 +32,13 @@ function serve(options: { error?: string } = {}) {
     http.get(`${API}/v1/coach/invitations`, () => HttpResponse.json({ invitations: [] })),
     http.get(`${API}/v1/coach/clients`, () => HttpResponse.json({ total: 0, clients: [] })),
     http.get(`${API}/v1/coach/clients/counts`, () => HttpResponse.json({ active, invited: 0, archived: 0 })),
-    http.get(`${API}/v1/coach/clients/overview`, () => HttpResponse.json({ compliance: { both: null, training: null, nutrition: null }, touchpoints: { met: 0, of: 0 }, needs: { overdue: 0, due_soon: 0, no_plan: 0, no_touchpoint: 0 } })),
+    http.get(`${API}/v1/coach/clients/overview`, () =>
+      HttpResponse.json({
+        compliance: { both: null, training: null, nutrition: null },
+        touchpoints: { met: 0, of: 0 },
+        needs: { overdue: 0, due_soon: 0, no_plan: 0, no_touchpoint: 0 },
+      }),
+    ),
     http.get(`${API}/v1/coach/tags`, () => HttpResponse.json({ tags: [] })),
     http.post(`${API}/v1/coach/clients`, async ({ request }) => {
       const body = (await request.json()) as Record<string, unknown>
@@ -58,7 +64,11 @@ async function openDialog(as: 'head' | 'coach' = 'head', options: Parameters<typ
   return { user, posted, dialog, ...view }
 }
 
-async function fill(user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement, email = 'Pooja@Seed.Fitsphere.test') {
+async function fill(
+  user: ReturnType<typeof userEvent.setup>,
+  dialog: HTMLElement,
+  email = 'Pooja@Seed.Fitsphere.test',
+) {
   await user.type(within(dialog).getByRole('textbox', { name: 'First name' }), 'Pooja')
   await user.type(within(dialog).getByRole('textbox', { name: 'Last name' }), 'Verma')
   await user.type(within(dialog).getByRole('textbox', { name: 'Email' }), email)
@@ -74,7 +84,11 @@ describe('Add client dialog', () => {
     for (const name of on) expect(within(dialog).getByRole('switch', { name })).toBeChecked()
     expect(within(dialog).getByRole('switch', { name: 'Client freedom' })).not.toBeChecked()
     const select = await within(dialog).findByRole('combobox', { name: 'Coach' })
-    expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual(['Rahul Mehra (me)', 'Neha Kapoor'])
+    expect(
+      within(select)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['Rahul Mehra (me)', 'Neha Kapoor'])
     expect(submit(dialog)).toBeInTheDocument()
     expect(within(dialog).getByText(/They are added to your clients now/)).toBeInTheDocument()
     expect(within(dialog).queryByText(/invit/i)).not.toBeInTheDocument()
@@ -98,7 +112,11 @@ describe('Add client dialog', () => {
       services: { training: true, nutrition: false, checkins: true, touchpoints: true, autonomy: true },
     })
     expect(within(done).getByText(/Pooja Verma is now your client/)).toBeInTheDocument()
-    expect(within(done).getByText(/log in to the FitSphere app with pooja@seed\.fitsphere\.test, they will see the details you filled in/)).toBeInTheDocument()
+    expect(
+      within(done).getByText(
+        /log in to the FitSphere app with pooja@seed\.fitsphere\.test, they will see the details you filled in/,
+      ),
+    ).toBeInTheDocument()
     expect(within(done).queryByRole('textbox', { name: 'Invitation link' })).not.toBeInTheDocument()
     await user.click(within(done).getByRole('button', { name: 'Done' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
@@ -115,10 +133,33 @@ describe('Add client dialog', () => {
   it('offers what the client app stores about a person, in an optional part that is open from the start', async () => {
     const { dialog } = await openDialog()
     expect(within(dialog).getByText('More details').closest('details')).toHaveAttribute('open')
-    for (const label of ['Goal', 'Referred by', 'Time zone', 'Date of birth', 'Sex', 'Height (cm)', 'Phone', 'Address line 1', 'Address line 2', 'City', 'State', 'PIN code']) {
+    for (const label of [
+      'Goal',
+      'Referred by',
+      'Time zone',
+      'Date of birth',
+      'Sex',
+      'Height (cm)',
+      'Phone',
+      'Address line 1',
+      'Address line 2',
+      'City',
+      'State',
+      'PIN code',
+    ]) {
       expect(within(dialog).getByLabelText(label)).toBeInTheDocument()
     }
-    for (const label of ['Calories (kcal)', 'Protein (g)', 'Carbs (g)', 'Fat (g)', 'Fibre (g)', 'Steps', 'Water (ml)', 'Workouts a week', 'Body weight (kg)']) {
+    for (const label of [
+      'Calories (kcal)',
+      'Protein (g)',
+      'Carbs (g)',
+      'Fat (g)',
+      'Fibre (g)',
+      'Steps',
+      'Water (ml)',
+      'Workouts a week',
+      'Body weight (kg)',
+    ]) {
       expect(within(dialog).getByLabelText(label)).toBeInTheDocument()
     }
     expect(within(dialog).getByText(/Everything here is optional/)).toBeInTheDocument()
@@ -166,9 +207,15 @@ describe('Add client dialog', () => {
     await user.click(within(dialog).getByText('More details'))
     expect(within(dialog).getByText('More details').closest('details')).not.toHaveAttribute('open')
     await user.click(submit(dialog))
-    expect(await within(dialog).findByText('Enter a 10-digit Indian mobile number starting with 6 to 9.')).toBeInTheDocument()
+    expect(
+      await within(dialog).findByText('Enter a 10-digit Indian mobile number starting with 6 to 9.'),
+    ).toBeInTheDocument()
     expect(within(dialog).getByText('Height must be a whole number from 50 to 300.')).toBeInTheDocument()
-    expect(within(dialog).getAllByText('Fill the whole address (line 1, city, state and PIN code) or leave it empty.').length).toBeGreaterThan(0)
+    expect(
+      within(dialog).getAllByText(
+        'Fill the whole address (line 1, city, state and PIN code) or leave it empty.',
+      ).length,
+    ).toBeGreaterThan(0)
     expect(within(dialog).getByText('More details').closest('details')).toHaveAttribute('open')
     expect(posted).toHaveLength(0)
   })
@@ -179,7 +226,9 @@ describe('Add client dialog', () => {
     const young = new Date(Date.now() - 10 * 365.25 * 86_400_000).toISOString().slice(0, 10)
     await user.type(within(dialog).getByLabelText('Date of birth'), young)
     await user.click(submit(dialog))
-    expect(await within(dialog).findByText('Enter a date of birth for someone 18 or older.')).toBeInTheDocument()
+    expect(
+      await within(dialog).findByText('Enter a date of birth for someone 18 or older.'),
+    ).toBeInTheDocument()
     expect(posted).toHaveLength(0)
   })
 
@@ -200,15 +249,24 @@ describe('Add client dialog', () => {
     expect(within(dialog).getByText('Enter a valid email address.')).toBeInTheDocument()
     expect(posted).toHaveLength(0)
 
-    await user.type(within(dialog).getByRole('textbox', { name: 'First name' }), 'x'.repeat(51))
+    // the client app's own name rules (FitSphere D-184): at most 59 characters, letters, spaces and . ' - only
+    const first = within(dialog).getByRole('textbox', { name: 'First name' })
+    await user.type(first, 'x'.repeat(60))
     await user.click(submit(dialog))
-    expect(await within(dialog).findByText('Use at most 50 characters.')).toBeInTheDocument()
+    expect(await within(dialog).findByText('Use at most 59 characters.')).toBeInTheDocument()
+    await user.clear(first)
+    await user.type(first, 'Riya2')
+    await user.click(submit(dialog))
+    expect(await within(dialog).findByText("Use letters, spaces and . ' - only.")).toBeInTheDocument()
     expect(posted).toHaveLength(0)
   })
 
   it.each([
     ['ALREADY_CLIENT', 'That person is already an active client of your team.'],
-    ['ALREADY_INVITED', 'An invitation to that email is already pending. Open the Invited list to resend or cancel it.'],
+    [
+      'ALREADY_INVITED',
+      'An invitation to that email is already pending. Open the Invited list to resend or cancel it.',
+    ],
     ['ADD_CLIENT_UNAVAILABLE', 'Adding clients is not switched on yet. Ask whoever runs the system.'],
   ])('explains a %s answer and keeps what was typed', async (code, message) => {
     const { user, dialog } = await openDialog('head', { error: code })

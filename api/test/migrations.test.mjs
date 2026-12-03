@@ -82,7 +82,7 @@ describe('integrity', () => {
     // Columns that only name who wrote or did something: the row outlives that person's account.
     const authorship = [
       'activity_attachments.uploaded_by_user_id', 'activity_comments.author_user_id', 'audit_log.actor_user_id',
-      'calendar_activities.created_by_user_id', 'client_links.ended_by_user_id', 'client_notes.author_user_id', 'client_plans.created_by_user_id', 'client_targets.set_by_user_id',
+      'calendar_activities.created_by_user_id', 'client_links.ended_by_user_id', 'client_notes.author_user_id', 'client_plans.created_by_user_id', 'client_profiles.set_by_user_id', 'client_targets.set_by_user_id',
       'diet_plans.set_by_user_id', 'exercises.owner_user_id', 'invitations.accepted_user_id', 'invitations.coach_user_id',
       'invitations.invited_by_user_id', 'lifestyle_targets.created_by_user_id', 'programs.owner_user_id',
       'trainings.assigned_by_user_id', 'workout_templates.owner_user_id',

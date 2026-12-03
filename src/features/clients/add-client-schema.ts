@@ -30,6 +30,40 @@ export const decimal = (label: string, min: number, max: number) =>
 export const optionalText = (label: string, max: number) =>
   z.string().trim().max(max, `${label}: use at most ${max} characters.`)
 
+// The client app's own rules for what a coach fills in (FitSphere D-184): a value that breaks them is dropped
+// there, so the form refuses it here. Names and places: letters in any script, spaces and a few marks.
+const NAME_PART = /^[\p{L}][\p{L} .'-]*$/u
+const PLACE = /^[\p{L}][\p{L} .-]*$/u
+export const NAME_MESSAGE = "Use letters, spaces and . ' - only."
+
+/** A first or last name; the two together (with a space) can be at most 60 characters. */
+export const namePart = (label: string) =>
+  z
+    .string()
+    .trim()
+    .min(1, `Enter a ${label}.`)
+    .max(59, 'Use at most 59 characters.')
+    .regex(NAME_PART, NAME_MESSAGE)
+
+export const addressLine1 = z
+  .string()
+  .trim()
+  .refine((v) => blank(v) || (v.length >= 3 && v.length <= 100), 'Address line 1 needs 3 to 100 characters.')
+
+export const placeText = (label: string) =>
+  z
+    .string()
+    .trim()
+    .refine(
+      (v) => blank(v) || (v.length >= 2 && v.length <= 60 && PLACE.test(v)),
+      `${label}: 2 to 60 letters, spaces, . or - only.`,
+    )
+
+export const pinText = z
+  .string()
+  .trim()
+  .refine((v) => blank(v) || /^[1-9][0-9]{5}$/.test(v), 'A PIN code has 6 digits and does not start with 0.')
+
 export const GOALS = [
   { value: 'fat_loss', label: 'Fat loss' },
   { value: 'muscle_gain', label: 'Muscle gain' },
@@ -64,8 +98,8 @@ export function latestBirthDate(today = new Date()): string {
 
 export const addClientSchema = z
   .object({
-    firstName: z.string().trim().min(1, 'Enter a first name.').max(50, 'Use at most 50 characters.'),
-    lastName: z.string().trim().min(1, 'Enter a last name.').max(50, 'Use at most 50 characters.'),
+    firstName: namePart('first name'),
+    lastName: namePart('last name'),
     email: emailSchema,
     /** Head coach only; a coach always invites for themselves. */
     coachUserId: z.string(),
@@ -97,14 +131,11 @@ export const addClientSchema = z
         (v) => blank(v) || /^(\+91)?[\s-]?[6-9][0-9]{4}[\s-]?[0-9]{5}$/.test(v),
         'Enter a 10-digit Indian mobile number starting with 6 to 9.',
       ),
-    addressLine1: optionalText('Address line 1', 100),
+    addressLine1,
     addressLine2: optionalText('Address line 2', 100),
-    city: optionalText('City', 60),
-    state: optionalText('State', 60),
-    pinCode: z
-      .string()
-      .trim()
-      .refine((v) => blank(v) || /^[0-9]{6}$/.test(v), 'A PIN code has 6 digits.'),
+    city: placeText('City'),
+    state: placeText('State'),
+    pinCode: pinText,
     calories: wholeNumber('Calories', 0, 10000),
     protein: wholeNumber('Protein', 0, 500),
     carbs: wholeNumber('Carbs', 0, 1000),
@@ -116,6 +147,12 @@ export const addClientSchema = z
     bodyWeightKg: decimal('Body weight', 20, 300),
   })
   .superRefine((v, ctx) => {
+    if (v.firstName.length + 1 + v.lastName.length > 60)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['lastName'],
+        message: 'First and last name together can be at most 60 characters.',
+      })
     // The client app keeps an address only whole: line 1, city, state and PIN together, or none.
     const parts = [
       ['addressLine1', v.addressLine1],

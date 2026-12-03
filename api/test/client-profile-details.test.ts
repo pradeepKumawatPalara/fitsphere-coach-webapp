@@ -58,12 +58,14 @@ describe('client profile details and targets', () => {
       expect(details.currentWeightKg).toBeNull()
     })
 
-    it('shows the latest weigh-in and the newest value of a target', async () => {
+    it('shows the latest weigh-in, the coach\'s value of a target, and the client\'s own value for a kind the coach never set', async () => {
       await h.pglite.query("insert into app.weigh_ins (user_id, day, weight_grams) values ($1, '2026-11-01', 81250), ($1, '2026-11-20', 79500)", [client])
-      await h.pglite.query("insert into app.targets (user_id, kind, day, value) values ($1, 'calories', '2026-12-31', 2300)", [client])
+      // the client's own later value for calories does not hide the coach's; carbs was never set by the coach
+      await h.pglite.query("insert into app.targets (user_id, kind, day, value) values ($1, 'calories', '2026-12-31', 2300), ($1, 'carbs', '2026-12-31', 250)", [client])
       const { details } = (await h.get(url(client), neha.token)).json<Details>()
       expect(details.currentWeightKg).toBe(79.5)
-      expect(details.targets.calories).toBe(2300)
+      expect(details.targets.calories).toBe(2400)
+      expect(details.targets.carbs).toBe(250)
       await h.pglite.query("delete from app.targets where user_id = $1 and day = '2026-12-31'", [client])
     })
 
@@ -98,11 +100,28 @@ describe('client profile details and targets', () => {
       expect(JSON.stringify(rows)).not.toContain('9876543210')
     })
 
-    it('sets a changed target again on the same day without a second row, and records the coach who set it', async () => {
+    it('sets a changed target again on the same day without a second row, and records the coach who set it (CW-ADR-046)', async () => {
       await h.patch(url(client), { targets: { calories: 2000 } }, neha.token)
       await h.patch(url(client), { targets: { calories: 2100 } }, neha.token)
-      const rows = (await h.pglite.query<{ n: number; set_by_user_id: string }>("select count(*)::int as n, max(set_by_user_id::text) as set_by_user_id from app.targets where user_id = $1 and kind = 'calories' and day = current_date", [client])).rows
-      expect(rows[0]).toEqual({ n: 1, set_by_user_id: neha.userId })
+      const rows = (await h.pglite.query<{ n: number; value: number; set_by_user_id: string }>("select count(*)::int as n, max(value) as value, max(set_by_user_id::text) as set_by_user_id from coach.client_targets where client_user_id = $1 and kind = 'calories' and day = (now() at time zone 'Asia/Kolkata')::date", [client])).rows
+      expect(rows[0]).toEqual({ n: 1, value: 2100, set_by_user_id: neha.userId })
+    })
+
+    it('never writes the client app\'s own targets table: a coach\'s target is saved only in coach.client_targets', async () => {
+      const before = (await h.pglite.query<{ n: number }>('select count(*)::int n from app.targets where user_id = $1', [client])).rows[0]?.n
+      expect((await h.patch(url(client), { targets: { steps: 12000, bodyWeightKg: 77.25 } }, neha.token)).statusCode).toBe(200)
+      expect((await h.pglite.query<{ n: number }>('select count(*)::int n from app.targets where user_id = $1', [client])).rows[0]?.n).toBe(before)
+      const stored = (await h.pglite.query<{ kind: string; value: number }>("select kind, value from coach.client_targets where client_user_id = $1 and kind in ('steps', 'body_weight')", [client])).rows
+      expect(Object.fromEntries(stored.map((r) => [r.kind, r.value]))).toEqual({ steps: 12000, body_weight: 77250 })
+    })
+
+    it('lists each target\'s history, newest first, with who set it', async () => {
+      const { details } = (await h.get(url(client), neha.token)).json<Details & { details: { targetHistory: Array<{ kind: string; day: string; value: number; setAt: string; setBy: string }> } }>()
+      const calories = details.targetHistory.filter((t) => t.kind === 'calories')
+      expect(calories[0]).toMatchObject({ value: 2100 })
+      expect(calories[0]?.setBy).not.toBe('client')
+      expect(details.targetHistory.find((t) => t.kind === 'bodyWeightKg')?.value).toBe(77.25)
+      expect(Date.parse(calories[0]?.setAt ?? '')).not.toBeNaN()
     })
 
     it('changes a whole address, and refuses a part of one', async () => {
@@ -135,7 +154,7 @@ describe('client profile details and targets', () => {
   })
 
   describe('where the client repo function is not there', () => {
-    it('answers 503 DETAILS_UNAVAILABLE when the stand-in is off (production today)', async () => {
+    it('saves targets without the stand-in, and answers 503 DETAILS_UNAVAILABLE for the profile part (production today)', async () => {
       const off = await createHarness({})
       try {
         const owner = await off.seedHeadCoach('off-head', 'off@example.test')
@@ -143,9 +162,13 @@ describe('client profile details and targets', () => {
         await off.pglite.query('insert into app.profiles (user_id, name) values ($1, $2)', [id, 'Off Client'])
         await off.pglite.query('insert into coach.gym_clients (gym_id, client_user_id) values ($1, $2)', [owner.gymId, id])
         await off.pglite.query('insert into coach.client_links (gym_id, coach_user_id, client_user_id) values ($1, $2, $3)', [owner.gymId, owner.userId, id])
-        const res = await off.patch(`/v1/coach/clients/${id}/details`, { targets: { steps: 9000 } }, owner.token)
+        const targets = await off.patch(`/v1/coach/clients/${id}/details`, { targets: { steps: 9000 } }, owner.token)
+        expect(targets.statusCode).toBe(200)
+        const res = await off.patch(`/v1/coach/clients/${id}/details`, { profile: { heightCm: 170 }, targets: { steps: 9500 } }, owner.token)
         expect(res.statusCode).toBe(503)
         expect(off.errorCode(res)).toBe('DETAILS_UNAVAILABLE')
+        // nothing of the refused request was saved, not even its targets
+        expect((await off.pglite.query<{ value: number }>("select value from coach.client_targets where client_user_id = $1 and kind = 'steps'", [id])).rows[0]?.value).toBe(9000)
         // reading still works: it needs only the view
         expect((await off.get(`/v1/coach/clients/${id}/details`, owner.token)).statusCode).toBe(200)
       } finally {

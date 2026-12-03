@@ -61,6 +61,8 @@ Granting `coach_read.client_profiles` as it is (it carries more than the card ne
 - A change the client makes in the phone can overwrite a coach's edit and the reverse: the last write wins. The card shows what is there when it loads.
 - CW-ADR-033 point 6 is **narrowed, not replaced**: the details are still never returned by a list or logged, but one client's details can now be read and changed on the client page.
 
+- **Changed on 3 Dec 2026 by [CW-ADR-046](CW-ADR-046-coach-set-targets-own-table.md):** the targets part (decisions 2, 4 and 6 above) no longer goes through a client-repo function. A coach's targets are saved in our own table `coach.client_targets` and the client app's API copies them at its sync. Only the profile part still waits on the client repo's function and Q-059.
+
 ## Related decisions
 
 CW-D-28 (the own-client link and read views), CW-D-32 and CW-D-33 (client details on adding), CW-D-35 (the client page), CW-D-40 (functions the client repo provides).

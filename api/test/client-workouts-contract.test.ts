@@ -281,11 +281,14 @@ describe('client_workouts_v1 and client_plan_version_v1', () => {
       await moves('rohan', () => q('delete from coach.calendar_activities where id = $1', [w])) // the exercise and set go with it: one change
     })
 
-    it('moves for the client\'s status, the training and autonomy switches and a link that starts or ends, not for other fields', async () => {
+    it('moves for the client\'s status, the training, nutrition and autonomy switches and a link that starts or ends, not for other fields', async () => {
       await moves('rohan', () => q("update coach.gym_clients set training_enabled = false where client_user_id = $1", [client.rohan]))
       await moves('rohan', () => q("update coach.gym_clients set training_enabled = true where client_user_id = $1", [client.rohan]))
       await moves('rohan', () => q("update coach.gym_clients set autonomy_enabled = true where client_user_id = $1", [client.rohan]))
-      await stays('rohan', () => q("update coach.gym_clients set goal = 'Fat loss', nutrition_enabled = false where client_user_id = $1", [client.rohan]))
+      await stays('rohan', () => q("update coach.gym_clients set goal = 'Fat loss' where client_user_id = $1", [client.rohan]))
+      // the nutrition switch is told to the phone in client_targets_v1 (CW-ADR-046), so it moves the version too
+      await moves('rohan', () => q("update coach.gym_clients set nutrition_enabled = false where client_user_id = $1", [client.rohan]))
+      await moves('rohan', () => q("update coach.gym_clients set nutrition_enabled = true where client_user_id = $1", [client.rohan]))
       await changes('rohan', () => q("update coach.gym_clients set status = 'archived', archived_at = now() where client_user_id = $1", [client.rohan]))
       expect(await version('rohan')).toBe('0') // archived: the phone sees no coach
       await changes('rohan', () => q("update coach.gym_clients set status = 'active', archived_at = null where client_user_id = $1", [client.rohan]))

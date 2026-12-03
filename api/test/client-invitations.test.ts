@@ -149,7 +149,7 @@ describe('client invitations', () => {
     expect((await invited(otherHead.token)).total).toBe(0)
 
     const one = only((await invited(head.token, '?q=list-neha')).clients)
-    expect(Object.keys(one).sort()).toEqual(['coach', 'email', 'expiresAt', 'goal', 'invitationId', 'name', 'resendCount', 'startedAt', 'status', 'tags', 'userId'])
+    expect(Object.keys(one).sort()).toEqual(['coach', 'email', 'expiresAt', 'goal', 'invitationId', 'lastContactAt', 'name', 'resendCount', 'startedAt', 'status', 'tags', 'userId'])
     expect(one).toMatchObject({ userId: null, invitationId: ariaNeha.invitation.id, name: 'Pooja Verma', status: 'pending' })
   })
 

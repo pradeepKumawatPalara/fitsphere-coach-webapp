@@ -340,7 +340,8 @@ describe('assign and sync', () => {
     const list = (await h.get(`${base(std)}/clients`, neha.token)).json<{
       clients: Array<{ trainingId: string; name: string | null }>
     }>().clients
-    const keepTraining = list.find((c) => c.name === null) as { trainingId: string }
+    // the client with no profile of their own: their name is their email (migration 0027), not null
+    const keepTraining = list.find((c) => c.name === 'keep@example.test') as { trainingId: string }
     await h.pglite.query(
       "insert into coach.calendar_activities (gym_id, client_user_id, day, type, title, training_id, status) values ($1, $2, '2026-11-20', 'workout', 'Past one', $3, 'done')",
       [head.gymId, client.keep, keepTraining.trainingId],

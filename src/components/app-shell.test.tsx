@@ -112,6 +112,18 @@ describe('sidebar', () => {
     }
   })
 
+  it('shows Check-in and intake forms and Messages as coming soon, doing nothing (not in the MVP, CW-D-19)', async () => {
+    mockMe(headCoach)
+    renderApp('/dashboard', signedIn())
+    const library = await screen.findByRole('navigation', { name: 'Library' })
+    const forms = within(library).getByRole('button', { name: 'Check-in and intake forms, coming soon' })
+    expect(forms).toHaveAttribute('aria-disabled', 'true')
+    const messages = screen.getByRole('button', { name: 'Messages, coming soon' })
+    expect(messages).toHaveAttribute('aria-disabled', 'true')
+    await userEvent.setup().hover(messages)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Messages is coming soon')
+  })
+
   it('opens a library page', async () => {
     mockMe(headCoach)
     renderApp('/library/exercises', signedIn())

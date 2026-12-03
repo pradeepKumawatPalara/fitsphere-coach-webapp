@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from '@tanstack/react-router'
-import { Bell, ChevronDown, ClipboardPlus, Dumbbell, LayoutDashboard, List, LogOut, Menu, Settings as SettingsIcon, UserRoundCheck, Users, type LucideIcon } from 'lucide-react'
+import { Bell, ChevronDown, ClipboardList, ClipboardPlus, Dumbbell, LayoutDashboard, List, LogOut, Menu, MessageCircle, Settings as SettingsIcon, UserRoundCheck, Users, type LucideIcon } from 'lucide-react'
 
 import { NotificationsPanel } from '@/components/notifications-panel'
 import { UserAvatar } from '@/components/user-avatar'
@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useSettings, useSummary } from '@/features/app/queries'
 import { useAuth } from '@/features/auth/auth-context'
 import { useMe } from '@/features/auth/use-me'
@@ -68,6 +69,32 @@ function NavLink({ item, summary, onNavigate, small }: { item: NavItem; summary:
         </>
       ) : null}
     </Link>
+  )
+}
+
+/**
+ * A menu item the design shows but the MVP does not have yet (chat, check-in forms; CW-D-19). It is visible, greyed
+ * and does nothing; it says "coming soon" on hover and focus (Dashboard owner, 3 Dec 2026). aria-disabled, not
+ * disabled, so keyboard users can reach it and hear why.
+ */
+function SoonNavItem({ label, icon: Icon, small }: { label: string; icon: LucideIcon; small?: boolean }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          aria-disabled="true"
+          onClick={(e) => e.preventDefault()}
+          className={cn(linkClass, 'cursor-default opacity-60 hover:bg-transparent', small && 'h-[2.375rem] text-[0.8125rem] font-semibold')}
+        >
+          <Icon aria-hidden="true" className={small ? 'size-4 shrink-0' : 'size-[1.1875rem] shrink-0'} />
+          <span className="flex-1 text-left">{label}</span>
+          <span aria-hidden="true" className="rounded-md bg-white/10 px-1.5 py-0.5 text-[0.625rem] font-extrabold tracking-wide">SOON</span>
+          <span className="sr-only">, coming soon</span>
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="right">{label} is coming soon</TooltipContent>
+    </Tooltip>
   )
 }
 
@@ -149,6 +176,7 @@ function SidebarContent({ onNavigate, onOpenNotifications }: { onNavigate?: () =
         {LIBRARY.map((item) => (
           <NavLink key={item.to} item={item} summary={undefined} onNavigate={onNavigate} small />
         ))}
+        <SoonNavItem label="Check-in and intake forms" icon={ClipboardList} small />
       </nav>
 
       <div className="mt-auto flex flex-col gap-1 border-t border-white/12 pt-3">
@@ -164,6 +192,7 @@ function SidebarContent({ onNavigate, onOpenNotifications }: { onNavigate?: () =
             </>
           ) : null}
         </button>
+        <SoonNavItem label="Messages" icon={MessageCircle} />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button

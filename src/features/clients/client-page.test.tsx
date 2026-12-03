@@ -29,7 +29,11 @@ describe('client page', () => {
 
     const tabs = screen.getByRole('navigation', { name: 'Client sections' })
     // only Calendar and Profile and settings for now (owner, 2 Dec 2026); the other eight come back as they are built
-    expect(within(tabs).getAllByRole('link').map((l) => l.textContent)).toEqual(['Calendar', 'Profile and settings'])
+    expect(
+      within(tabs)
+        .getAllByRole('link')
+        .map((l) => l.textContent),
+    ).toEqual(['Calendar', 'Profile and settings'])
     expect(within(tabs).getByRole('link', { name: 'Calendar' })).toHaveAttribute('aria-current', 'page')
   })
 
@@ -44,7 +48,11 @@ describe('client page', () => {
 
   it('tells an unknown client apart from a failure, and offers Retry for a failure', async () => {
     mockMe(headCoach)
-    server.use(http.get(`${API}/v1/coach/clients/${CLIENT_ID}`, () => HttpResponse.json({ error: { code: 'NOT_FOUND', message: 'x' } }, { status: 404 })))
+    server.use(
+      http.get(`${API}/v1/coach/clients/${CLIENT_ID}`, () =>
+        HttpResponse.json({ error: { code: 'NOT_FOUND', message: 'x' } }, { status: 404 }),
+      ),
+    )
     renderApp(at('calendar'), auth())
     expect(await screen.findByText('We could not find this client')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'All clients' })).toBeInTheDocument()
@@ -56,7 +64,9 @@ describe('client page', () => {
     server.use(
       http.get(`${API}/v1/coach/clients/${CLIENT_ID}`, () => {
         calls += 1
-        return calls === 1 ? HttpResponse.json({ error: { code: 'INTERNAL', message: 'x' } }, { status: 500 }) : HttpResponse.json(AISHA)
+        return calls === 1
+          ? HttpResponse.json({ error: { code: 'INTERNAL', message: 'x' } }, { status: 500 })
+          : HttpResponse.json(AISHA)
       }),
     )
     const user = userEvent.setup()
@@ -101,6 +111,20 @@ describe('Profile and settings tab', () => {
     expect(await axe(container)).toHaveNoViolations()
   })
 
+  it("lists each target's history with the date and who set it (CW-ADR-046)", async () => {
+    mockMe(headCoach)
+    serveClient()
+    const user = userEvent.setup()
+    const { container } = renderApp(at('profile'), auth())
+    const targets = await screen.findByRole('region', { name: 'Daily targets' })
+    await user.click(await within(targets).findByText('Target history (3)'))
+    expect(within(targets).getByText('Protein · 110 g')).toBeInTheDocument()
+    expect(within(targets).getByText('1 Dec 2026 · Neha Kapoor')).toBeInTheDocument()
+    expect(within(targets).getByText('10 Nov 2026 · the client')).toBeInTheDocument() // the client's own value
+    expect(within(targets).getByText('Goal weight · 62 kg')).toBeInTheDocument()
+    expect(await axe(container)).toHaveNoViolations()
+  })
+
   it('edits the personal details in a drawer and sends only what changed', async () => {
     mockMe(headCoach)
     const sent = serveClient()
@@ -116,8 +140,16 @@ describe('Profile and settings tab', () => {
     await user.clear(phone)
     await user.type(phone, '98111 22233')
     await user.click(save)
-    await waitFor(() => expect(sent).toContainEqual({ method: 'PATCH', path: 'details', body: { profile: { phone: '9811122233' } } }))
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit personal details' })).not.toBeInTheDocument())
+    await waitFor(() =>
+      expect(sent).toContainEqual({
+        method: 'PATCH',
+        path: 'details',
+        body: { profile: { phone: '9811122233' } },
+      }),
+    )
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Edit personal details' })).not.toBeInTheDocument(),
+    )
   })
 
   it('refuses a part of an address in the drawer and sends nothing', async () => {
@@ -131,8 +163,34 @@ describe('Profile and settings tab', () => {
     await user.clear(pin)
     await user.type(pin, '12')
     await user.click(within(drawer).getByRole('button', { name: 'Save' }))
-    expect(await within(drawer).findByText('A PIN code has 6 digits.')).toBeInTheDocument()
+    expect(
+      await within(drawer).findByText('A PIN code has 6 digits and does not start with 0.'),
+    ).toBeInTheDocument()
+    // a PIN starting with 0 is one the client app drops (FitSphere D-184)
+    await user.clear(pin)
+    await user.type(pin, '012345')
+    await user.click(within(drawer).getByRole('button', { name: 'Save' }))
+    expect(
+      await within(drawer).findByText('A PIN code has 6 digits and does not start with 0.'),
+    ).toBeInTheDocument()
     expect(sent.some((s) => s.path === 'details')).toBe(false)
+  })
+
+  it('lets the coach change the client name in the drawer and sends only the changed part (CW-ADR-048)', async () => {
+    mockMe(headCoach)
+    const sent = serveClient()
+    const user = userEvent.setup()
+    renderApp(at('profile'), auth())
+    await user.click(await screen.findByRole('button', { name: 'Edit personal details' }))
+    const drawer = await screen.findByRole('dialog', { name: 'Edit personal details' })
+    const last = within(drawer).getByLabelText('Last name')
+    expect(within(drawer).getByLabelText('First name')).toHaveValue('Aisha')
+    await user.clear(last)
+    await user.type(last, 'Khan-Rao')
+    await user.click(within(drawer).getByRole('button', { name: 'Save' }))
+    await waitFor(() =>
+      expect(sent.find((s) => s.path === 'details')?.body).toEqual({ profile: { lastName: 'Khan-Rao' } }),
+    )
   })
 
   it('edits the daily targets and sends only the changed numbers', async () => {
@@ -146,13 +204,23 @@ describe('Profile and settings tab', () => {
     await user.clear(calories)
     await user.type(calories, '1800')
     await user.click(within(drawer).getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(sent).toContainEqual({ method: 'PATCH', path: 'details', body: { targets: { calories: 1800 } } }))
+    await waitFor(() =>
+      expect(sent).toContainEqual({
+        method: 'PATCH',
+        path: 'details',
+        body: { targets: { calories: 1800 } },
+      }),
+    )
   })
 
   it('says so when changing details is not switched on, and keeps the drawer open', async () => {
     mockMe(headCoach)
     serveClient()
-    server.use(http.patch(`${API}/v1/coach/clients/${CLIENT_ID}/details`, () => HttpResponse.json({ error: { code: 'DETAILS_UNAVAILABLE', message: 'x' } }, { status: 503 })))
+    server.use(
+      http.patch(`${API}/v1/coach/clients/${CLIENT_ID}/details`, () =>
+        HttpResponse.json({ error: { code: 'DETAILS_UNAVAILABLE', message: 'x' } }, { status: 503 }),
+      ),
+    )
     const user = userEvent.setup()
     renderApp(at('profile'), auth())
     await user.click(await screen.findByRole('button', { name: 'Edit daily targets' }))
@@ -184,7 +252,9 @@ describe('Profile and settings tab', () => {
     await user.click(await screen.findByRole('switch', { name: /Nutrition/ }))
     expect(save).toBeEnabled()
     await user.click(save)
-    await waitFor(() => expect(sent).toContainEqual({ method: 'PATCH', path: 'services', body: { nutrition: false } }))
+    await waitFor(() =>
+      expect(sent).toContainEqual({ method: 'PATCH', path: 'services', body: { nutrition: false } }),
+    )
   })
 
   it('edits the tags of the client', async () => {
@@ -197,7 +267,9 @@ describe('Profile and settings tab', () => {
     expect(await within(dialog).findByRole('checkbox', { name: /VIP/ })).toBeChecked()
     await user.click(within(dialog).getByRole('checkbox', { name: /Competition/ }))
     await user.click(within(dialog).getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(sent).toContainEqual({ method: 'PATCH', path: 'tags', body: { tagIds: ['t1', 't2'] } }))
+    await waitFor(() =>
+      expect(sent).toContainEqual({ method: 'PATCH', path: 'tags', body: { tagIds: ['t1', 't2'] } }),
+    )
   })
 
   it('archives the client after asking, and says nothing is deleted', async () => {
@@ -233,7 +305,19 @@ describe('Profile and settings tab', () => {
     let first = true
     server.use(
       http.get(`${API}/v1/coach/coaches`, () =>
-        HttpResponse.json({ coaches: [{ id: 'm3', userId: 'u3', role: 'coach', status: 'active', displayName: 'Arjun Rao', email: 'u3@example.test', clientCount: 1 }] }),
+        HttpResponse.json({
+          coaches: [
+            {
+              id: 'm3',
+              userId: 'u3',
+              role: 'coach',
+              status: 'active',
+              displayName: 'Arjun Rao',
+              email: 'u3@example.test',
+              clientCount: 1,
+            },
+          ],
+        }),
       ),
       http.post(`${API}/v1/coach/clients/${CLIENT_ID}/restore`, async ({ request }) => {
         const body = await request.json()
@@ -255,29 +339,45 @@ describe('Profile and settings tab', () => {
     expect(confirm).toBeDisabled()
     await user.selectOptions(within(dialog).getByRole('combobox', { name: 'Coach' }), 'u3')
     await user.click(confirm)
-    await waitFor(() => expect(sent.at(-1)).toEqual({ method: 'POST', path: 'restore', body: { coachUserId: 'u3' } }))
+    await waitFor(() =>
+      expect(sent.at(-1)).toEqual({ method: 'POST', path: 'restore', body: { coachUserId: 'u3' } }),
+    )
   })
 
   it('tells a plain coach to ask the head coach when the previous coach has left', async () => {
     mockMe(coach)
     serveClient(ARCHIVED)
     server.use(
-      http.post(`${API}/v1/coach/clients/${CLIENT_ID}/restore`, () => HttpResponse.json({ error: { code: 'COACH_REQUIRED', message: 'x' } }, { status: 409 })),
+      http.post(`${API}/v1/coach/clients/${CLIENT_ID}/restore`, () =>
+        HttpResponse.json({ error: { code: 'COACH_REQUIRED', message: 'x' } }, { status: 409 }),
+      ),
     )
     const user = userEvent.setup()
     renderApp(at('profile'), createFakeAuth({ accessToken: 'token', email: 'coach@example.test' }))
     await user.click(await screen.findByRole('button', { name: 'Restore client' }))
     const dialog = await screen.findByRole('dialog', { name: 'Restore Aisha Khan?' })
     await user.click(within(dialog).getByRole('button', { name: 'Restore client' }))
-    expect(await within(dialog).findByText('Their coach has left. Ask the head coach to restore them.')).toBeInTheDocument()
+    expect(
+      await within(dialog).findByText('Their coach has left. Ask the head coach to restore them.'),
+    ).toBeInTheDocument()
     expect(within(dialog).queryByRole('combobox')).not.toBeInTheDocument()
   })
 })
 
 describe('private notes', () => {
-  const mine = note({ id: 'n1', body: 'Knee is sore on squats', mine: true, author: { userId: 'u1', name: 'Rahul Mehra' } })
+  const mine = note({
+    id: 'n1',
+    body: 'Knee is sore on squats',
+    mine: true,
+    author: { userId: 'u1', name: 'Rahul Mehra' },
+  })
   const theirs = note({ id: 'n2', body: 'Prefers morning sessions', createdAt: '2026-11-25T10:00:00.000Z' })
-  const pinned = note({ id: 'n3', body: 'Allergic to peanuts', pinned: true, createdAt: '2026-10-01T10:00:00.000Z' })
+  const pinned = note({
+    id: 'n3',
+    body: 'Allergic to peanuts',
+    pinned: true,
+    createdAt: '2026-10-01T10:00:00.000Z',
+  })
 
   it('lists the notes, pinned first, with who wrote them, and says the client never sees them', async () => {
     mockMe(headCoach)
@@ -287,7 +387,11 @@ describe('private notes', () => {
     const section = await screen.findByRole('region', { name: 'Private notes' })
     expect(within(section).getByText(/The client never sees them/)).toBeInTheDocument()
     const items = await within(section).findAllByRole('listitem')
-    expect(items.map((li) => within(li).getByText(/Allergic|Prefers|Knee/).textContent)).toEqual(['Allergic to peanuts', 'Prefers morning sessions', 'Knee is sore on squats'])
+    expect(items.map((li) => within(li).getByText(/Allergic|Prefers|Knee/).textContent)).toEqual([
+      'Allergic to peanuts',
+      'Prefers morning sessions',
+      'Knee is sore on squats',
+    ])
     expect(within(items[0] as HTMLElement).getByText('Pinned')).toBeInTheDocument()
     expect(within(items[1] as HTMLElement).getByText(/Neha Kapoor · 25 Nov 2026/)).toBeInTheDocument()
     expect(within(items[2] as HTMLElement).getByText(/You · 20 Nov 2026/)).toBeInTheDocument()
@@ -306,7 +410,13 @@ describe('private notes', () => {
     await user.type(screen.getByRole('textbox', { name: 'Add a private note' }), '  Prefers early mornings  ')
     await user.click(screen.getByRole('checkbox', { name: 'Pin this note' }))
     await user.click(add)
-    await waitFor(() => expect(sent).toContainEqual({ method: 'POST', path: 'notes', body: { body: 'Prefers early mornings', pinned: true } }))
+    await waitFor(() =>
+      expect(sent).toContainEqual({
+        method: 'POST',
+        path: 'notes',
+        body: { body: 'Prefers early mornings', pinned: true },
+      }),
+    )
     expect(await screen.findByText('Prefers early mornings')).toBeInTheDocument()
     expect(screen.getByRole('textbox', { name: 'Add a private note' })).toHaveValue('')
   })
@@ -324,7 +434,9 @@ describe('private notes', () => {
     const user = userEvent.setup()
     renderApp(at('notes'), auth())
     await user.click(await screen.findByRole('button', { name: 'Pin' }))
-    await waitFor(() => expect(sent).toContainEqual({ method: 'PATCH', path: 'notes/n2', body: { pinned: true } }))
+    await waitFor(() =>
+      expect(sent).toContainEqual({ method: 'PATCH', path: 'notes/n2', body: { pinned: true } }),
+    )
     expect(await screen.findByRole('button', { name: 'Unpin' })).toHaveAttribute('aria-pressed', 'true')
   })
 
@@ -341,7 +453,9 @@ describe('private notes', () => {
     await user.clear(box)
     await user.type(box, 'Knee is better')
     await user.click(screen.getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(sent).toContainEqual({ method: 'PATCH', path: 'notes/n1', body: { body: 'Knee is better' } }))
+    await waitFor(() =>
+      expect(sent).toContainEqual({ method: 'PATCH', path: 'notes/n1', body: { body: 'Knee is better' } }),
+    )
     expect(await screen.findByText(/edited 30 Nov 2026/)).toBeInTheDocument()
   })
 
@@ -369,7 +483,9 @@ describe('private notes', () => {
     serveClient(ARCHIVED, { notes: [mine] })
     renderApp(at('notes'), auth())
     expect(await screen.findByText('Knee is sore on squats')).toBeInTheDocument()
-    expect(screen.getByText(/This client is archived. Restore them to add or change notes/)).toBeInTheDocument()
+    expect(
+      screen.getByText(/This client is archived. Restore them to add or change notes/),
+    ).toBeInTheDocument()
     expect(screen.queryByRole('textbox', { name: 'Add a private note' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Pin' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Edit' })).toBeDisabled()
@@ -378,7 +494,11 @@ describe('private notes', () => {
   it('shows what went wrong when a note cannot be added', async () => {
     mockMe(headCoach)
     serveClient()
-    server.use(http.post(`${API}/v1/coach/clients/${CLIENT_ID}/notes`, () => HttpResponse.json({ error: { code: 'INTERNAL', message: 'x' } }, { status: 500 })))
+    server.use(
+      http.post(`${API}/v1/coach/clients/${CLIENT_ID}/notes`, () =>
+        HttpResponse.json({ error: { code: 'INTERNAL', message: 'x' } }, { status: 500 }),
+      ),
+    )
     const user = userEvent.setup()
     renderApp(at('notes'), auth())
     await user.type(await screen.findByRole('textbox', { name: 'Add a private note' }), 'Hello')
@@ -394,7 +514,9 @@ describe('private notes', () => {
     server.use(
       http.get(`${API}/v1/coach/clients/${CLIENT_ID}/notes`, () => {
         calls += 1
-        return calls === 1 ? HttpResponse.json({ error: { code: 'INTERNAL', message: 'x' } }, { status: 500 }) : HttpResponse.json({ total: 0, notes: [] })
+        return calls === 1
+          ? HttpResponse.json({ error: { code: 'INTERNAL', message: 'x' } }, { status: 500 })
+          : HttpResponse.json({ total: 0, notes: [] })
       }),
     )
     const user = userEvent.setup()

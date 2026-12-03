@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
-import { detailsSchema, storedDetails } from '../client-details.ts'
+import { detailsSchema, joinedNameOk, namePart, storedDetails } from '../client-details.ts'
 import type { Deps } from '../app.ts'
 import { ApiError } from '../errors.ts'
 
@@ -19,15 +19,17 @@ const servicesSchema = z
   })
   .default({ training: true, nutrition: true, checkins: true, touchpoints: true, autonomy: false })
 
-const addClientSchema = z.strictObject({
-  firstName: z.string().trim().min(1).max(50),
-  lastName: z.string().trim().min(1).max(50),
-  email: z.email().max(254),
-  /** Head coach only. A coach always adds for themselves. */
-  coachUserId: z.uuid().optional(),
-  services: servicesSchema,
-  details: detailsSchema.optional(),
-})
+const addClientSchema = z
+  .strictObject({
+    firstName: namePart,
+    lastName: namePart,
+    email: z.email().max(254),
+    /** Head coach only. A coach always adds for themselves. */
+    coachUserId: z.uuid().optional(),
+    services: servicesSchema,
+    details: detailsSchema.optional(),
+  })
+  .refine((v) => joinedNameOk(v.firstName, v.lastName))
 
 export function registerAddClientRoutes(app: FastifyInstance, deps: Deps) {
   app.post(
@@ -43,7 +45,9 @@ export function registerAddClientRoutes(app: FastifyInstance, deps: Deps) {
       const coachId = head ? (parsed.data.coachUserId ?? account.id) : account.id
       const email = parsed.data.email.toLowerCase()
       const name = `${parsed.data.firstName} ${parsed.data.lastName}`
-      const details = storedDetails(parsed.data.details)
+      const typed = storedDetails(parsed.data.details)
+      // the name the coach typed is part of the profile kept for the client (CW-ADR-048)
+      const details = { ...typed, profile: { ...(typed.profile as object | undefined), firstName: parsed.data.firstName, lastName: parsed.data.lastName } }
 
       // Without the client repo's function (production today) nothing is created. The stand-in is for development.
       if (!deps.config.allowSimulatedAccept) throw new ApiError('ADD_CLIENT_UNAVAILABLE')

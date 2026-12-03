@@ -1,7 +1,17 @@
 import { z } from 'zod'
 
 import type { ClientProfileDetails, ClientProfileDetailsPatch } from '@/lib/api'
-import { blank, decimal, latestBirthDate, optionalText, wholeNumber } from './add-client-schema'
+import {
+  NAME_MESSAGE,
+  addressLine1,
+  blank,
+  decimal,
+  latestBirthDate,
+  optionalText,
+  pinText,
+  placeText,
+  wholeNumber,
+} from './add-client-schema'
 
 // The two edit forms of the Profile and settings tab (CW-ADR-045, Proposed): personal details and address, and daily
 // targets. The limits are the ones Add client uses (CW-ADR-032), which are the client app's own. A box left empty means
@@ -9,8 +19,16 @@ import { blank, decimal, latestBirthDate, optionalText, wholeNumber } from './ad
 
 const ADDRESS_MESSAGE = 'Fill the whole address (line 1, city, state and PIN code) or leave it empty.'
 
+const NAME_PART = /^[\p{L}][\p{L} .'-]*$/u
+const optionalName = z
+  .string()
+  .trim()
+  .refine((v) => blank(v) || (v.length <= 59 && NAME_PART.test(v)), NAME_MESSAGE)
+
 export const personalSchema = z
   .object({
+    firstName: optionalName,
+    lastName: optionalName,
     dateOfBirth: z
       .string()
       .trim()
@@ -23,17 +41,27 @@ export const personalSchema = z
     phone: z
       .string()
       .trim()
-      .refine((v) => blank(v) || /^(\+91)?[\s-]?[6-9][0-9]{4}[\s-]?[0-9]{5}$/.test(v), 'Enter a 10-digit Indian mobile number starting with 6 to 9.'),
-    addressLine1: optionalText('Address line 1', 100),
+      .refine(
+        (v) => blank(v) || /^(\+91)?[\s-]?[6-9][0-9]{4}[\s-]?[0-9]{5}$/.test(v),
+        'Enter a 10-digit Indian mobile number starting with 6 to 9.',
+      ),
+    addressLine1,
     addressLine2: optionalText('Address line 2', 100),
-    city: optionalText('City', 60),
-    state: optionalText('State', 60),
-    pinCode: z
-      .string()
-      .trim()
-      .refine((v) => blank(v) || /^[0-9]{6}$/.test(v), 'A PIN code has 6 digits.'),
+    city: placeText('City'),
+    state: placeText('State'),
+    pinCode: pinText,
   })
   .superRefine((v, ctx) => {
+    if (
+      !blank(v.firstName) &&
+      !blank(v.lastName) &&
+      v.firstName.trim().length + 1 + v.lastName.trim().length > 60
+    )
+      ctx.addIssue({
+        code: 'custom',
+        path: ['lastName'],
+        message: 'First and last name together can be at most 60 characters.',
+      })
     const parts = [
       ['addressLine1', v.addressLine1],
       ['city', v.city],
@@ -42,9 +70,11 @@ export const personalSchema = z
     ] as const
     const given = parts.filter(([, value]) => !blank(value)).length
     if (given > 0 && given < 4) {
-      for (const [path, value] of parts) if (blank(value)) ctx.addIssue({ code: 'custom', path: [path], message: ADDRESS_MESSAGE })
+      for (const [path, value] of parts)
+        if (blank(value)) ctx.addIssue({ code: 'custom', path: [path], message: ADDRESS_MESSAGE })
     }
-    if (given === 0 && !blank(v.addressLine2)) ctx.addIssue({ code: 'custom', path: ['addressLine1'], message: ADDRESS_MESSAGE })
+    if (given === 0 && !blank(v.addressLine2))
+      ctx.addIssue({ code: 'custom', path: ['addressLine1'], message: ADDRESS_MESSAGE })
   })
 export type PersonalValues = z.infer<typeof personalSchema>
 
@@ -61,12 +91,17 @@ export const targetsSchema = z.object({
 })
 export type TargetsValues = z.infer<typeof targetsSchema>
 
-const text = (value: number | string | null | undefined) => (value === null || value === undefined ? '' : String(value))
+const text = (value: number | string | null | undefined) =>
+  value === null || value === undefined ? '' : String(value)
 
 /** The saved details as the form's text boxes. */
-export function personalDefaults(details: ClientProfileDetails): PersonalValues {
+export function personalDefaults(details: ClientProfileDetails, clientName = ''): PersonalValues {
   const { profile } = details
+  // the coach's own name for the client, when they typed one; else the client's name, split at the first space
+  const [fallbackFirst = '', ...rest] = clientName.trim().split(/\s+/)
   return {
+    firstName: text(profile.firstName ?? fallbackFirst),
+    lastName: text(profile.lastName ?? rest.join(' ')),
     dateOfBirth: text(profile.dateOfBirth),
     sex: text(profile.sex),
     heightCm: text(profile.heightCm),
@@ -100,11 +135,19 @@ const clean = (value: string) => value.trim().replace(/[\s-]/g, '')
 export function personalPatch(now: PersonalValues, saved: PersonalValues): ClientProfileDetailsPatch {
   const changed = (key: keyof PersonalValues) => !blank(now[key]) && now[key].trim() !== saved[key].trim()
   const profile: NonNullable<ClientProfileDetailsPatch['profile']> = {}
+  if (changed('firstName')) profile.firstName = now.firstName.trim()
+  if (changed('lastName')) profile.lastName = now.lastName.trim()
   if (changed('dateOfBirth')) profile.dateOfBirth = now.dateOfBirth.trim()
   if (changed('sex')) profile.sex = now.sex
   if (changed('heightCm')) profile.heightCm = Number(now.heightCm)
   if (changed('phone')) profile.phone = clean(now.phone)
-  if (changed('addressLine1') || changed('addressLine2') || changed('city') || changed('state') || changed('pinCode')) {
+  if (
+    changed('addressLine1') ||
+    changed('addressLine2') ||
+    changed('city') ||
+    changed('state') ||
+    changed('pinCode')
+  ) {
     // the client app keeps an address only whole, so all of it goes together
     profile.address = {
       line1: now.addressLine1.trim(),

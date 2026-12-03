@@ -9,8 +9,9 @@
 --   coach_dev.simulate_client_account the "Simulate accept" menu item for invitations already sent.
 -- Both create a fake client account in the client app's `app` tables (the coach API role cannot write them).
 --
--- The details the coach typed (CW-ADR-032: date of birth, sex, height, phone, address, starting targets) are
--- put in the fake account's profile and targets, the way the real function will.
+-- Only the name goes into the fake account's profile. The profile details the coach typed (CW-ADR-032) and the
+-- targets live in the coach's own tables (coach.client_profiles, CW-ADR-048; coach.client_targets, CW-ADR-046);
+-- the client app's API copies them at its sync. Nothing here writes them.
 --
 --   npm run dev:install     installs it (api/.env needs DATABASE_URL, the owner login). Run it again
 --                           after a change to this file.
@@ -26,7 +27,7 @@ create schema if not exists coach_dev;
 drop function if exists coach_dev.simulate_client_account(text);
 drop function if exists coach_dev.simulate_client_account(text, jsonb);
 
--- Makes (or finds) the pending user for an email, with the profile and targets the coach gave.
+-- Makes (or finds) the pending user for an email, with the name the coach gave.
 -- A second call for the same email, for example from another gym, returns the same user and changes nothing:
 -- one person can be a client of several gyms, and an existing profile is never overwritten.
 create or replace function coach_dev.create_pending_client(p_email text, p_name text, p_details jsonb default '{}'::jsonb)
@@ -37,9 +38,6 @@ as $$
 declare
   v_email text := lower(trim(p_email));
   v_id uuid;
-  v_profile jsonb := coalesce(p_details -> 'profile', '{}'::jsonb);
-  v_address jsonb := coalesce(v_profile -> 'address', '{}'::jsonb);
-  v_targets jsonb := coalesce(p_details -> 'targets', '{}'::jsonb);
 begin
   select id into v_id from app.users where email = v_email;
   if v_id is not null then return v_id; end if;
@@ -49,32 +47,9 @@ begin
   returning id into v_id;
   insert into app.user_roles (user_id, role) values (v_id, 'personal');
 
-  insert into app.profiles (user_id, name, date_of_birth, sex, height_mm, phone, address_line1, address_line2, city, state, pin_code, set_at)
-  values (
-    v_id, left(p_name, 60),
-    (v_profile ->> 'dateOfBirth')::date,
-    v_profile ->> 'sex',
-    ((v_profile ->> 'heightCm')::int) * 10,
-    v_profile ->> 'phone',
-    v_address ->> 'line1', v_address ->> 'line2', v_address ->> 'city', v_address ->> 'state', v_address ->> 'pinCode',
-    now()
-  );
-
-  -- starting targets, dated today (the client app keeps one value per kind per day)
-  insert into app.targets (user_id, kind, day, value, set_at)
-  select v_id, t.kind, current_date, t.value, now()
-  from (values
-    ('calories', (v_targets ->> 'calories')::numeric),
-    ('protein', (v_targets ->> 'protein')::numeric),
-    ('carbs', (v_targets ->> 'carbs')::numeric),
-    ('fat', (v_targets ->> 'fat')::numeric),
-    ('fibre', (v_targets ->> 'fibre')::numeric),
-    ('steps', (v_targets ->> 'steps')::numeric),
-    ('weekly_workouts', (v_targets ->> 'weeklyWorkouts')::numeric),
-    ('water', (v_targets ->> 'water')::numeric),
-    ('body_weight', round((v_targets ->> 'bodyWeightKg')::numeric * 1000))
-  ) as t(kind, value)
-  where t.value is not null;
+  -- only the name: the client app's profile needs one to show the person. The rest of the profile the coach typed is the
+  -- coach's own data (coach.client_profiles, CW-ADR-048); nothing of ours writes app.profiles beyond this stand-in's name.
+  insert into app.profiles (user_id, name, set_at) values (v_id, left(p_name, 60), now());
 
   return v_id;
 end
@@ -101,50 +76,5 @@ grant usage on schema coach_dev to coach_api;
 grant execute on function coach_dev.create_pending_client(text, text, jsonb) to coach_api;
 grant execute on function coach_dev.simulate_client_account(text, jsonb) to coach_api;
 
--- Stand-in for the client repo's "a coach changes a client's details" function (CW-ADR-045, Proposed).
--- Only the fields given are changed; a target is a new value for today (one value per kind per day).
--- The API has already checked that the caller may change this client. Dev only: it trusts the id it is given.
-create or replace function coach_dev.update_client_details(p_client_user_id uuid, p_actor_user_id uuid, p_details jsonb)
-returns void
-language plpgsql security definer
-set search_path = pg_catalog, pg_temp
-as $$
-declare
-  v_profile jsonb := coalesce(p_details -> 'profile', '{}'::jsonb);
-  v_address jsonb := coalesce(v_profile -> 'address', '{}'::jsonb);
-  v_targets jsonb := coalesce(p_details -> 'targets', '{}'::jsonb);
-begin
-  update app.profiles set
-    date_of_birth = coalesce((v_profile ->> 'dateOfBirth')::date, date_of_birth),
-    sex = coalesce(v_profile ->> 'sex', sex),
-    height_mm = coalesce(((v_profile ->> 'heightCm')::int) * 10, height_mm),
-    phone = coalesce(v_profile ->> 'phone', phone),
-    address_line1 = coalesce(v_address ->> 'line1', address_line1),
-    address_line2 = coalesce(v_address ->> 'line2', address_line2),
-    city = coalesce(v_address ->> 'city', city),
-    state = coalesce(v_address ->> 'state', state),
-    pin_code = coalesce(v_address ->> 'pinCode', pin_code),
-    set_at = now()
-  where user_id = p_client_user_id;
-
-  insert into app.targets (user_id, kind, day, value, set_by_user_id, set_at)
-  select p_client_user_id, t.kind, current_date, t.value, p_actor_user_id, now()
-  from (values
-    ('calories', (v_targets ->> 'calories')::numeric),
-    ('protein', (v_targets ->> 'protein')::numeric),
-    ('carbs', (v_targets ->> 'carbs')::numeric),
-    ('fat', (v_targets ->> 'fat')::numeric),
-    ('fibre', (v_targets ->> 'fibre')::numeric),
-    ('steps', (v_targets ->> 'steps')::numeric),
-    ('weekly_workouts', (v_targets ->> 'weeklyWorkouts')::numeric),
-    ('water', (v_targets ->> 'water')::numeric),
-    ('body_weight', round((v_targets ->> 'bodyWeightKg')::numeric * 1000))
-  ) as t(kind, value)
-  where t.value is not null
-  on conflict (user_id, kind, day) do update
-    set value = excluded.value, set_by_user_id = excluded.set_by_user_id, set_at = excluded.set_at;
-end
-$$;
-
-revoke all on function coach_dev.update_client_details(uuid, uuid, jsonb) from public;
-grant execute on function coach_dev.update_client_details(uuid, uuid, jsonb) to coach_api;
+-- A coach's profile changes are saved in coach.client_profiles (CW-ADR-048); the earlier stand-in is gone.
+drop function if exists coach_dev.update_client_details(uuid, uuid, jsonb);

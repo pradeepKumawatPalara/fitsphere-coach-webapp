@@ -117,7 +117,7 @@ export async function loadAlertFacts(q: Queryable, clientIds: string[], now: Dat
       [ids, from, to],
     ),
     q.query<Target & { client: string }>(
-      `select client_user_id::text as client, kind, day::text as "setOn", value from coach_read.targets
+      `select client_user_id::text as client, kind, day::text as "setOn", value from coach_read.effective_targets
         where client_user_id = any($1::uuid[]) and kind in ('calories', 'protein') and day <= $2::date order by day`,
       [ids, to],
     ),

@@ -98,7 +98,7 @@ export async function loadSummaries(q: Queryable, clientIds: string[], now: Date
       [ids, mealsFrom, asOfTo],
     ),
     q.query<{ client: string; kind: Target['kind']; setOn: Day; value: number }>(
-      `select client_user_id::text as client, kind, day::text as "setOn", value from coach_read.targets
+      `select client_user_id::text as client, kind, day::text as "setOn", value from coach_read.effective_targets
         where client_user_id = any($1::uuid[]) and kind in ('calories', 'protein') and day <= $2::date order by day`,
       [ids, asOfTo],
     ),
@@ -199,7 +199,7 @@ export async function loadLight(q: Queryable, clientIds: string[], now: Date): P
       [ids, meals30From, asOfTo],
     ),
     q.query<{ client: string; kind: Target['kind']; setOn: Day; value: number }>(
-      `select client_user_id::text as client, kind, day::text as "setOn", value from coach_read.targets
+      `select client_user_id::text as client, kind, day::text as "setOn", value from coach_read.effective_targets
         where client_user_id = any($1::uuid[]) and kind in ('calories', 'protein') and day <= $2::date order by day`,
       [ids, asOfTo],
     ),

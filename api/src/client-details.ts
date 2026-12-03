@@ -28,13 +28,25 @@ function isAdult(isoDate: string, today = new Date()) {
 
 const integer = (min: number, max: number) => optional(z.number().int().min(min).max(max))
 
+// The client app's own rules (FitSphere D-184): a value that fails them is dropped there, so it is refused here.
+const NAME_PART = /^[\p{L}][\p{L} .'-]*$/u
+const PLACE = /^[\p{L}][\p{L} .-]*$/u
+
+/** A first or last name: letters, spaces and . ' - ; the two joined with one space are 2 to 60 characters. */
+export const namePart = z.string().trim().min(1).max(59).regex(NAME_PART)
+export const joinedNameOk = (first: string | undefined, last: string | undefined) => {
+  const joined = [first, last].filter((v): v is string => v !== undefined).join(' ')
+  return joined.length >= 2 && joined.length <= 60
+}
+
 const addressSchema = z
   .strictObject({
-    line1: optional(z.string().trim().min(1).max(100)),
+    line1: optional(z.string().trim().min(3).max(100)),
     line2: optional(z.string().trim().min(1).max(100)),
-    city: optional(z.string().trim().min(1).max(60)),
-    state: optional(z.string().trim().min(1).max(60)),
-    pinCode: optional(z.string().trim().regex(/^[0-9]{6}$/)),
+    city: optional(z.string().trim().min(2).max(60).regex(PLACE)),
+    state: optional(z.string().trim().min(2).max(60).regex(PLACE)),
+    // six digits, never starting with 0
+    pinCode: optional(z.string().trim().regex(/^[1-9][0-9]{5}$/)),
   })
   // The client app keeps an address only whole: line 1, city, state and PIN together, or none.
   .refine((a) => {
@@ -43,7 +55,10 @@ const addressSchema = z
     return given === 0 ? a.line2 === undefined : given === 4
   })
 
-export const profileSchema = z.strictObject({
+export const profileSchema = z
+  .strictObject({
+  firstName: optional(namePart),
+  lastName: optional(namePart),
   dateOfBirth: optional(z.iso.date().refine((d) => isAdult(d), 'Must be 18 or older.')),
   sex: optional(z.enum(SEXES)),
   heightCm: integer(50, 300),
@@ -56,7 +71,8 @@ export const profileSchema = z.strictObject({
       .transform((p) => (p.startsWith('+91') ? p : `+91${p}`)),
   ),
   address: optional(addressSchema),
-})
+  })
+  .refine((p) => (p.firstName === undefined && p.lastName === undefined) || joinedNameOk(p.firstName, p.lastName), 'Name must be 2 to 60 characters.')
 
 export const targetsSchema = z.strictObject({
   calories: integer(0, 10000),

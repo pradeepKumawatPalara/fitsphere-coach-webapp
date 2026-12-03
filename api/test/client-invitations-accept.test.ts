@@ -22,7 +22,7 @@ describe('accepting a client invitation (simulated)', () => {
   }
   async function invite(token: string, extra: object = {}) {
     seq += 1
-    const res = await h.post('/v1/coach/client-invitations', { firstName: 'Pooja', lastName: `Verma${seq}`, email: `pooja${seq}@example.test`, services: SERVICES, ...extra }, token)
+    const res = await h.post('/v1/coach/client-invitations', { firstName: 'Pooja', lastName: `Verma${"abcdefghij"[seq % 10]}`, email: `pooja${seq}@example.test`, services: SERVICES, ...extra }, token)
     expect(res.statusCode).toBe(201)
     return res.json<Created>().invitation.id
   }

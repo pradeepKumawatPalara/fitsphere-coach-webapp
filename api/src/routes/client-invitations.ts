@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import type { Deps } from '../app.ts'
 import type { Queryable } from '../db.ts'
-import { detailKinds, detailsSchema, storedDetails } from '../client-details.ts'
+import { detailKinds, detailsSchema, joinedNameOk, namePart, storedDetails } from '../client-details.ts'
 import { ApiError } from '../errors.ts'
 import { INVITE_TTL_DAYS, assertUnderDailyLimit, isUniqueViolation, newToken } from '../invites.ts'
 
@@ -21,16 +21,19 @@ const servicesSchema = z
   })
   .default(SERVICE_DEFAULTS)
 
-const createSchema = z.strictObject({
-  firstName: z.string().trim().min(1).max(50),
-  lastName: z.string().trim().min(1).max(50),
-  email: z.email().max(254),
-  /** Head coach only. A coach always invites for themselves. */
-  coachUserId: z.uuid().optional(),
-  services: servicesSchema,
-  /** Optional details about the client (CW-ADR-032). Kept on the invitation, never shown back. */
-  details: detailsSchema.optional(),
-})
+const createSchema = z
+  .strictObject({
+    // the client app's own name rules (FitSphere D-184): letters, spaces and . ' - ; 2 to 60 characters joined
+    firstName: namePart,
+    lastName: namePart,
+    email: z.email().max(254),
+    /** Head coach only. A coach always invites for themselves. */
+    coachUserId: z.uuid().optional(),
+    services: servicesSchema,
+    /** Optional details about the client (CW-ADR-032). Kept on the invitation, never shown back. */
+    details: detailsSchema.optional(),
+  })
+  .refine((v) => joinedNameOk(v.firstName, v.lastName))
 
 type Row = {
   id: string
@@ -94,7 +97,9 @@ export function registerClientInvitationRoutes(app: FastifyInstance, deps: Deps)
       const email = parsed.data.email.toLowerCase()
       const name = `${parsed.data.firstName} ${parsed.data.lastName}`
       const { token, hash } = newToken()
-      const details = storedDetails(parsed.data.details)
+      // the name the coach typed is part of the profile kept for the client on acceptance (CW-ADR-048)
+      const typed = storedDetails(parsed.data.details)
+      const details = { ...typed, profile: { ...(typed.profile as object | undefined), firstName: parsed.data.firstName, lastName: parsed.data.lastName } }
 
       const row = await deps.db.run(
         async (q) => {
@@ -127,7 +132,7 @@ export function registerClientInvitationRoutes(app: FastifyInstance, deps: Deps)
           await q.query(
             "insert into coach.audit_log (gym_id, actor_user_id, action, entity, entity_id, after) values ($1, $2, 'client_invitation.create', 'invitation', $3, $4::jsonb)",
             // Which kinds of detail were given, never their values (they are personal data).
-            [membership.gymId, account.id, created.id, JSON.stringify({ coach: coachId, services: parsed.data.services, details: detailKinds(details) })],
+            [membership.gymId, account.id, created.id, JSON.stringify({ coach: coachId, services: parsed.data.services, details: detailKinds(typed) })],
           )
           return created
         },

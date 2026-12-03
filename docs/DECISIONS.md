@@ -57,6 +57,8 @@ Related docs: `CLAUDE.md` (rules for Claude Code), `docs/FITSPHERE_COACH_WEBAPP.
 | [CW-D-43](adr/CW-ADR-043-plan-change-broadcast.md) | A database trigger sends a tiny Realtime Broadcast (`plan:<client id>`, `plan_changed`, version only) when a client's plan version is raised, so an open client app updates at once | 🟡 Proposed | Dec 2026 |
 | [CW-D-44](adr/CW-ADR-044-dashboard-tasks-feed-touchpoints.md) | Dashboard (D09.3): private manual tasks with select and Mark as done; automatic tasks worked out when read ("Program ending soon" only); live feed of finished workouts and logged meals, reactions on workouts only via D07.2; one gym-wide touchpoint goal set by the head coach; no Message button; Needs attention shows clients with every ticked filter; one layout at every width with scrolling cards | 🟡 Proposed | Dec 2026 |
 | [CW-D-45](adr/CW-ADR-045-client-profile-and-targets-on-profile-tab.md) | A coach can read and edit a client's profile details and daily targets on the Profile and settings tab: a narrow read view, and a write function the client repo provides (migration 0023) | 🟡 Proposed | Dec 2026 |
+| [CW-D-46](adr/CW-ADR-046-coach-set-targets-own-table.md) | A coach's targets are saved in our own table `coach.client_targets` (not in the client app's tables); the client app's API reads them through `client_targets_v1`, and a change raises the client's plan version. Changes the targets part of CW-D-45 | 🟡 Proposed | Dec 2026 |
+| [CW-D-48](adr/CW-ADR-048-coach-profile-own-table.md) | The profile details a coach fills (name, date of birth, sex, height, phone, address, goal) are saved in our own table `coach.client_profiles`; the client app's API reads them through `client_profile_v1` and shows them locked; a change raises the plan version. Changes the profile part of CW-D-45 | 🟡 Proposed | Dec 2026 |
 
 ---
 
@@ -642,6 +644,31 @@ Google Cloud budget alerts are set up from day one.
 
 ---
 
+## CW-D-46 · A coach's targets are kept in our own table
+**Status:** 🟡 Proposed (see [CW-ADR-046](adr/CW-ADR-046-coach-set-targets-own-table.md))
+
+**Context:** the FitSphere owner kept option A for coach-set targets (FitSphere D-183, 3 Dec 2026): their API stays the only writer of `app.targets` and copies a coach's values at each sync, so the client sees them locked and named. They will not provide a function that writes `app.targets`.
+
+**Proposal:** the coach's targets go in `coach.client_targets` (migration 0024); the PATCH saves there as new values from today in India; `coach.client_targets_v1` is the read function their API calls; a change raises the client's plan version so the `plan_changed` broadcast goes out. Starting targets typed when adding a client become the first rows; the dashboard and alerts read the coach's value first. Changes the targets part of CW-D-45; the profile part waits on their Q-059.
+
+**Rejected:** a client-repo write function (declined); the coach API writing `app.targets`.
+
+**To confirm:** the owner's approval; water as a target or a habit (T8); our dates for T1 to T5.
+
+---
+
+## CW-D-48 · A coach's profile details for a client are kept in our own table
+**Status:** 🟡 Proposed (see [CW-ADR-048](adr/CW-ADR-048-coach-profile-own-table.md))
+
+**Context:** the FitSphere owner decided (D-184, 3 Dec 2026) that every profile detail a coach fills takes preference over the client's own and shows locked on the phone. FitSphere will not provide a function that writes `app.profiles`; their Q-059 is answered: a coach may read and set an active client's name, date of birth, sex, height, phone and address.
+
+**Proposal:** the details go in `coach.client_profiles` (migration 0025), saved from Add client, on acceptance and from the Profile tab (no more 503); `coach.client_profile_v1` is the read function their API calls; a changed value raises the client's plan version. The forms use the client app's own validation rules. Changes the profile part of CW-D-45.
+
+**Rejected:** a client-repo write function (declined); the coach API writing `app.profiles`.
+
+**To confirm:** the owner's approval; whether the Profile tab should also change the goal.
+
+---
 ## How to add a decision
 
 ```markdown

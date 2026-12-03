@@ -8,7 +8,13 @@ import { server } from './server'
 
 export const CLIENT_ID = '6b6f0a3e-0000-4000-8000-000000000001'
 
-export const SERVICES: ClientServices = { training: true, nutrition: true, checkins: false, touchpoints: true, autonomy: false }
+export const SERVICES: ClientServices = {
+  training: true,
+  nutrition: true,
+  checkins: false,
+  touchpoints: true,
+  autonomy: false,
+}
 
 export const AISHA: ClientDetail = {
   client: {
@@ -36,17 +42,55 @@ export const AISHA: ClientDetail = {
 export const AISHA_DETAILS: ClientProfileDetails = {
   email: 'aisha.khan@example.test',
   profile: {
+    firstName: null,
+    lastName: null,
     dateOfBirth: '1994-03-14',
     sex: 'female',
     heightCm: 162,
     phone: '+919876543210',
-    address: { line1: 'B-204, Lotus Residency', line2: 'Near Sector 12 market', city: 'Noida', state: 'Uttar Pradesh', pinCode: '201301' },
+    address: {
+      line1: 'B-204, Lotus Residency',
+      line2: 'Near Sector 12 market',
+      city: 'Noida',
+      state: 'Uttar Pradesh',
+      pinCode: '201301',
+    },
   },
-  targets: { calories: 1700, protein: 110, carbs: 180, fat: 55, fibre: 28, steps: 8000, weeklyWorkouts: 4, water: 3000, bodyWeightKg: 62 },
+  targets: {
+    calories: 1700,
+    protein: 110,
+    carbs: 180,
+    fat: 55,
+    fibre: 28,
+    steps: 8000,
+    weeklyWorkouts: 4,
+    water: 3000,
+    bodyWeightKg: 62,
+  },
+  targetHistory: [
+    {
+      kind: 'protein',
+      day: '2026-12-01',
+      value: 110,
+      setAt: '2026-12-01T03:42:00.000Z',
+      setBy: 'Neha Kapoor',
+    },
+    { kind: 'protein', day: '2026-11-10', value: 100, setAt: '2026-11-10T05:10:00.000Z', setBy: 'client' },
+    {
+      kind: 'bodyWeightKg',
+      day: '2026-11-10',
+      value: 62,
+      setAt: '2026-11-10T05:10:00.000Z',
+      setBy: 'Neha Kapoor',
+    },
+  ],
   currentWeightKg: 68.5,
 }
 
-export const ARCHIVED: ClientDetail = { client: { ...AISHA.client, status: 'archived', compliance: null }, services: SERVICES }
+export const ARCHIVED: ClientDetail = {
+  client: { ...AISHA.client, status: 'archived', compliance: null },
+  services: SERVICES,
+}
 
 export const TAGS: ClientTag[] = [
   { id: 't1', name: 'VIP', clientCount: 3 },
@@ -71,7 +115,9 @@ export function serveClient(
   let notes = [...(options.notes ?? [])]
   server.use(
     http.get(`${API}/v1/coach/clients/${CLIENT_ID}`, () => HttpResponse.json(detail)),
-    http.get(`${API}/v1/coach/clients/${CLIENT_ID}/services`, () => HttpResponse.json({ services: detail.services })),
+    http.get(`${API}/v1/coach/clients/${CLIENT_ID}/services`, () =>
+      HttpResponse.json({ services: detail.services }),
+    ),
     http.patch(`${API}/v1/coach/clients/${CLIENT_ID}/services`, async ({ request }) => {
       const body = (await request.json()) as Partial<ClientServices>
       sent.push({ method: 'PATCH', path: 'services', body })
@@ -88,18 +134,30 @@ export function serveClient(
     }),
     http.get(`${API}/v1/coach/coaches`, () => HttpResponse.json({ coaches: [] })),
     http.get(`${API}/v1/coach/tags`, () => HttpResponse.json({ tags: TAGS })),
-    http.get(`${API}/v1/coach/clients/${CLIENT_ID}/notes`, () => HttpResponse.json({ total: notes.length, notes })),
+    http.get(`${API}/v1/coach/clients/${CLIENT_ID}/notes`, () =>
+      HttpResponse.json({ total: notes.length, notes }),
+    ),
     http.post(`${API}/v1/coach/clients/${CLIENT_ID}/notes`, async ({ request }) => {
       const body = (await request.json()) as { body: string; pinned?: boolean }
       sent.push({ method: 'POST', path: 'notes', body })
-      const created = note({ id: `n${notes.length + 1}`, body: body.body, pinned: body.pinned ?? false, mine: true, author: { userId: 'u1', name: 'Rahul Mehra' } })
+      const created = note({
+        id: `n${notes.length + 1}`,
+        body: body.body,
+        pinned: body.pinned ?? false,
+        mine: true,
+        author: { userId: 'u1', name: 'Rahul Mehra' },
+      })
       notes = [created, ...notes]
       return HttpResponse.json({ note: created }, { status: 201 })
     }),
     http.patch(`${API}/v1/coach/clients/${CLIENT_ID}/notes/:noteId`, async ({ request, params }) => {
       const body = (await request.json()) as { body?: string; pinned?: boolean }
       sent.push({ method: 'PATCH', path: `notes/${String(params.noteId)}`, body })
-      notes = notes.map((n) => (n.id === params.noteId ? { ...n, ...body, editedAt: body.body ? '2026-11-30T09:00:00.000Z' : n.editedAt } : n))
+      notes = notes.map((n) =>
+        n.id === params.noteId
+          ? { ...n, ...body, editedAt: body.body ? '2026-11-30T09:00:00.000Z' : n.editedAt }
+          : n,
+      )
       return HttpResponse.json({ note: notes.find((n) => n.id === params.noteId) })
     }),
     http.delete(`${API}/v1/coach/clients/${CLIENT_ID}/notes/:noteId`, ({ params }) => {
@@ -118,7 +176,9 @@ export function serveClient(
     http.patch(`${API}/v1/coach/clients/${CLIENT_ID}/tags`, async ({ request }) => {
       const body = (await request.json()) as { tagIds: string[] }
       sent.push({ method: 'PATCH', path: 'tags', body })
-      return HttpResponse.json({ tags: TAGS.filter((t) => body.tagIds.includes(t.id)).map(({ id, name }) => ({ id, name })) })
+      return HttpResponse.json({
+        tags: TAGS.filter((t) => body.tagIds.includes(t.id)).map(({ id, name }) => ({ id, name })),
+      })
     }),
   )
   return sent

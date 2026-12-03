@@ -144,11 +144,12 @@ Set up as in section 0. Meals come from the seed data (`npm run seed` in `api/`)
 
 | # | Steps | Expected |
 |---|---|---|
-| 12.1 | As the head coach, look at "No touchpoint yet this week". | Under the heading: "Goal: 1 a week per client", and a ⚙ **Touchpoint settings** button. |
+| 12.1 | As the head coach, look at "Touchpoints for this week". | Under the heading: "Goal: 1 a week per client", and a ⚙ **Touchpoint settings** button. |
 | 12.2 | Click ⚙, set **Weekly touchpoints per client** to 2 and **Week starts on** to Sunday, **Save**. | "Touchpoint settings saved"; the line reads "Goal: 2 a week per client". The Touchpoints tile and the list may change, because clients now need 2. |
 | 12.3 | Open ⚙ again and type 51, Save. | "Enter a whole number from 0 to 50." Nothing is saved. |
 | 12.4 | Set it to 0. | "No weekly goal"; nobody is listed for missing the goal. Set it back to 1 afterwards. |
 | 12.5 | Sign in as a coach. | The goal line shows; there is no ⚙ button. |
+| 12.6 | Look at the rows of "Touchpoints for this week". | Each row says "Last contact N days ago" (or "today", "yesterday"), or "No contact yet" for a client nobody has touched, then "0 of 1 this week". React to one client's workout in the Live feed: after a moment their row leaves the card. |
 
 ## 13. Live feed, meals (S3)
 
@@ -156,7 +157,7 @@ Set up as in section 0. Meals come from the seed data (`npm run seed` in `api/`)
 |---|---|---|
 | 13.1 | Open the Dashboard. | The Live feed lists finished workouts and logged meals from the last 7 days, newest first: "2 hours ago · Workout" over "Rohan Sharma finished Push day", "4 hours ago · Meal" over "Meera Iyer logged lunch". An Everything / Workouts / Meals filter is beside the heading. |
 | 13.1a | Click a workout headline; then pick **Workouts**, then **Meals** in the filter. | It opens with "Workout timer: … min" (when the client used the timer) and **Open in calendar**, which goes to that client's calendar. The filter shows only workouts, then only meals. A workout appears only if the client logged it in the app and it is marked done. |
-| 13.1b | Open a workout in the feed. Click **Thumbs up**. Write a comment and send it. | All six reactions show (Thumbs up, Thumbs down, Strong, On fire, Love, Celebrate); Thumbs up now shows 1. The comment appears under **Conversation**. If that client was listed in "No touchpoint yet this week", they leave it and the Touchpoints tile goes up, with no reload. |
+| 13.1b | Open a workout in the feed. Then click **React and comment**. | In the row: the timer, a line such as "No reactions or comments yet", **React and comment** and **See sets and notes**, and the feed never scrolls sideways. The button opens a side panel over the Dashboard with the workout's name, the six reactions (Thumbs up, Thumbs down, Strong, On fire, Love, Celebrate), the comments and the writing box. Click Thumbs up: it shows 1, and if that client was in "Touchpoints for this week" they leave it, with no reload. Close the panel: you are still on the Dashboard and the row says "1 reaction". |
 | 13.1c | Click **See sets and notes**. | The client's calendar opens with that workout's results drawer: sets against the plan and the client's notes. |
 | 13.2 | Click a headline. | It opens: the food, calories and protein, and "Today so far: Calories … / … · Protein … / … g" (the target part only when the client has targets). There is no reaction button. Click again: it closes. |
 | 13.3 | Type a client's name in **Search clients** at the top. | The feed shows only that client's meals. |

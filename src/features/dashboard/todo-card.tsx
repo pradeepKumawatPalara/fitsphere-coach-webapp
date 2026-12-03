@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { ClientPill } from '@/features/clients/client-pill'
 import type { DashboardTask } from '@/lib/api'
+import { FROM_DASHBOARD } from '@/lib/router-history'
 import { cn } from '@/lib/utils'
 import { dayIn, shortDate } from './alerts'
 import { AutoLoadMore } from './auto-load-more'
@@ -260,6 +261,7 @@ function TaskRow({ task, today, timeZone, checked, onToggle, onEdit, onDelete }:
             <Link
               to="/clients/$clientId/calendar"
               params={{ clientId: task.client.userId }}
+              state={FROM_DASHBOARD}
               aria-label={`Open ${task.client.name ?? 'the client'}'s calendar`}
               className="rounded-md text-xs font-bold text-accent-text hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
             >

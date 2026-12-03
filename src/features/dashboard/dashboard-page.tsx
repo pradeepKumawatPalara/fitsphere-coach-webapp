@@ -52,7 +52,7 @@ export function DashboardPage({ team }: Props) {
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,min(22.5rem,36%))] items-start gap-[1.375rem]">
         <div className="flex min-w-0 flex-col gap-4">
           <NeedsAttentionCard scope={scope} timeZone={timeZone} actions={actions} />
-          <TouchpointsCard scope={scope} isHead={isHead} />
+          <TouchpointsCard scope={scope} isHead={isHead} timeZone={timeZone} />
         </div>
         <div className="flex min-w-0 flex-col gap-4">
           <TodoCard timeZone={timeZone} coaches={coaches} />

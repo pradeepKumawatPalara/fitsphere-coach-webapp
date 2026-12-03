@@ -102,7 +102,7 @@ async function dayTotals(q: Queryable, pairs: Array<{ client: string; day: strin
     q.query<{ client: string; day: string; kind: string; value: number }>(
       `select distinct on (p.client, p.day, t.kind) p.client::text as client, p.day::text as day, t.kind, t.value::float8 as value
          from unnest($1::uuid[], $2::date[]) as p(client, day)
-         join coach_read.targets t on t.client_user_id = p.client and t.kind in ('calories', 'protein') and t.day <= p.day
+         join coach_read.effective_targets t on t.client_user_id = p.client and t.kind in ('calories', 'protein') and t.day <= p.day
         order by p.client, p.day, t.kind, t.day desc`,
       [clients, days],
     ),

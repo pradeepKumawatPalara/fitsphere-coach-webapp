@@ -10,9 +10,12 @@ import { ApiError } from '../errors.ts'
 // GET   /v1/coach/clients/:id/details   email, date of birth, sex, height, phone, address, the latest target of
 //                                        each kind and the latest weigh-in. Read through coach_read.client_details
 //                                        (migration 0023) and coach_read.targets. Writes an audit entry with no values.
-// PATCH /v1/coach/clients/:id/details   changes only the fields given, through the client repo's function (in
-//                                        development its stand-in coach_dev.update_client_details). The client's name and
-//                                        email cannot be changed here.
+// PATCH /v1/coach/clients/:id/details   changes only the fields given. Targets are saved in coach.client_targets as new
+//                                        values from today in India, and raise the client's plan version (CW-ADR-046); the
+//                                        client app copies them at its next sync. The profile part goes through the client
+//                                        repo's function (in development its stand-in coach_dev.update_client_details; none
+//                                        in production yet, FitSphere Q-059). The client's name and email cannot be changed.
+//                                        Values are never cleared, only changed.
 //
 // Who may call: the assigned coach for their own client, the head coach for any active client of the gym. Anyone else,
 // another gym, an archived client or an unknown id gets the same 404. Values are never logged: the audit entries name
@@ -48,6 +51,39 @@ async function assertVisible(q: Queryable, clientId: string, onlyMine: string | 
   if (!row) throw new ApiError('NOT_FOUND')
 }
 
+type Targets = z.infer<typeof targetsSchema>
+const TARGET_KINDS: Record<keyof Targets, string> = {
+  calories: 'calories',
+  protein: 'protein',
+  carbs: 'carbs',
+  fat: 'fat',
+  fibre: 'fibre',
+  steps: 'steps',
+  weeklyWorkouts: 'weekly_workouts',
+  water: 'water',
+  bodyWeightKg: 'body_weight',
+}
+const KEY_OF_KIND = Object.fromEntries(Object.entries(TARGET_KINDS).map(([key, kind]) => [kind, key])) as Record<string, keyof Targets>
+
+/**
+ * A coach's targets are new values from today in India, one row per kind and day (the latest saved that day), in the
+ * app's units (body weight in grams). One statement, so the client's plan version is raised once (CW-ADR-046, T3/T5).
+ */
+async function saveTargets(q: Queryable, gymId: string, clientId: string, coachId: string, targets: Targets) {
+  const rows = (Object.keys(TARGET_KINDS) as Array<keyof Targets>)
+    .filter((key) => targets[key] !== undefined)
+    .map((key) => ({ kind: TARGET_KINDS[key], value: key === 'bodyWeightKg' ? Math.round((targets[key] ?? 0) * 1000) : targets[key] }))
+  if (rows.length === 0) return
+  await q.query(
+    `insert into coach.client_targets (gym_id, client_user_id, kind, day, value, set_by_user_id)
+     select $1, $2, t.kind, (now() at time zone 'Asia/Kolkata')::date, t.value, $3
+       from jsonb_to_recordset($4::jsonb) as t(kind text, value integer)
+     on conflict (gym_id, client_user_id, kind, day)
+       do update set value = excluded.value, set_by_user_id = excluded.set_by_user_id, set_at = now()`,
+    [gymId, clientId, coachId, JSON.stringify(rows)],
+  )
+}
+
 type DetailsRow = {
   email: string
   date_of_birth: string | null
@@ -71,12 +107,43 @@ async function readDetails(q: Queryable, clientId: string) {
     )
   ).rows[0]
   if (!row) throw new ApiError('NOT_FOUND')
+  // The coach's latest value of each kind (our own table); for a kind the coach never set, the client's own value.
   const kinds = (
     await q.query<{ kind: string; value: number }>(
-      'select distinct on (kind) kind, value from coach_read.targets where client_user_id = $1 order by kind, day desc, set_at desc',
+      `select distinct on (kind) kind, value from (
+         select kind, value, 0 as source, day, set_at from coach.client_targets where client_user_id = $1
+         union all
+         select kind, value, 1 as source, day, set_at from coach_read.targets where client_user_id = $1
+       ) t order by kind, source, day desc, set_at desc`,
       [clientId],
     )
   ).rows
+  const history = (
+    await q.query<{ kind: string; day: string; value: number; set_at: Date | string; set_by_user_id: string | null; display_name: string | null }>(
+      `select e.kind, e.day::text as day, e.value, e.set_at, e.set_by_user_id, p.display_name
+         from coach_read.effective_targets e
+         left join coach.member_profiles p on p.user_id = e.set_by_user_id
+        where e.client_user_id = $1
+        order by e.day desc, e.set_at desc, e.kind
+        limit 200`,
+      [clientId],
+    )
+  ).rows
+  const targetHistory = history.flatMap((h) => {
+    const key = KEY_OF_KIND[h.kind]
+    if (!key) return []
+    const value = h.kind === 'body_weight' ? Number(h.value) / 1000 : Number(h.value)
+    return [
+      {
+        kind: key,
+        day: h.day,
+        value,
+        setAt: new Date(h.set_at).toISOString(),
+        // who set it: the coach's name, or the client (their own value, set in their app)
+        setBy: h.set_by_user_id === null ? ('client' as const) : (h.display_name ?? 'A coach'),
+      },
+    ]
+  })
   const byKind = new Map(kinds.map((k) => [k.kind, Number(k.value)]))
   const targets: Record<string, number | null> = {}
   for (const [kind, key] of Object.entries(TARGET_KEYS)) targets[key] = byKind.get(kind) ?? null
@@ -94,6 +161,7 @@ async function readDetails(q: Queryable, clientId: string) {
       address,
     },
     targets: { ...targets, bodyWeightKg: bodyWeight === undefined ? null : bodyWeight / 1000 },
+    targetHistory,
     currentWeightKg: row.latest_weight_grams === null ? null : Math.round(row.latest_weight_grams / 100) / 10,
   }
 }
@@ -131,19 +199,23 @@ export function registerClientProfileDetailsRoutes(app: FastifyInstance, deps: D
     const onlyMine = membership.role === 'head_coach' ? null : account.id
     const given = storedDetails(body.data)
 
-    // Without the client repo's function (production today) nothing is changed. The stand-in is for development.
-    if (!deps.config.allowSimulatedAccept) throw new ApiError('DETAILS_UNAVAILABLE')
+    // The profile part still needs the client repo's function (FitSphere's Q-059 is open; production today has none),
+    // so with only the stand-in missing nothing is changed. Targets never need it: they are saved here (CW-ADR-046).
+    if (given.profile && !deps.config.allowSimulatedAccept) throw new ApiError('DETAILS_UNAVAILABLE')
 
     await deps.db.run(
       async (q) => {
         await assertVisible(q, id.data, onlyMine)
-        try {
-          await q.query('select coach_dev.update_client_details($1, $2, $3::jsonb)', [id.data, account.id, JSON.stringify(given)])
-        } catch (error) {
-          // 42883: the function is missing; 3F000: its schema is missing. Run `npm run dev:install`.
-          const code = typeof error === 'object' && error !== null ? (error as { code?: string }).code : undefined
-          if (code === '42883' || code === '3F000') throw new ApiError('DETAILS_UNAVAILABLE')
-          throw error
+        if (body.data.targets) await saveTargets(q, membership.gymId, id.data, account.id, body.data.targets)
+        if (given.profile) {
+          try {
+            await q.query('select coach_dev.update_client_details($1, $2, $3::jsonb)', [id.data, account.id, JSON.stringify({ profile: given.profile })])
+          } catch (error) {
+            // 42883: the function is missing; 3F000: its schema is missing. Run `npm run dev:install`.
+            const code = typeof error === 'object' && error !== null ? (error as { code?: string }).code : undefined
+            if (code === '42883' || code === '3F000') throw new ApiError('DETAILS_UNAVAILABLE')
+            throw error
+          }
         }
         // only which kinds were changed, never their values (they are personal data)
         await q.query(

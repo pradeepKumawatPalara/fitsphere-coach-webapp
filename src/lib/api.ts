@@ -40,7 +40,11 @@ export type Invitation = {
 }
 
 /** 'email': sent. 'link' or 'failed': no email went out, so the head coach shares inviteLink. */
-export type InviteResult = { invitation: Invitation; delivery: 'email' | 'link' | 'failed'; inviteLink?: string }
+export type InviteResult = {
+  invitation: Invitation
+  delivery: 'email' | 'link' | 'failed'
+  inviteLink?: string
+}
 
 export type CoachMember = {
   id: string
@@ -58,11 +62,23 @@ export type CoachMember = {
 export type CoachList = { coaches: CoachMember[]; counts?: { active: number; deactivated: number } }
 
 /** A client a coach invited who has not accepted yet (a pending or expired invitation, not a client). */
-export type CoachInvitedClient = { invitationId: string; name: string | null; email: string; status: 'pending' | 'expired'; sentAt: string; expiresAt: string }
+export type CoachInvitedClient = {
+  invitationId: string
+  name: string | null
+  email: string
+  status: 'pending' | 'expired'
+  sentAt: string
+  expiresAt: string
+}
 
 export type CoachClient = { userId: string; name: string | null; goal: string | null; since: string }
 /** A client who could be given to a coach; `currentCoachUserId` is null when nobody has them yet. */
-export type AssignableClient = { userId: string; name: string | null; goal: string | null; currentCoachUserId: string | null }
+export type AssignableClient = {
+  userId: string
+  name: string | null
+  goal: string | null
+  currentCoachUserId: string | null
+}
 
 /** One row of the Clients list (GET /v1/coach/clients). No compliance numbers yet: they wait for CW-ADR-029. */
 /** The three windows of a percentage; null = nothing to measure yet (not 0). */
@@ -186,7 +202,12 @@ export type FeedMeal = {
   kcal: number | null
   proteinG: number | null
   /** That day's totals so far, and the calorie and protein targets in force then (null when none is set). */
-  dayTotals: { kcal: number; proteinG: number; kcalTarget: number | null; proteinTarget: number | null } | null
+  dayTotals: {
+    kcal: number
+    proteinG: number
+    kcalTarget: number | null
+    proteinTarget: number | null
+  } | null
 }
 /** A Live feed workout (D09.3 S3): a published calendar workout the client marked done, at the time they logged it. */
 export type FeedWorkout = {
@@ -209,7 +230,13 @@ export type FeedPage = { items: FeedItem[]; nextCursor: string | null }
 
 /** The gym's touchpoint goal (0 = no goal) and the day its week starts (0 = Sunday ... 6 = Saturday). D09.3 S2. */
 export type GymSettings = { touchpointWeeklyGoal: number; weekResetDay: number }
-export type ClientServices = { training: boolean; nutrition: boolean; checkins: boolean; touchpoints: boolean; autonomy: boolean }
+export type ClientServices = {
+  training: boolean
+  nutrition: boolean
+  checkins: boolean
+  touchpoints: boolean
+  autonomy: boolean
+}
 export type ClientCounts = { active: number; invited: number; archived: number }
 /** 'link': share inviteLink. 'none': no link is set up yet (CLIENT_INVITE_URL), the invitation still exists. */
 export type ClientInvitation = {
@@ -221,18 +248,40 @@ export type ClientInvitation = {
   sentAt: string
   expiresAt: string
   resendCount: number
-  services: { training: boolean; nutrition: boolean; checkins: boolean; touchpoints: boolean; autonomy: boolean }
+  services: {
+    training: boolean
+    nutrition: boolean
+    checkins: boolean
+    touchpoints: boolean
+    autonomy: boolean
+  }
 }
-export type ClientInviteResult = { invitation: ClientInvitation; delivery: 'link' | 'none'; inviteLink?: string }
+export type ClientInviteResult = {
+  invitation: ClientInvitation
+  delivery: 'link' | 'none'
+  inviteLink?: string
+}
 export type ClientTag = { id: string; name: string; clientCount: number }
 /** One client for the client page (GET /v1/coach/clients/:id): the list row plus the coaching services. */
 export type ClientDetail = { client: ClientListItem; services: ClientServices }
 
 /** A client's profile details and daily targets (CW-ADR-045, Proposed). Height in cm, weights in kg; null = not set. */
-export type ClientAddress = { line1: string; line2: string | null; city: string | null; state: string | null; pinCode: string | null }
+export type ClientAddress = {
+  line1: string
+  line2: string | null
+  city: string | null
+  state: string | null
+  pinCode: string | null
+}
 export type ClientProfileDetails = {
   email: string
-  profile: { dateOfBirth: string | null; sex: string | null; heightCm: number | null; phone: string | null; address: ClientAddress | null }
+  profile: {
+    dateOfBirth: string | null
+    sex: string | null
+    heightCm: number | null
+    phone: string | null
+    address: ClientAddress | null
+  }
   targets: {
     calories: number | null
     protein: number | null
@@ -244,7 +293,16 @@ export type ClientProfileDetails = {
     water: number | null
     bodyWeightKg: number | null
   }
+  /** Every saved value of every target, newest first (CW-ADR-046). Weight in kg. `setBy` is the coach's name, or 'client'. */
+  targetHistory: ClientTargetChange[]
   currentWeightKg: number | null
+}
+export type ClientTargetChange = {
+  kind: keyof ClientProfileDetails['targets']
+  day: string
+  value: number
+  setAt: string
+  setBy: string
 }
 /** What a coach may change: only the fields given are sent, and only a value, never "empty". */
 export type ClientProfileDetailsPatch = {
@@ -272,7 +330,7 @@ export type ClientNotesPage = { total: number; notes: ClientNote[] }
 /** What an invitation link says (GET /v1/coach/invitations/preview), shown before the person has an account. */
 export type InvitationPreview = { gymName: string; invitedName: string | null; email: string; role: string }
 
-export type MyInvitation ={ id: string; teamName: string; role: string; expiresAt: string }
+export type MyInvitation = { id: string; teamName: string; role: string; expiresAt: string }
 
 export type NotificationItem = { id: string; kind: string; text: string; createdAt: string; read: boolean }
 
@@ -323,7 +381,13 @@ export type ProgramDetail = ProgramCard & {
 }
 
 /** A client the coach may assign a program to (GET /v1/coach/programs/:id/assignable). */
-export type ProgramAssignableClient = { userId: string; name: string | null; coachUserId: string | null; currentProgram: string | null; plannedAfter: number }
+export type ProgramAssignableClient = {
+  userId: string
+  name: string | null
+  coachUserId: string | null
+  currentProgram: string | null
+  plannedAfter: number
+}
 
 /** One client on a program (GET /v1/coach/programs/:id/clients). */
 export type ProgramClient = {
@@ -385,7 +449,14 @@ export type WorkoutExercise = {
   /** Worked out by the API: A1, A2, B. */
   label: string
   block: 'main' | 'conditioning'
-  exercise: { code: string | null; customId: string | null; name: string; logType: LogType | null; equipment: string | null; videoUrl: string | null }
+  exercise: {
+    code: string | null
+    customId: string | null
+    name: string
+    logType: LogType | null
+    equipment: string | null
+    videoUrl: string | null
+  }
   pattern: string | null
   supersetGroup: number | null
   supersetWithNext: boolean
@@ -394,7 +465,13 @@ export type WorkoutExercise = {
   sets: WorkoutSet[]
 }
 /** A workout as the API returns it. */
-export type WorkoutContent = { name: string; coachNote: string | null; warmup: string | null; cooldown: string | null; exercises: WorkoutExercise[] }
+export type WorkoutContent = {
+  name: string
+  coachNote: string | null
+  warmup: string | null
+  cooldown: string | null
+  exercises: WorkoutExercise[]
+}
 
 /** What the editor sends: exercises only by code or gym id, weight in the coach's unit. */
 export type WorkoutInput = {
@@ -535,7 +612,11 @@ export class ApiRequestError extends Error {
 
 export type GetToken = () => Promise<string | null>
 
-type Options = { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown; /** Read the answer as text (a CSV file) instead of JSON. */ as?: 'text' }
+type Options = {
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+  body?: unknown
+  /** Read the answer as text (a CSV file) instead of JSON. */ as?: 'text'
+}
 
 export async function apiFetch<T>(getToken: GetToken, path: string, options: Options = {}): Promise<T> {
   const token = await getToken()

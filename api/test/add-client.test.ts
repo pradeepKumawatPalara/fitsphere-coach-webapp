@@ -62,7 +62,7 @@ describe('adding a client directly', () => {
     expect(listed.find((c) => c.userId === userId)).toMatchObject({ status: 'active', coach: { userId: head.userId } })
   })
 
-  it('puts the profile and targets the coach filled on the client\'s own user, for them to see when they log in', async () => {
+  it('puts the profile on the client own user and the starting targets in the coach table', async () => {
     const userId = await added({ details: DETAILS })
     expect(await row('select date_of_birth::text as dob, sex, height_mm, phone, address_line1, city, pin_code from app.profiles where user_id = $1', [userId])).toEqual({
       dob: '1990-01-02',
@@ -73,7 +73,9 @@ describe('adding a client directly', () => {
       city: 'Kochi',
       pin_code: '682001',
     })
-    const targets = Object.fromEntries((await h.pglite.query<{ kind: string; value: number }>('select kind, value from app.targets where user_id = $1', [userId])).rows.map((r) => [r.kind, r.value]))
+    // the starting targets are the coach's: saved in coach.client_targets, never written into the client app's own table (CW-ADR-046)
+    expect((await h.pglite.query('select 1 from app.targets where user_id = $1', [userId])).rows).toHaveLength(0)
+    const targets = Object.fromEntries((await h.pglite.query<{ kind: string; value: number }>('select kind, value from coach.client_targets where client_user_id = $1', [userId])).rows.map((r) => [r.kind, r.value]))
     expect(targets).toEqual({ calories: 2400, protein: 150, weekly_workouts: 5, body_weight: 80000 })
     // the coach tables hold no copy of the personal details
     expect(JSON.stringify((await h.pglite.query('select * from coach.gym_clients where client_user_id = $1', [userId])).rows)).not.toContain('Lake Road')

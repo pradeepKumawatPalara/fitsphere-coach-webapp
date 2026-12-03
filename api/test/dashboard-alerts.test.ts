@@ -96,6 +96,30 @@ describe('Needs attention alerts', () => {
     expect(p.counts).toEqual(Object.fromEntries(ALERT_KEYS.map((k) => [k, 1])))
   })
 
+  it('carries the last 4 gym weeks and this week for the expanded row (D09.3 5.7)', async () => {
+    type Recent = { days: Array<{ day: string; mark: string; today: boolean }>; thisWeek: { done: number; planned: number } }
+    const p = await page(head.token, '?limit=50')
+    const aisha = (p.clients.find((c) => c.name === 'Aisha Khan') as unknown as { recent: Recent }).recent
+    expect(aisha.days).toHaveLength(28)
+    expect(aisha.days[0]?.day).toBe('2026-11-02') // the Monday 3 weeks before this week
+    const mark = (day: string) => aisha.days.find((d) => d.day === day)
+    expect(mark('2026-11-24')?.mark).toBe('missed')
+    expect(mark('2026-11-26')?.mark).toBe('missed') // never marked: due
+    expect(mark('2026-11-25')?.mark).toBe('rest')
+    expect(mark('2026-11-27')).toEqual({ day: '2026-11-27', mark: 'rest', today: true })
+    expect(mark('2026-11-28')?.mark).toBe('coming')
+    expect(aisha.thisWeek).toEqual({ done: 0, planned: 2 })
+
+    await h.pglite.query('update coach.gym_clients set training_enabled = false where client_user_id = $1', [id.aisha])
+    try {
+      const off = await page(head.token, '?limit=50')
+      const row = off.clients.find((c) => c.name === 'Aisha Khan') as unknown as { recent: Recent | null } | undefined
+      if (row) expect(row.recent).toBeNull() // training off: no workout numbers, as with the training %
+    } finally {
+      await h.pglite.query('update coach.gym_clients set training_enabled = true where client_user_id = $1', [id.aisha])
+    }
+  })
+
   it('shows as many clients under each filter as its count says (FUNC-021)', async () => {
     const all = await page(head.token, '?limit=50')
     for (const key of ALERT_KEYS) {

@@ -65,7 +65,7 @@ export function ClientCalendar({
   /** The workout whose results drawer is open (the `?workout=` of the address); the screen keeps it there so a link opens it. */
   openWorkoutId?: string | null
   onOpenWorkoutChange?: (id: string | null) => void
-  /** The plan drawer (the `?plan=` of the address): "new" for Add plan, a plan's id to change it. The sidebar's Add plan sets it. */
+  /** The plan drawer (the `?plan=` of the address): "plans", "list", "new" or a plan's id (use-plans-state.ts). */
   openPlan?: string | null
   onOpenPlanChange?: (plan: string | null) => void
 }) {

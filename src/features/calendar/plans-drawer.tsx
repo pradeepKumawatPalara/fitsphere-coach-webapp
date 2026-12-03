@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Trash2 } from 'lucide-react'
+import { ChevronLeft, Eye, Plus, Trash2 } from 'lucide-react'
 import { useId, useMemo, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 
@@ -12,6 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { ErrorState, LoadingState } from '@/components/page-states'
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { useClient } from '@/features/clients/client-queries'
@@ -24,19 +25,24 @@ import {
   longDate,
   MAX_PLAN_DAYS,
   MAX_PLAN_WEEKS,
+  notesFilled,
   PLAN_WEEKDAYS,
+  planProgress,
   planRange,
+  prioritiesText,
+  STATUS_LABEL,
   WEEKDAY_NAMES,
 } from './plan-helpers'
 import { emptyPlan, planSchema, toPlanInput, valuesOf, type PlanValues } from './plan-schema'
 import { usePlans } from './plans-context'
 
-// The plan drawer (board "02f · Add plan", D08.1, CW-D-47): "Add plan" in the sidebar's ACTIONS opens it over the
-// client's calendar, and the plan pill of a week opens that plan in the same form. Plans are for coaches only: the
-// client never sees them. Delete (only when changing a plan) asks first.
+// The plan drawer (boards "02e · Plans" and "02f · Add plan", D08.1, CW-D-47): "Add plan" in the sidebar's ACTIONS
+// opens it over the client's calendar: the list of the client's plans when they have any (02e), else the Add plan
+// form (02f) (Dashboard owner, 3 Dec 2026). The plan pill of a week opens that plan in the same form. Plans are for
+// coaches only: the client never sees them. Delete, from the list or from a plan's form, asks first.
 
 const labelClass = 'text-[0.6875rem] font-extrabold uppercase tracking-wider text-muted-foreground'
-function DeletePlanDialog({ plan, onClose }: { plan: Plan; onClose: () => void }) {
+function DeletePlanDialog({ plan, onClose, onDeleted }: { plan: Plan; onClose: () => void; onDeleted: () => void }) {
   const { remove } = usePlans()
   const [busy, setBusy] = useState(false)
   return (
@@ -60,7 +66,10 @@ function DeletePlanDialog({ plan, onClose }: { plan: Plan; onClose: () => void }
               setBusy(true)
               void remove(plan).then((done) => {
                 setBusy(false)
-                if (done) onClose()
+                if (done) {
+                  onClose()
+                  onDeleted()
+                }
               })
             }}
           >
@@ -324,28 +333,150 @@ function PlanForm({ plan }: { plan: Plan | null }) {
           {saving ? 'Saving…' : plan ? 'Save changes' : 'Save plan'}
         </Button>
       </div>
-      {deleting && plan ? <DeletePlanDialog plan={plan} onClose={() => setDeleting(false)} /> : null}
+      {deleting && plan ? <DeletePlanDialog plan={plan} onClose={() => setDeleting(false)} onDeleted={close} /> : null}
     </form>
   )
 }
 
+const STATUS_PILL: Record<Plan['status'], string> = {
+  current: 'bg-success-soft text-success',
+  upcoming: 'bg-accent text-accent-text',
+  completed: 'bg-field text-muted-foreground',
+}
+
+/** One plan in the list (board 02e): dates, status, length and progress, priorities, daily plan; open and delete. */
+function PlanCard({ plan, today, onDelete }: { plan: Plan; today: string; onDelete: () => void }) {
+  const { openForm } = usePlans()
+  const range = planRange(plan)
+  const filled = notesFilled(plan)
+  return (
+    <li
+      className={cn(
+        'flex flex-col gap-2 rounded-2xl bg-background p-3.5',
+        plan.status === 'current' ? 'border-[1.5px] border-primary' : 'border border-border',
+      )}
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <b className="text-[0.9375rem]">{range}</b>
+        <span className={cn('inline-flex h-6 items-center rounded-full px-2.5 text-xs font-bold', STATUS_PILL[plan.status])}>
+          {STATUS_LABEL[plan.status]}
+        </span>
+        <span className="ml-auto flex gap-0.5">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="rounded-xl text-muted-foreground"
+            aria-label={`Open plan ${range}`}
+            onClick={() => openForm(plan)}
+          >
+            <Eye aria-hidden="true" className="size-[1.125rem]" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="rounded-xl text-muted-foreground"
+            aria-label={`Delete plan ${range}`}
+            onClick={onDelete}
+          >
+            <Trash2 aria-hidden="true" className="size-[1.0625rem]" />
+          </Button>
+        </span>
+      </div>
+      <span className="text-xs font-bold text-muted-foreground">
+        {daysText(plan.days)} · {planProgress(plan, today)}
+      </span>
+      <div>
+        <p className={labelClass}>Priorities</p>
+        <p className={cn('mt-0.5 text-[0.8125rem] leading-[1.1875rem]', plan.priorities.length === 0 && 'text-muted-foreground')}>
+          {plan.priorities.length > 0 ? prioritiesText(plan.priorities) : 'No priorities added'}
+        </p>
+      </div>
+      <div>
+        <p className={labelClass}>Daily plan</p>
+        <p className={cn('mt-0.5 text-[0.8125rem] leading-[1.1875rem]', filled === 0 && 'text-muted-foreground')}>
+          {filled > 0 ? `${filled} of 7 days filled` : 'Not added'}
+        </p>
+      </div>
+    </li>
+  )
+}
+
+/** The client's plans (board 02e): Add plan, then a card for each plan, the latest start first. */
+function PlansList() {
+  const { plans, today, loaded, loadFailed, retry, openForm } = usePlans()
+  const [deleting, setDeleting] = useState<Plan | null>(null)
+  const sorted = useMemo(() => [...plans].sort((a, b) => b.startDate.localeCompare(a.startDate)), [plans])
+  return (
+    <div className="mt-4 flex flex-col gap-3.5">
+      <Button
+        className="h-11 self-start rounded-[0.875rem] px-[1.125rem] text-sm font-extrabold"
+        onClick={() => openForm(null)}
+      >
+        <Plus aria-hidden="true" className="size-4" strokeWidth={2.4} /> Add plan
+      </Button>
+      {loadFailed ? (
+        <div className="space-y-3">
+          <ErrorState title="We could not load the plans">Check your connection, then try again.</ErrorState>
+          <Button variant="outline" onClick={retry}>
+            Retry
+          </Button>
+        </div>
+      ) : !loaded || today === null ? (
+        <LoadingState label="Loading plans" />
+      ) : sorted.length === 0 ? (
+        <div className="flex flex-col gap-1 rounded-2xl border border-dashed border-border bg-background p-3.5">
+          <b className="text-sm">No plans yet</b>
+          <p className="text-[0.8125rem] text-muted-foreground">
+            Add a plan to set priorities for the next few weeks. It shows on the calendar as an orange line under each
+            day it covers.
+          </p>
+        </div>
+      ) : (
+        <ul aria-label="Plans" className="flex flex-col gap-3.5">
+          {sorted.map((p) => (
+            <PlanCard key={p.id} plan={p} today={today} onDelete={() => setDeleting(p)} />
+          ))}
+        </ul>
+      )}
+      {/* deleting from the list keeps the list open; the last one leaves "No plans yet" */}
+      {deleting ? (
+        <DeletePlanDialog plan={deleting} onClose={() => setDeleting(null)} onDeleted={() => undefined} />
+      ) : null}
+    </div>
+  )
+}
+
 export function PlansDrawerView({ clientId }: { clientId: string }) {
-  const { drawer, close } = usePlans()
+  const { drawer, plans, close, openList } = usePlans()
   const client = useClient(clientId)
   const clientName = client.data?.client.name ?? 'The client'
+  const isList = drawer?.view === 'list'
+  const formPlan = drawer?.view === 'form' ? drawer.plan : null
+  // the form goes back to the list when the client has plans (board 02e's "‹ Back to plans")
+  const canGoBack = drawer?.view === 'form' && plans.length > 0
   return (
     <Sheet open={drawer !== null} onOpenChange={(open) => !open && close()}>
       <SheetContent
         side="right"
         className="w-full overflow-y-auto p-5 sm:max-w-[38.75rem] data-[side=right]:sm:max-w-[38.75rem]"
       >
-        <SheetHeader className="p-0">
-          <SheetTitle>{drawer?.plan ? 'Edit plan' : 'Add plan'}</SheetTitle>
-          <SheetDescription>
-            {clientName} · set the dates and what this stretch should focus on. Only coaches see plans.
-          </SheetDescription>
+        <SheetHeader className="flex-row items-start gap-2.5 p-0 pr-8">
+          {canGoBack ? (
+            <Button variant="outline" size="icon" className="shrink-0 rounded-xl" aria-label="Back to plans" onClick={openList}>
+              <ChevronLeft aria-hidden="true" className="size-[1.125rem]" />
+            </Button>
+          ) : null}
+          <div className="grid flex-1 gap-1.5">
+            <SheetTitle>{isList ? 'Plans' : formPlan ? 'Edit plan' : 'Add plan'}</SheetTitle>
+            <SheetDescription>
+              {isList
+                ? `${clientName} · priorities for a stretch of days`
+                : `${clientName} · set the dates and what this stretch should focus on. Only coaches see plans.`}
+            </SheetDescription>
+          </div>
         </SheetHeader>
-        {drawer ? <PlanForm key={drawer.plan?.id ?? 'new'} plan={drawer.plan} /> : null}
+        {drawer?.view === 'list' ? <PlansList /> : null}
+        {drawer?.view === 'form' ? <PlanForm key={drawer.plan?.id ?? 'new'} plan={drawer.plan} /> : null}
       </SheetContent>
     </Sheet>
   )

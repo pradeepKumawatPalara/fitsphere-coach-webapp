@@ -4,6 +4,7 @@ import type { Deps } from '../app.ts'
 import { ALERT_KEYS, LOOKBACK_DAYS, alertRank, alertSettings, alertsOf, type Alert, type AlertFacts, type AlertKey, type AlertSettings } from '../compliance/alerts.ts'
 import { addDays, dayDiff, toDay, type Day } from '../compliance/dates.ts'
 import type { NutritionDay, Target } from '../compliance/nutrition.ts'
+import { RECENT_WEEKS, recentWeeks, recentWeeksStart, type RecentWeeks } from '../compliance/recent-weeks.ts'
 import type { Activity } from '../compliance/status.ts'
 import type { Queryable } from '../db.ts'
 import { ApiError } from '../errors.ts'
@@ -169,6 +170,44 @@ export async function loadAlertFacts(q: Queryable, clientIds: string[], now: Dat
   return out
 }
 
+/**
+ * The last 4 weeks and this week's workouts of the clients on one page of Needs attention (the expanded row,
+ * spec D09.3 section 5.7). Null for a client whose training is switched off, as their training numbers are.
+ */
+async function loadRecentWeeks(q: Queryable, clientIds: string[], now: Date): Promise<Map<string, RecentWeeks | null>> {
+  const out = new Map<string, RecentWeeks | null>()
+  if (clientIds.length === 0) return out
+  const clients = (
+    await q.query<{ client: string; time_zone: string | null; gym_zone: string | null; training_enabled: boolean; week_reset_day: number }>(
+      `select c.client_user_id::text as client, c.time_zone, g.timezone as gym_zone, c.training_enabled, coalesce(s.week_reset_day, 1)::int as week_reset_day
+         from coach.gym_clients c join coach.gyms g on g.id = c.gym_id left join coach.gym_settings s on s.gym_id = c.gym_id
+        where c.client_user_id = any($1::uuid[])`,
+      [clientIds],
+    )
+  ).rows
+  const info = clients.map((c) => {
+    const asOf = toDay(now, c.time_zone ?? c.gym_zone ?? DEFAULT_ZONE)
+    const from = recentWeeksStart(asOf, c.week_reset_day)
+    return { row: c, asOf, from, to: addDays(from, 7 * RECENT_WEEKS - 1) }
+  })
+  const on = info.filter((i) => i.row.training_enabled)
+  const workouts =
+    on.length === 0
+      ? []
+      : (
+          await q.query<Activity & { client: string }>(
+            `select a.client_user_id::text as client, a.day::text as day, a.type, a.status, a.position
+               from unnest($1::uuid[], $2::date[], $3::date[]) as t(client, from_day, to_day)
+               join coach.calendar_activities a on a.gym_id = coach.current_gym_id() and a.client_user_id = t.client and a.type = 'workout'
+                and a.day >= t.from_day and a.day <= t.to_day`,
+            [on.map((i) => i.row.client), on.map((i) => i.from), on.map((i) => i.to)],
+          )
+        ).rows
+  const byClient = group(workouts)
+  for (const i of info) out.set(i.row.client, i.row.training_enabled ? recentWeeks(byClient.get(i.row.client) ?? [], i.asOf, i.row.week_reset_day) : null)
+  return out
+}
+
 /** The alerts of many clients, worked out in chunks so one query never carries a whole gym. */
 async function alertsInChunks(q: Queryable, ids: string[], settings: AlertSettings, now: Date): Promise<Map<string, Alert[]>> {
   const out = new Map<string, Alert[]>()
@@ -247,6 +286,7 @@ export function registerDashboardRoutes(app: FastifyInstance, deps: Deps) {
         [pageIds],
       )
       const loaded = await loadSummaries(tx, pageIds, now)
+      const recent = await loadRecentWeeks(tx, pageIds, now)
       return {
         total: kept.length,
         all: showing.length,
@@ -256,6 +296,7 @@ export function registerDashboardRoutes(app: FastifyInstance, deps: Deps) {
           ...toItem(r, loaded.get(r.client_user_id)),
           alerts: alerts.get(r.client_user_id) ?? [],
           snoozedUntil: snoozes.get(r.client_user_id)?.toISOString() ?? null,
+          recent: recent.get(r.client_user_id) ?? null,
         })),
       }
     }, membership.gymId, account.id)

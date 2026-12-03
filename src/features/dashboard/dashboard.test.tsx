@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { axe } from 'vitest-axe'
 
-import type { AlertClient, AlertKey, ClientAlert, ClientListItem, ClientOverview, CoachMember, DashboardAlertsPage, GymSettings } from '@/lib/api'
+import type { AlertClient, AlertKey, ClientAlert, ClientListItem, ClientOverview, CoachMember, DashboardAlertsPage, GymSettings, RecentWeeks } from '@/lib/api'
 import { serveCalendarApi } from '@/test/calendar-fixtures'
 import { AISHA, serveClient } from '@/test/client-fixtures'
 import { createFakeAuth } from '@/test/fake-auth'
@@ -35,7 +35,17 @@ const client = (id: string, name: string, alerts: ClientAlert[], coachId = 'u2',
   alerts,
   snoozedUntil: null,
 })
-const AISHA_ROW = client('c0', 'Aisha Khan', [a('missed_workouts_in_row'), a('training_due', 1)])
+// The last 4 gym weeks, 9 Nov to 6 Dec 2026, today Thu 3 Dec: d done, m missed, r rest, c coming (D09.3 5.7)
+const MARKS = { d: 'done', m: 'missed', r: 'rest', c: 'coming' } as const
+const RECENT: RecentWeeks = {
+  days: [...'drdrdrrdrmrdrrdrdrdrrdrmcccc'].map((ch, i) => ({
+    day: addDays('2026-11-09', i),
+    mark: MARKS[ch as keyof typeof MARKS],
+    today: i === 24,
+  })),
+  thisWeek: { done: 1, planned: 4 },
+}
+const AISHA_ROW = { ...client('c0', 'Aisha Khan', [a('missed_workouts_in_row'), a('training_due', 1)]), recent: RECENT }
 const DEV = client('c1', 'Dev Patel', [a('no_food_logged'), a('no_weigh_in', 9)])
 const MEERA = client('c2', 'Meera Iyer', [a('plan_ends_soon', 3, '2026-11-30')], 'u3', 'Arjun Rao')
 const OVERVIEW: ClientOverview = {
@@ -213,7 +223,7 @@ describe('needs attention', () => {
     expect(within(card).getByRole('button', { name: 'All 3', pressed: true })).toBeInTheDocument()
   })
 
-  it('opens a client in place, with a way to their profile; the calendar is the row icon only', async () => {
+  it('opens a client in place with no buttons in the panel; the calendar is the row icon only', async () => {
     mockMe(headCoach)
     mockDashboard()
     renderApp('/dashboard', signedIn())
@@ -222,10 +232,34 @@ describe('needs attention', () => {
     await userEvent.setup().click(aisha)
     expect(aisha).toHaveAttribute('aria-expanded', 'true')
     expect(within(needsCard()).getByText('60%')).toBeInTheDocument()
-    // "Open calendar" in the opened row was removed (Dashboard owner, 3 Dec 2026): the row's calendar icon does that
+    // the design's panel (Dashboard owner, 3 Dec 2026, spec D09.3 5.7): last 4 weeks, this week, best streak; no touchpoints
+    expect(within(needsCard()).getByRole('img', { name: 'Last 4 weeks: 9 days done, 2 missed, 13 rest days' })).toBeInTheDocument()
+    expect(within(needsCard()).getByText('Green done · red missed · grey rest · outlined today')).toBeInTheDocument()
+    expect(within(needsCard()).getByText('This week').nextElementSibling).toHaveTextContent('1 of 4')
+    expect(within(needsCard()).getByText('workouts done')).toBeInTheDocument()
+    expect(within(needsCard()).getByText('Best streak').nextElementSibling).toHaveTextContent('20 days')
+    expect(within(needsCard()).getByText('now 4')).toBeInTheDocument()
+    expect(within(needsCard()).queryByText('Touchpoints')).not.toBeInTheDocument()
+    // no Open profile, Open calendar or Message in the opened row (Dashboard owner, 3 Dec 2026): the row's calendar
+    // icon opens the calendar and its "⋯" menu opens the profile
     expect(within(needsCard()).queryByRole('link', { name: 'Open calendar' })).not.toBeInTheDocument()
+    expect(within(needsCard()).queryByRole('link', { name: 'Open profile' })).not.toBeInTheDocument()
+    expect(within(needsCard()).queryByRole('button', { name: /^Message Aisha$/ })).not.toBeInTheDocument()
     expect(within(needsCard()).getByRole('link', { name: 'Open calendar of Aisha' })).toHaveAttribute('href', '/clients/c0/calendar')
-    expect(within(needsCard()).getByRole('link', { name: 'Open profile' })).toHaveAttribute('href', '/clients/c0/profile')
+  })
+
+  it('gives each row a message icon that does nothing yet and says coming soon (Dashboard owner, 3 Dec 2026)', async () => {
+    mockMe(headCoach)
+    mockDashboard()
+    renderApp('/dashboard', signedIn())
+    const card = await screen.findByRole('region', { name: 'Needs attention' })
+    const message = await within(card).findByRole('button', { name: 'Message Dev: coming soon' })
+    expect(message).toHaveAttribute('aria-disabled', 'true')
+    const user = userEvent.setup()
+    await user.hover(message)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Messaging is coming soon')
+    await user.click(message)
+    expect(screen.getByRole('region', { name: 'Needs attention' })).toBeInTheDocument() // still on the Dashboard: it goes nowhere
   })
 
   it("gives each row a calendar icon that points at that client's calendar", async () => {
@@ -420,7 +454,9 @@ describe('the rest of the page', () => {
     const card = await screen.findByRole('region', { name: /^Touchpoints for this week · 1$/ })
     expect(within(card).getByText('Dev Patel')).toBeInTheDocument()
     expect(within(card).getByText(/These clients still need a touchpoint this week\./)).toBeInTheDocument()
-    expect(within(card).getByRole('link', { name: "Open Dev Patel's calendar" })).toHaveAttribute('href', '/clients/c1/calendar')
+    // as design Main2 (Dashboard owner, 3 Dec 2026): no Open calendar; Message is a placeholder
+    expect(within(card).queryByRole('link', { name: "Open Dev Patel's calendar" })).not.toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: 'Message Dev Patel: coming soon' })).toHaveAttribute('aria-disabled', 'true')
   })
 
   it('keeps the title "Touchpoints for this week" when everyone has had one, and says so (Dashboard owner, 3 Dec 2026)', async () => {
@@ -510,8 +546,12 @@ describe('the rest of the page', () => {
     const rows = within(card).getAllByRole('listitem')
     expect(within(rows[0] as HTMLElement).getByText(/Last contact 9 days ago/)).toBeInTheDocument()
     expect(within(rows[1] as HTMLElement).getByText(/No contact yet/)).toBeInTheDocument()
-    // still no Message button: chat is not in the MVP (CW-D-19)
-    expect(within(card).queryByRole('button', { name: /message/i })).not.toBeInTheDocument()
+    // only "Last contact …" before the Message button, no "N of M this week" (Dashboard owner, 3 Dec 2026)
+    expect(within(card).queryByText(/this week$/)).not.toBeInTheDocument()
+    // Message does nothing yet and says so: chat is not in the MVP (CW-D-19)
+    const message = within(rows[0] as HTMLElement).getByRole('button', { name: 'Message Dev Patel: coming soon' })
+    await userEvent.setup().hover(message)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Messaging is coming soon')
   })
 
   it('lists clients without a touchpoint in a scrolling list that loads more at its bottom (D09.3 5.6)', async () => {

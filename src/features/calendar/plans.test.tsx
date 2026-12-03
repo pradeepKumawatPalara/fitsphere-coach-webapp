@@ -11,9 +11,10 @@ import { server } from '@/test/server'
 import type { Plan } from '@/lib/api'
 
 // D08.1 (CW-D-47): plans on the client calendar, as drawn on board "02a · Client calendar | 2": "Add plan" in the
-// sidebar's ACTIONS opens the Add plan form (board 02f), the week's plan pill opens that plan, and a plan shows as the
-// orange line, the "Plan · week N" tag and the coach-only note as a tag next to the date. There is no Plans button and
-// no band on the calendar.
+// sidebar's ACTIONS opens the client's plans (board 02e) when they have any, else the Add plan form (board 02f)
+// (Dashboard owner, 3 Dec 2026); the week's plan pill opens that plan, and a plan shows as the orange line, the
+// "Plan · week N" tag and the coach-only note as a tag next to the date. There is no Plans button and no band on the
+// calendar.
 
 const CURRENT = plan({ id: 'p1' }) // 23 Nov to 20 Dec 2026, today (27 Nov) is its day 5
 
@@ -85,13 +86,25 @@ function servePlansApi(initial: Plan[]) {
   return writes
 }
 
-/** Opens Add plan the way a coach does: the link under ACTIONS in the sidebar. */
-async function openAddPlan() {
-  const user = userEvent.setup()
+/** The link under ACTIONS in the sidebar. */
+async function clickSidebarAddPlan(user: ReturnType<typeof userEvent.setup>) {
   await screen.findByRole('region', { name: 'Week of 23 – 29 Nov' })
   await user.click(
     within(screen.getByRole('navigation', { name: 'Actions' })).getByRole('link', { name: 'Add plan' }),
   )
+}
+
+/**
+ * Opens Add plan the way a coach does: the link under ACTIONS in the sidebar, which opens the form straight away for a
+ * client without plans, or the list of plans (board 02e) with its own Add plan button.
+ */
+async function openAddPlan() {
+  const user = userEvent.setup()
+  await clickSidebarAddPlan(user)
+  const opened = await screen.findByRole('dialog', { name: /^(Plans|Add plan)$/ })
+  if (within(opened).queryByRole('heading', { name: 'Plans' })) {
+    await user.click(within(opened).getByRole('button', { name: 'Add plan' }))
+  }
   const form = await screen.findByRole('dialog', { name: 'Add plan' })
   return { user, form }
 }
@@ -318,6 +331,81 @@ describe('plans on the client calendar', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: /Plan · week/ })).not.toBeInTheDocument())
   })
 
+  it('opens the Add plan form straight away from the sidebar when the client has no plans', async () => {
+    serveCalendar()
+    servePlans([])
+    openCalendar()
+    const user = userEvent.setup()
+    await clickSidebarAddPlan(user)
+    const form = await screen.findByRole('dialog', { name: 'Add plan' })
+    expect(within(form).getByText(/set the dates and what this stretch should focus on/)).toBeInTheDocument()
+    expect(within(form).getByLabelText('Start date')).toBeInTheDocument()
+    // nothing to go back to
+    expect(within(form).queryByRole('button', { name: 'Back to plans' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Plans' })).not.toBeInTheDocument()
+  })
+
+  it('opens the list of plans from the sidebar when the client has plans (board 02e)', async () => {
+    serveCalendar()
+    const upcoming = plan({
+      id: 'p2',
+      startDate: '2026-12-21',
+      endDate: '2027-01-03',
+      lengthValue: 2,
+      lengthUnit: 'weeks',
+      days: 14,
+      priorities: [],
+      dailyNotes: {},
+      status: 'upcoming',
+    })
+    servePlans([CURRENT, upcoming])
+    openCalendar()
+    const user = userEvent.setup()
+    await clickSidebarAddPlan(user)
+    const drawer = await screen.findByRole('dialog', { name: 'Plans' })
+    expect(within(drawer).getByText(/priorities for a stretch of days/)).toBeInTheDocument()
+    expect(within(drawer).getByRole('button', { name: 'Add plan' })).toBeInTheDocument()
+    // the latest start first, each with its status, length, progress, priorities and daily plan
+    const cards = within(within(drawer).getByRole('list', { name: 'Plans' })).getAllByRole('listitem')
+    expect(cards).toHaveLength(2)
+    const [first, second] = cards as [HTMLElement, HTMLElement]
+    expect(within(first).getByText('21 Dec 2026 – 3 Jan 2027')).toBeInTheDocument()
+    expect(within(first).getByText('Upcoming')).toBeInTheDocument()
+    expect(within(first).getByText('14 days · starts 21 Dec')).toBeInTheDocument()
+    expect(within(first).getByText('No priorities added')).toBeInTheDocument()
+    expect(within(first).getByText('Not added')).toBeInTheDocument()
+    expect(within(second).getByText('23 Nov – 20 Dec 2026')).toBeInTheDocument()
+    expect(within(second).getByText('Current')).toBeInTheDocument()
+    expect(within(second).getByText('28 days · day 5 of 28')).toBeInTheDocument()
+    expect(within(second).getByText('Single-arm push, Slow tempo on squats')).toBeInTheDocument()
+    expect(within(second).getByText(/of 7 days filled/)).toBeInTheDocument()
+    // the eye opens the plan's form, and ‹ goes back to the list
+    await user.click(within(second).getByRole('button', { name: 'Open plan 23 Nov – 20 Dec 2026' }))
+    const form = await screen.findByRole('dialog', { name: 'Edit plan' })
+    expect(within(form).getByLabelText('Start date')).toHaveValue('2026-11-23')
+    await user.click(within(form).getByRole('button', { name: 'Back to plans' }))
+    expect(await screen.findByRole('dialog', { name: 'Plans' })).toBeInTheDocument()
+    // the list's Add plan opens the empty form, which also goes back
+    await user.click(within(screen.getByRole('dialog', { name: 'Plans' })).getByRole('button', { name: 'Add plan' }))
+    const add = await screen.findByRole('dialog', { name: 'Add plan' })
+    expect(within(add).getByRole('button', { name: 'Back to plans' })).toBeInTheDocument()
+  })
+
+  it('deletes a plan from the list after asking, and keeps the list open with "No plans yet"', async () => {
+    serveCalendar()
+    const writes = servePlansApi([CURRENT])
+    openCalendar()
+    const user = userEvent.setup()
+    await clickSidebarAddPlan(user)
+    const drawer = await screen.findByRole('dialog', { name: 'Plans' })
+    await user.click(within(drawer).getByRole('button', { name: 'Delete plan 23 Nov – 20 Dec 2026' }))
+    const ask = await screen.findByRole('dialog', { name: 'Delete plan 23 Nov – 20 Dec 2026?' })
+    await user.click(within(ask).getByRole('button', { name: 'Delete plan' }))
+    await waitFor(() => expect(writes.map((w) => w.method)).toEqual(['DELETE']))
+    expect(await within(screen.getByRole('dialog', { name: 'Plans' })).findByText('No plans yet')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Plan · week/ })).not.toBeInTheDocument())
+  })
+
   it('has no Delete plan in the Add plan form', async () => {
     serveCalendar()
     servePlans([CURRENT])
@@ -352,5 +440,7 @@ describe('plans on the client calendar', () => {
     expect(await axe(container)).toHaveNoViolations()
     const { form } = await openAddPlan()
     expect(await axe(form)).toHaveNoViolations()
+    await userEvent.setup().click(within(form).getByRole('button', { name: 'Back to plans' }))
+    expect(await axe(await screen.findByRole('dialog', { name: 'Plans' }))).toHaveNoViolations()
   })
 })

@@ -228,3 +228,19 @@ select c.gym_id, c.client_user_id, p.id, current_date - (7 * (select count(*)::i
 |---|---|---|
 | Rule and API: 7-day window, Live never, next program, roles and Showing, mark done and back, clears when fixed, paging | `npx vitest run test/program-ending.test.ts` (`api/`) | 12 passed |
 | To-do card with an automatic task | `npx vitest run src/features/dashboard/todo-card.test.tsx` (project folder) | 11 passed |
+
+## 19. Needs attention: opened row (5.7)
+
+| # | Steps | Expected |
+|---|---|---|
+| 19.1 | Open the Dashboard and look at a row in Needs attention. | Icons in this order: message, snooze (alarm clock), calendar, ⋯, then the arrow. |
+| 19.2 | Hover the message icon (and Tab to it). | "Messaging is coming soon". Clicking it does nothing. |
+| 19.3 | Click a client to open the row. | Left: "Last 4 weeks" grid of 28 squares (4 rows of 7, this week last), today outlined, later days dashed, legend under it. Right: This week "X of Y workouts done", Best streak "N days, now M", Training · 30d, Nutrition · 30d. No Touchpoints box; **Open profile** only. |
+| 19.4 | Hover a few squares. | Each names its day and "done", "missed", "rest day" or "coming up". Compare with the client's calendar: they match. |
+| 19.5 | Click the arrow at the end of the row. | The row closes. |
+| 19.6 | Check at 768, 1024, 1280 and 1440 px. | Same layout; the grid and stats wrap under each other only if the card is too narrow. |
+
+| What | Command (folder) | Expected |
+|---|---|---|
+| Grid and This week rules | `npx vitest run test/recent-weeks.test.ts test/dashboard-alerts.test.ts` (`api/`) | all passed |
+| Opened row and message icon | `npx vitest run src/features/dashboard/dashboard.test.tsx` (project folder) | all passed |

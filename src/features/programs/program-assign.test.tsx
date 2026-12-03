@@ -171,6 +171,23 @@ describe('Assign program', () => {
     await waitFor(() => expect(sent.at(-1)?.body).toMatchObject({ clientIds: ['c2'], onConflict: 'keep' }))
   })
 
+  it('keeps the list and the selection in their own panels, and Clear all empties the selection', async () => {
+    const { user } = await open()
+    await user.click(screen.getByRole('button', { name: 'Assign program' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Assign Hypertrophy Block A' })
+    const clients = within(dialog).getByRole('region', { name: 'Clients' })
+    const chosen = within(dialog).getByRole('region', { name: 'Selected clients' })
+    await user.click(await within(clients).findByRole('checkbox', { name: /Anjali Ghosh/ }))
+    // the note sits under the name in the clients panel, never in the Selected panel
+    expect(within(clients).getByText('On Fat loss')).toBeInTheDocument()
+    expect(within(chosen).queryByText('On Fat loss')).not.toBeInTheDocument()
+    expect(within(chosen).getByText('Anjali Ghosh')).toBeInTheDocument()
+    await user.click(within(chosen).getByRole('button', { name: 'Clear all' }))
+    expect(within(dialog).getByText('Selected · 0')).toBeInTheDocument()
+    expect(within(chosen).getByText('Tick the clients to give this program to.')).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Assign to 0 clients' })).toBeDisabled()
+  })
+
   it('AC-ASG-06: a coach has no coach filter', async () => {
     const { user } = await open(program(), coach)
     await user.click(screen.getByRole('button', { name: 'Assign program' }))

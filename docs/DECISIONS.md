@@ -58,7 +58,9 @@ Related docs: `CLAUDE.md` (rules for Claude Code), `docs/FITSPHERE_COACH_WEBAPP.
 | [CW-D-44](adr/CW-ADR-044-dashboard-tasks-feed-touchpoints.md) | Dashboard (D09.3): private manual tasks with select and Mark as done; automatic tasks worked out when read ("Program ending soon" only); live feed of finished workouts and logged meals, reactions on workouts only via D07.2; one gym-wide touchpoint goal set by the head coach; no Message button; Needs attention shows clients with every ticked filter; one layout at every width with scrolling cards | 🟡 Proposed | Dec 2026 |
 | [CW-D-45](adr/CW-ADR-045-client-profile-and-targets-on-profile-tab.md) | A coach can read and edit a client's profile details and daily targets on the Profile and settings tab: a narrow read view, and a write function the client repo provides (migration 0023) | 🟡 Proposed | Dec 2026 |
 | [CW-D-46](adr/CW-ADR-046-coach-set-targets-own-table.md) | A coach's targets are saved in our own table `coach.client_targets` (not in the client app's tables); the client app's API reads them through `client_targets_v1`, and a change raises the client's plan version. Changes the targets part of CW-D-45 | 🟡 Proposed | Dec 2026 |
+| [CW-D-47](adr/CW-ADR-047-client-plans-on-the-calendar.md) | Plans (D08.1): a coach-only stretch of days with priorities and a daily plan, set from a Plans drawer on the calendar; the orange underline, the Plan tag and the day notes come from plans (boards 02e, 02f) | 🟡 Proposed | Dec 2026 |
 | [CW-D-48](adr/CW-ADR-048-coach-profile-own-table.md) | The profile details a coach fills (name, date of birth, sex, height, phone, address, goal) are saved in our own table `coach.client_profiles`; the client app's API reads them through `client_profile_v1` and shows them locked; a change raises the plan version. Changes the profile part of CW-D-45 | 🟡 Proposed | Dec 2026 |
+| [CW-D-49](adr/CW-ADR-049-notifications-on-client-activity.md) | Notifications (D07.3): database triggers write the bell's rows when a client finishes a workout or logs a meal; the assigned coach only; missed workout not yet | 🟡 Proposed | Dec 2026 |
 
 ---
 
@@ -657,6 +659,18 @@ Google Cloud budget alerts are set up from day one.
 
 ---
 
+## CW-D-47 · Plans: coach-only priorities for a stretch of days
+**Status:** 🟡 Proposed (see [CW-ADR-047](adr/CW-ADR-047-client-plans-on-the-calendar.md))
+
+**Context:** D08.1. A coach wants to set what a client should focus on for a stretch of days (a few weeks), with an optional note for each weekday, and see it on the calendar. The table `coach.client_plans` already exists (migration 0005, no overlap per client).
+
+**Proposal:** a Plans API (list, add, change, delete) and the screens of boards 02e (Plans drawer opened from the calendar toolbar) and 02f (Add plan form). Plans are coach-only: the client app never reads them. On the calendar a plan shows as the orange line under each day it covers, the "Plan · week N" tag on the week, a "Current plan" band under the toolbar and the day's note for coaches. This **replaces** the earlier stand-in where the line and tag followed a program's dates; the program name stays on the week as before.
+
+**Rejected:** a new table (the existing one fits); showing plans to the client; keeping the program-driven line and tag.
+
+**To confirm:** that plans never go to the client app; the length limit (up to 365 days, from the table); that two plans may not overlap; that the underline and tag follow plans and not programs.
+
+---
 ## CW-D-48 · A coach's profile details for a client are kept in our own table
 **Status:** 🟡 Proposed (see [CW-ADR-048](adr/CW-ADR-048-coach-profile-own-table.md))
 
@@ -667,6 +681,18 @@ Google Cloud budget alerts are set up from day one.
 **Rejected:** a client-repo write function (declined); the coach API writing `app.profiles`.
 
 **To confirm:** the owner's approval; whether the Profile tab should also change the goal.
+
+---
+## CW-D-49 · Notifications are written by database triggers on client activity
+**Status:** 🟡 Proposed (see [CW-ADR-049](adr/CW-ADR-049-notifications-on-client-activity.md))
+
+**Context:** D07.3. The bell and its API exist but nothing creates a notification. Clients log in the Android app, which writes the shared database.
+
+**Proposal:** migration 0028: a trigger when a published calendar workout becomes `done` (`workout_finished`) and one when a meal is inserted into `app.meals` (`meal_logged`). The assigned coach only, not the head coach; nothing for archived clients, clients with no coach, or a switched-off service. Text carries a name and title or meal type, no health data. Errors are swallowed so a client's save never fails; the dummy-data seed switches the triggers off.
+
+**Rejected:** polling the read views; writing on page open; copying the head coach; a trigger on `app.workouts`.
+
+**To confirm:** the owner's approval; a trigger on the client app's `app.meals`; what CQ-35 covers (not written down in the repo); missed workout later (needs a daily job).
 
 ---
 ## How to add a decision

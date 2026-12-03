@@ -27,6 +27,7 @@ export const ERRORS = {
   COACH_REQUIRED: { status: 409, message: 'Choose a coach for this client first.' },
   TYPE_LOCKED: { status: 400, message: 'The type of a program cannot change after it is created.' },
   PROGRAM_ARCHIVED: { status: 409, message: 'This program is archived. Restore it first.' },
+  PLAN_OVERLAP: { status: 409, message: 'These dates overlap another plan.' },
   WORKOUT_DONE: { status: 409, message: 'The client has done this workout, so it cannot be changed.' },
   NEVER_PUBLISHED: { status: 409, message: 'This item has never been published. Delete it instead.' },
   SYNC_OFF: { status: 409, message: 'Sending changes to clients is turned off for this program.' },

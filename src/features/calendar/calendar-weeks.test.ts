@@ -1,4 +1,4 @@
-import type { CalendarActivity } from '@/lib/api'
+import type { CalendarActivity, Plan } from '@/lib/api'
 import { addDays, buildWeeks, dayName, exerciseDetail, mondayOf, weekRange } from './calendar-weeks'
 
 const activity = (over: Partial<CalendarActivity> & { id: string; day: string }): CalendarActivity => ({
@@ -56,7 +56,21 @@ describe('buildWeeks', () => {
     activity({ id: 'g', day: '2026-12-01' }),
     activity({ id: 'h', day: '2026-12-02', type: 'meal', title: 'Lunch' }),
   ]
-  const weeks = buildWeeks({ firstMonday: '2026-11-16', count: 4, today, activities, trainings })
+  // plans draw the orange line, the plan tag and the day notes (D08.1): this one runs 9 Nov to 24 Nov
+  const plans: Plan[] = [
+    {
+      id: 'p1',
+      startDate: '2026-11-09',
+      endDate: '2026-11-24',
+      lengthValue: 16,
+      lengthUnit: 'days',
+      days: 16,
+      priorities: ['Single-arm push'],
+      dailyNotes: { mon: 'Tempo squats 3-1-1' },
+      status: 'completed',
+    },
+  ]
+  const weeks = buildWeeks({ firstMonday: '2026-11-16', count: 4, today, activities, trainings, plans })
 
   it('gives a past week "x of y done" with a bar that is red under half, and the plan tag by week number', () => {
     expect(weeks[0]).toMatchObject({
@@ -88,6 +102,40 @@ describe('buildWeeks', () => {
     ])
     expect(week?.days[0]?.inPlan).toBe(true)
     expect(week?.days[2]?.inPlan).toBe(false)
+  })
+
+  it('gives each planned day the note of its weekday, repeating every week, and only plan days get it', () => {
+    // the plan starts on Mon 16 Nov and ends on Wed 25 Nov: in the week of 23 Nov, Monday to Wednesday are planned
+    const week = buildWeeks({
+      firstMonday: '2026-11-23',
+      count: 1,
+      today,
+      activities: [],
+      trainings: [],
+      plans: [{ ...(plans[0] as Plan), startDate: '2026-11-16', endDate: '2026-11-25' }],
+    })[0]
+    expect(week?.days.map((d) => d.inPlan)).toEqual([true, true, true, false, false, false, false])
+    // the plan's Monday note, a week after the plan began; the other days have none
+    expect(week?.days.map((d) => d.planNote)).toEqual(['Tempo squats 3-1-1', null, null, null, null, null, null])
+    expect(week?.planTag).toBe('Plan · week 2')
+    // a day outside the plan gets no note even on a Monday
+    const after = buildWeeks({
+      firstMonday: '2026-11-30',
+      count: 1,
+      today,
+      activities: [],
+      trainings: [],
+      plans: [{ ...(plans[0] as Plan), startDate: '2026-11-16', endDate: '2026-11-25' }],
+    })[0]
+    expect(after?.days[0]?.planNote).toBeNull()
+    expect(after?.planTag).toBeNull()
+  })
+
+  it('draws no orange line and no plan tag for a program alone: only a plan does (CW-D-47)', () => {
+    const [week] = buildWeeks({ firstMonday: '2026-11-23', count: 1, today, activities, trainings, plans: [] })
+    expect(week?.program).toBe('Fat loss block · week 3')
+    expect(week?.planTag).toBeNull()
+    expect(week?.days.some((d) => d.inPlan)).toBe(false)
   })
 
   it('counts only workouts, says "planned" for the weeks ahead and shows no bar there', () => {

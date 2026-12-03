@@ -3,15 +3,18 @@ import { Pencil } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
-// Small pieces shared by the cards of the Profile and settings tab (board 02i | 5).
+// Small pieces shared by the cards of the Profile and settings tab (board 02h: two columns of roomy cards, each with a
+// title and one line saying what it is for).
 
 export function Card({
   title,
+  description,
   action,
   children,
   tone,
 }: {
   title: string
+  description?: string
   action?: React.ReactNode
   children: React.ReactNode
   tone?: 'danger'
@@ -19,10 +22,13 @@ export function Card({
   return (
     <section
       aria-label={title}
-      className={cn('space-y-2.5 rounded-[1.125rem] border bg-card px-[1.125rem] py-4', tone === 'danger' ? 'border-destructive' : 'border-border')}
+      className={cn('space-y-4 rounded-[1.375rem] border bg-card p-[1.375rem]', tone === 'danger' ? 'border-destructive' : 'border-border')}
     >
-      <div className="flex items-center gap-3">
-        <h2 className="m-0 flex-1 text-[0.9375rem] font-extrabold tracking-tight">{title}</h2>
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <h3 className="m-0 text-[1.0625rem] font-extrabold tracking-tight">{title}</h3>
+          {description ? <p className="m-0 mt-0.5 text-[0.8125rem] leading-[1.2rem] text-muted-foreground">{description}</p> : null}
+        </div>
         {action}
       </div>
       {children}
@@ -41,7 +47,7 @@ export function EditButton({ label, onClick }: { label: string; onClick: () => v
 
 export function Facts({ rows }: { rows: Array<[string, React.ReactNode]> }) {
   return (
-    <dl className="m-0 grid grid-cols-[6.25rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-[0.8125rem]">
+    <dl className="m-0 grid grid-cols-[6.25rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-[0.8125rem]">
       {rows.map(([label, value]) => (
         <div key={label} className="contents">
           <dt className="text-xs font-bold text-muted-foreground">{label}</dt>

@@ -61,6 +61,9 @@ declare
      "sets":[{"reps":null,"weightGrams":null,"seconds":45},{"reps":null,"weightGrams":null,"seconds":45},{"reps":null,"weightGrams":null,"seconds":45}]}
   ]'::jsonb;
 begin
+  -- the fake people's meals and finished workouts must not fill the bell (migration 0028, CW-D-49)
+  perform set_config('coach.skip_notifications', 'on', true);
+
   -- ---- find your team ----
   select m.gym_id, m.user_id into v_gym, v_head
   from coach.gym_members m join app.users u on u.id = m.user_id

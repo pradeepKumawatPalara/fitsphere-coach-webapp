@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Link, useNavigate } from '@tanstack/react-router'
-import { Bell, ChevronDown, Dumbbell, LayoutDashboard, List, LogOut, Menu, Settings as SettingsIcon, UserRoundCheck, Users, type LucideIcon } from 'lucide-react'
+import { Link, useNavigate, useParams } from '@tanstack/react-router'
+import { Bell, ChevronDown, ClipboardPlus, Dumbbell, LayoutDashboard, List, LogOut, Menu, Settings as SettingsIcon, UserRoundCheck, Users, type LucideIcon } from 'lucide-react'
 
 import { NotificationsPanel } from '@/components/notifications-panel'
 import { UserAvatar } from '@/components/user-avatar'
@@ -73,6 +73,8 @@ function NavLink({ item, summary, onNavigate, small }: { item: NavItem; summary:
 function SidebarContent({ onNavigate, onOpenNotifications }: { onNavigate?: () => void; onOpenNotifications: () => void }) {
   const { signOut } = useAuth()
   const navigate = useNavigate()
+  // inside a client's page the sidebar gets an ACTIONS group (board "02a · Client calendar | 2"): Add plan (D08.1)
+  const clientId = useParams({ strict: false }).clientId
   const { data: me } = useMe()
   const summary = useSummary()
   const settings = useSettings()
@@ -123,6 +125,22 @@ function SidebarContent({ onNavigate, onOpenNotifications }: { onNavigate?: () =
           <NavLink key={item.to} item={item} summary={summary.data} onNavigate={onNavigate} />
         ))}
       </nav>
+
+      {clientId ? (
+        <nav aria-label="Actions" className="flex flex-col gap-1">
+          <p className="mx-3 mt-1.5 text-[0.625rem] font-extrabold tracking-[1.4px] text-sidebar-subtle">ACTIONS</p>
+          <Link
+            to="/clients/$clientId/calendar"
+            params={{ clientId }}
+            search={{ plan: 'new' }}
+            onClick={onNavigate}
+            className={cn(linkClass, 'h-[2.375rem] text-[0.8125rem] font-semibold')}
+          >
+            <ClipboardPlus aria-hidden="true" className="size-4 shrink-0" />
+            <span className="flex-1">Add plan</span>
+          </Link>
+        </nav>
+      ) : null}
 
       <nav aria-label="Library" className="flex flex-col gap-1">
         <p className="mx-3 mt-1.5 text-[0.625rem] font-extrabold tracking-[1.4px] text-sidebar-subtle">LIBRARY</p>

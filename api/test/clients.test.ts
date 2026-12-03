@@ -123,6 +123,9 @@ describe('GET /v1/coach/clients', () => {
 
   it('carries the compliance summary and the needs of each active client (detail: client-list-compliance.test.ts)', async () => {
     const c = only((await list(head.token, '?limit=1')).clients)
-    expect(Object.keys(c).sort()).toEqual(['archivedAt', 'coach', 'compliance', 'goal', 'name', 'needs', 'referredBy', 'startedAt', 'status', 'tags', 'timeZone', 'userId'])
+    expect(Object.keys(c).sort()).toEqual(['archivedAt', 'coach', 'compliance', 'goal', 'lastContactAt', 'name', 'needs', 'referredBy', 'startedAt', 'status', 'tags', 'timeZone', 'userId'])
+    // the latest coach touchpoint: an ISO time, or null when the coach has not acted on the client yet
+    const last: unknown = (c as Record<string, unknown>).lastContactAt
+    expect(last === null || (typeof last === 'string' && !Number.isNaN(Date.parse(last)))).toBe(true)
   })
 })

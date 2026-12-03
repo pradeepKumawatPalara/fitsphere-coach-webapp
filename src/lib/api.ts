@@ -564,6 +564,33 @@ export type ExerciseHistoryPage = {
   | { tab: 'metrics'; items: HistoryMetric[] }
 )
 
+/** A client's plans (GET /v1/coach/clients/:id/plans, D08.1, boards 02e and 02f): coach-only priorities for a stretch of days. */
+export type PlanStatus = 'current' | 'upcoming' | 'completed'
+export type PlanWeekday = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun'
+export type PlanUnit = 'days' | 'weeks'
+export type Plan = {
+  id: string
+  startDate: string
+  endDate: string
+  lengthValue: number
+  lengthUnit: PlanUnit
+  /** The whole length in days, counting the start day. */
+  days: number
+  priorities: string[]
+  /** One note per weekday that has one; it repeats every week of the plan. */
+  dailyNotes: Partial<Record<PlanWeekday, string>>
+  status: PlanStatus
+}
+export type PlansList = { today: string; timeZone: string; plans: Plan[] }
+/** What the plan form sends to add a plan or change one (every field of a change is optional on the API). */
+export type PlanInput = {
+  startDate: string
+  lengthValue: number
+  lengthUnit: PlanUnit
+  priorities?: string[]
+  dailyNotes?: Partial<Record<PlanWeekday, string>>
+}
+
 /** The conversation on one calendar workout (GET /v1/coach/clients/:id/calendar/:itemId/conversation). A private note is seen by coaches only. */
 export type ReactionKind = 'thumbs_up' | 'thumbs_down' | 'strong' | 'fire' | 'love' | 'celebrate'
 export type ConversationReaction = {

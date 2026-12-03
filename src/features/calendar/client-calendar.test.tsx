@@ -15,6 +15,8 @@ import {
   toItems,
   ITEMS_URL,
   serveHabits,
+  plan,
+  servePlans,
 } from '@/test/calendar-fixtures'
 
 const signedIn = () => createFakeAuth({ accessToken: 'token', email: 'head@example.test' })
@@ -95,6 +97,8 @@ describe('client calendar', () => {
 
   it('asks for a range of weeks and shows each week with its range, program and progress', async () => {
     const asked = serveCalendar()
+    // the tag by week number follows the client's plan (D08.1, CW-D-47): a plan that began on 2 Nov
+    servePlans([plan({ id: 'p1', startDate: '2026-11-02', endDate: '2026-12-27', lengthValue: 8, days: 56 })])
     openCalendar()
     const week = await screen.findByRole('region', { name: 'Week of 23 – 29 Nov' })
     expect(asked[0]).toMatch(/^\?from=\d{4}-\d{2}-\d{2}&to=\d{4}-\d{2}-\d{2}$/)
@@ -188,6 +192,7 @@ describe('client calendar', () => {
   it('shows a message with Retry when more weeks cannot be loaded, and keeps the weeks it has', async () => {
     let failMore = false
     serveHabits() // this test serves the calendar by hand; habits are not what it is about
+    servePlans() // nor are plans
     server.use(
       http.get(ITEMS_URL, () => HttpResponse.json({ items: toItems(CALENDAR.activities) })),
       http.get(CALENDAR_URL, ({ request }) => {

@@ -19,6 +19,7 @@ import { EntryMenu } from './entry-menu'
 import { HabitCard } from './habit-card'
 import { useHabits } from './habits-context'
 import { PickDayDialog } from './pick-day-dialog'
+import { PlanNoteTag } from './plan-note-tag'
 
 // One day of the client calendar and the cards in it (board "02a · Client calendar | 2"), with the add menu of
 // board "02d · Adding to an empty day" and the toolbar of each card (task D06.3).
@@ -166,7 +167,9 @@ function ActivityCard({
     <EntryMenu
       activity={activity}
       label={label}
-      onEdit={() => (activity.type === 'workout' ? openWorkout({ kind: 'edit', activity }) : setEditing(true))}
+      onEdit={() =>
+        activity.type === 'workout' ? openWorkout({ kind: 'edit', activity }) : setEditing(true)
+      }
     />
   )
   if (activity.type === 'rest')
@@ -286,6 +289,7 @@ export function CalendarDay({ day }: { day: WeekDay }) {
             {mark}
           </span>
         ) : null}
+        {day.planNote ? <PlanNoteTag note={day.planNote} today={day.isToday} /> : null}
         {day.activities.length > 0 && !selecting ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -293,7 +297,10 @@ export function CalendarDay({ day }: { day: WeekDay }) {
                 variant="ghost"
                 size="icon-sm"
                 aria-label={`Actions for ${dayName(day.day)}`}
-                className="ml-auto size-7 opacity-0 transition-opacity group-focus-within/day:opacity-100 group-hover/day:opacity-100 pointer-coarse:opacity-100 data-[state=open]:opacity-100"
+                className={cn(
+                  day.planNote ? '' : 'ml-auto',
+                  'size-7 opacity-0 transition-opacity group-focus-within/day:opacity-100 group-hover/day:opacity-100 pointer-coarse:opacity-100 data-[state=open]:opacity-100',
+                )}
               >
                 <MoreHorizontal aria-hidden="true" />
               </Button>
@@ -333,7 +340,9 @@ export function CalendarDay({ day }: { day: WeekDay }) {
           <DayAddMenu
             day={day.day}
             empty={day.activities.length === 0 && habits.length === 0}
-            onPick={(kind) => (kind === 'workout' ? openWorkout({ kind: 'new', day: day.day }) : setAdding('rest'))}
+            onPick={(kind) =>
+              kind === 'workout' ? openWorkout({ kind: 'new', day: day.day }) : setAdding('rest')
+            }
           />
         )}
         {copying ? (

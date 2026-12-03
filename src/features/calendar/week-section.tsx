@@ -7,6 +7,7 @@ import { useCalendarActions } from './calendar-actions-context'
 import { CalendarDay } from './calendar-day'
 import { addDays, type Week } from './calendar-weeks'
 import { PickDayDialog } from './pick-day-dialog'
+import { usePlans } from './plans-context'
 
 // One week of the calendar: the sticky week header (range, plan tag, progress) and its seven days.
 
@@ -19,6 +20,7 @@ const toneClass = {
 
 export function WeekSection({ week }: { week: Week }) {
   const { selecting, copyDays } = useCalendarActions()
+  const { plans, openForm } = usePlans()
   const [copying, setCopying] = useState(false)
   const hasEntries = week.days.some((d) => d.activities.length > 0)
   return (
@@ -31,9 +33,15 @@ export function WeekSection({ week }: { week: Week }) {
           </span>
         ) : null}
         {week.planTag ? (
-          <span className="inline-flex h-6 items-center rounded-full border border-primary px-2.5 text-xs font-bold text-accent-text">
+          <button
+            type="button"
+            title="Open this plan"
+            onClick={() => openForm(plans.find((p) => p.id === week.planId) ?? null)}
+            className="inline-flex h-6 items-center rounded-full border border-primary px-2.5 text-xs font-bold text-accent-text focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+          >
             {week.planTag}
-          </span>
+            <span className="sr-only">, open the plan</span>
+          </button>
         ) : null}
         <span className="text-xs font-bold text-muted-foreground">
           {week.program ?? 'No program assigned'}

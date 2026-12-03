@@ -10,10 +10,13 @@ export function ServiceSwitches({
   onChange,
   disabled = false,
   layout = 'list',
+  hideLegend = false,
 }: {
   value: ClientServices
   onChange: (next: ClientServices) => void
   disabled?: boolean
+  /** Keep the "Coaching services" label for screen readers only (the Profile card already has it as its title). */
+  hideLegend?: boolean
   /** "list": one switch per line (narrow dialog). "row": tiles side by side, wrapping (wide dialog). */
   layout?: 'list' | 'row'
 }) {
@@ -21,7 +24,7 @@ export function ServiceSwitches({
   const row = layout === 'row'
   return (
     <fieldset className="m-0 border-0 p-0">
-      <legend className="mb-1 p-0 text-sm font-medium">Coaching services</legend>
+      <legend className={hideLegend ? 'sr-only' : 'mb-1 p-0 text-sm font-medium'}>Coaching services</legend>
       <div className={row ? 'grid grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] gap-2' : undefined}>
         {SERVICES.map((s) => {
           const label = `${prefix}-${s.key}`

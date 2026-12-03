@@ -57,7 +57,7 @@ export function ClientPage({ clientId, children }: { clientId: string; children:
 
   return (
     <div className="flex flex-col gap-4">
-      <section aria-label="Client" className="flex flex-wrap items-center gap-[1.125rem] rounded-3xl border-[1.5px] border-brand-panel-line bg-brand-panel px-[1.375rem] py-5 text-brand-panel-foreground">
+      <section aria-label="Client" className="flex flex-wrap items-center gap-[1.125rem] rounded-3xl border-[1.5px] border-client-panel-line bg-client-panel px-[1.375rem] py-5 text-brand-panel-foreground">
         <div className="w-full">
           <BackLink onPanel />
         </div>

@@ -247,9 +247,10 @@ describe('Profile and settings tab', () => {
     const sent = serveClient()
     const user = userEvent.setup()
     renderApp(at('profile'), auth())
-    const save = await screen.findByRole('button', { name: 'Save' })
+    const save = await screen.findByRole('button', { name: 'Save changes' })
     expect(save).toBeDisabled()
     await user.click(await screen.findByRole('switch', { name: /Nutrition/ }))
+    expect(await screen.findByText('1 unsaved change')).toBeInTheDocument()
     expect(save).toBeEnabled()
     await user.click(save)
     await waitFor(() =>
@@ -270,6 +271,15 @@ describe('Profile and settings tab', () => {
     await waitFor(() =>
       expect(sent).toContainEqual({ method: 'PATCH', path: 'tags', body: { tagIds: ['t1', 't2'] } }),
     )
+  })
+
+  it('removes a tag straight from its chip', async () => {
+    mockMe(headCoach)
+    const sent = serveClient()
+    const user = userEvent.setup()
+    renderApp(at('profile'), auth())
+    await user.click(await screen.findByRole('button', { name: 'Remove tag VIP' }))
+    await waitFor(() => expect(sent).toContainEqual({ method: 'PATCH', path: 'tags', body: { tagIds: [] } }))
   })
 
   it('archives the client after asking, and says nothing is deleted', async () => {

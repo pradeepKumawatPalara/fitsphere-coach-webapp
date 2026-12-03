@@ -1,4 +1,5 @@
-import type { CalendarActivity, CalendarTraining } from '@/lib/api'
+import type { CalendarActivity, CalendarTraining, Plan } from '@/lib/api'
+import { planNoteOn, planOn, planWeek } from './plan-days'
 
 // Pure helpers for the client calendar (board "02a · Client calendar | 2"). Days are YYYY-MM-DD text in the
 // client's time zone, so no time zone maths happens here. Weeks run Monday to Sunday, as on the board.
@@ -60,7 +61,10 @@ export type WeekDay = {
   activities: CalendarActivity[]
   isToday: boolean
   isPast: boolean
+  /** A plan covers this day: the orange line under the day's header (D08.1). */
   inPlan: boolean
+  /** What the plan says for this weekday, for coaches only (D08.1). */
+  planNote: string | null
 }
 export type Week = {
   monday: Day
@@ -69,7 +73,10 @@ export type Week = {
   days: WeekDay[]
   /** "Fat loss block · week 3", or null when no day of the week belongs to a program. */
   program: string | null
+  /** "Plan · week 3": the week of the plan that covers the first planned day of this week (D08.1). */
   planTag: string | null
+  /** The plan behind the tag, so the tag can open it (D08.1). */
+  planId: string | null
   workouts: { total: number; done: number; missed: number }
   summary: string
   /** null when there is nothing to measure yet (no workouts, or a week still to come). */
@@ -83,8 +90,10 @@ export function buildWeeks(args: {
   today: Day
   activities: CalendarActivity[]
   trainings: CalendarTraining[]
+  /** The client's plans (D08.1); they draw the orange line, the plan tag and the day notes. */
+  plans?: Plan[]
 }): Week[] {
-  const { firstMonday, count, today, activities, trainings } = args
+  const { firstMonday, count, today, activities, trainings, plans = [] } = args
   const byDay = new Map<Day, CalendarActivity[]>()
   for (const a of activities) byDay.set(a.day, [...(byDay.get(a.day) ?? []), a])
   const training = new Map(trainings.map((t) => [t.id, t]))
@@ -95,12 +104,14 @@ export function buildWeeks(args: {
     const days: WeekDay[] = Array.from({ length: 7 }, (_, d) => {
       const day = addDays(monday, d)
       const items = byDay.get(day) ?? []
+      const plan = planOn(plans, day)
       return {
         day,
         activities: items,
         isToday: day === today,
         isPast: day < today,
-        inPlan: items.some((a) => a.trainingId !== null),
+        inPlan: plan !== null,
+        planNote: plan ? planNoteOn(plan, day) : null,
       }
     })
     const items = days.flatMap((d) => d.activities)
@@ -114,6 +125,8 @@ export function buildWeeks(args: {
     const inProgram = items.find((a) => a.trainingId !== null && training.has(a.trainingId))
     const running = inProgram?.trainingId ? training.get(inProgram.trainingId) : undefined
     const weekNo = running ? Math.floor(dayDiff(monday, mondayOf(running.startDate)) / 7) + 1 : null
+    const firstPlanned = days.find((d) => d.inPlan)
+    const weekPlan = firstPlanned ? planOn(plans, firstPlanned.day) : null
     const isCurrent = monday === thisMonday
     const isPastWeek = monday < thisMonday
 
@@ -139,7 +152,8 @@ export function buildWeeks(args: {
       isCurrent,
       days,
       program: running && weekNo ? `${running.programName} · week ${weekNo}` : null,
-      planTag: running && weekNo ? `Plan · week ${weekNo}` : null,
+      planTag: weekPlan && firstPlanned ? `Plan · week ${planWeek(weekPlan, firstPlanned.day)}` : null,
+      planId: weekPlan?.id ?? null,
       workouts: counts,
       summary,
       progress,

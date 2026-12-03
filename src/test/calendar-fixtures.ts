@@ -7,6 +7,7 @@ import type {
   Habit,
   HabitEntry,
   HabitsRange,
+  Plan,
 } from '@/lib/api'
 import { CLIENT_ID } from '@/test/client-fixtures'
 import { API } from '@/test/render-app'
@@ -18,6 +19,27 @@ import { server } from '@/test/server'
 export const ITEMS_URL = `${API}/v1/coach/clients/${CLIENT_ID}/calendar`
 export const OVERVIEW_URL = `${ITEMS_URL}/overview`
 export const HABITS_URL = `${API}/v1/coach/clients/${CLIENT_ID}/habits`
+export const PLANS_URL = `${API}/v1/coach/clients/${CLIENT_ID}/plans`
+
+/** A plan of the client (D08.1): 23 Nov to 20 Dec 2026, four weeks, current on the sample's today (27 Nov). */
+export const plan = (over: Partial<Plan> & { id: string }): Plan => ({
+  startDate: '2026-11-23',
+  endDate: '2026-12-20',
+  lengthValue: 4,
+  lengthUnit: 'weeks',
+  days: 28,
+  priorities: ['Single-arm push', 'Slow tempo on squats'],
+  dailyNotes: { mon: 'Tempo squats 3-1-1', fri: 'Walk 8,000 steps' },
+  status: 'current',
+  ...over,
+})
+
+/** Serves the plans API from a sample (all the client's plans, as the API does). */
+export function servePlans(plans: Plan[] = [], today = '2026-11-27') {
+  server.use(
+    http.get(PLANS_URL, () => HttpResponse.json({ today, timeZone: 'Asia/Kolkata', plans })),
+  )
+}
 
 export const habit = (over: Partial<Habit> & { id: string }): Habit => ({
   name: 'Water',
@@ -152,5 +174,6 @@ export function serveCalendarApi(calendar: ClientCalendar) {
     http.get(ITEMS_URL, () => HttpResponse.json({ items: toItems(calendar.activities) })),
   )
   serveHabits() // no habits unless a test serves some after this
+  servePlans() // no plans unless a test serves some after this
   return asked
 }

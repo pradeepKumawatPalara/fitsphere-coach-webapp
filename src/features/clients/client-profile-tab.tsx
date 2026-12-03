@@ -1,3 +1,4 @@
+import { Plus, X } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 
@@ -10,15 +11,16 @@ import { ArchiveClientDialog, RestoreClientDialog } from './archive-dialogs'
 import { ClientDetailsDrawer } from './client-details-drawer'
 import { DailyTargetsCard, PersonalDetailsCard, type DetailsSection } from './client-details-cards'
 import { ClientTagsDialog } from './client-tags-dialog'
-import { useClient } from './client-queries'
-import { Card, EditButton, Facts } from './profile-card-parts'
+import { useClient, useSetClientTags } from './client-queries'
+import { Card, Facts } from './profile-card-parts'
 import { dateText } from './profile-format'
 import { ServiceSwitches } from './service-switches'
 
-// "Profile and settings" tab of the client page (task D05.2, CW-ADR-035), laid out as the compact board "02i | 5":
-// three columns that fit one screen. Column 1 is Personal details & address and Coaching, column 2 the Daily targets and
-// the five coaching services, column 3 the tags and Archive or Restore. The first two cards read and change the client's
-// own profile and targets through the API (CW-ADR-045, Proposed): the ✎ on each opens a side drawer.
+// "Profile and settings" tab of the client page (task D05.2, CW-ADR-035), laid out as board "02h": a heading line, then two
+// columns of roomy cards. Left: Coaching, Personal details & address, Coaching services with its Save and Discard bar.
+// Right: Tags (chips you can remove), Daily targets, Last changes, Archive or Restore. Personal details and Daily targets
+// are not on the 02h board; they stay (CW-ADR-045, Proposed) so nothing already built is lost. Changing the coach or the
+// goal in the card, and the Last changes list, need API calls that do not exist yet: the card shows what the API gives.
 
 const KEYS: Array<keyof ClientServices> = ['training', 'nutrition', 'checkins', 'touchpoints', 'autonomy']
 
@@ -46,14 +48,20 @@ export function ClientProfileTab({ clientId }: { clientId: string }) {
   const { client } = query.data
   const archived = client.status === 'archived'
   const target = { id: clientId, name: client.name ?? 'this client' }
+  const firstName = target.name.split(' ')[0] ?? target.name
 
   return (
-    <div className="space-y-3.5">
-      <h2 className="m-0 text-xl font-extrabold tracking-tight">Profile and settings</h2>
-      <div className="grid grid-cols-[repeat(3,minmax(0,1fr))] items-start gap-3.5">
-        <div className="space-y-3.5">
-          {archived ? null : <PersonalDetailsCard clientId={clientId} name={target.name} onEdit={setEditingDetails} />}
-          <Card title="Coaching">
+    <div className="space-y-4">
+      <div>
+        <h2 className="m-0 text-[1.375rem] font-extrabold tracking-tight">Profile and settings</h2>
+        <p className="m-0 mt-0.5 text-[0.8125rem] text-muted-foreground">
+          Everything you can set for {firstName}. Changes reach their FitSphere app straight away.
+        </p>
+      </div>
+
+      <div className="grid grid-cols-[repeat(2,minmax(0,1fr))] items-start gap-4">
+        <div className="min-w-0 space-y-4">
+          <Card title="Coaching" description="Who looks after this client and what they are working towards.">
             <Facts
               rows={[
                 ['Coach', client.coach ? (client.coach.displayName ?? client.coach.email) : 'No coach yet'],
@@ -65,49 +73,36 @@ export function ClientProfileTab({ clientId }: { clientId: string }) {
               ]}
             />
           </Card>
+          {archived ? null : <PersonalDetailsCard clientId={clientId} name={target.name} onEdit={setEditingDetails} />}
+          <Card title="Coaching services" description="What you coach them on. Switching one off hides it in their app.">
+            {archived ? <p className="m-0 text-sm text-muted-foreground">Restore this client to change their services.</p> : <ServicesForm clientId={clientId} />}
+          </Card>
         </div>
 
-        <div className="space-y-3.5">
+        <div className="min-w-0 space-y-4">
+          <TagsCard tags={client.tags} clientId={clientId} onAdd={() => setEditingTags(true)} />
           {archived ? null : <DailyTargetsCard clientId={clientId} onEdit={setEditingDetails} />}
-          <Card title="Coaching services">
-            {archived ? <p className="text-sm text-muted-foreground">Restore this client to change their services.</p> : <ServicesForm clientId={clientId} />}
+          <Card title="Last changes" description="Who changed their setup, newest first.">
+            <p className="m-0 text-sm text-muted-foreground">No changes are listed yet.</p>
           </Card>
-        </div>
-
-        <div className="space-y-3.5">
           <Card
-            title="Tags"
-            action={<EditButton label="Edit tags" onClick={() => setEditingTags(true)} />}
+            title={archived ? 'Restore client' : 'Archive client'}
+            description={archived ? 'This client is archived.' : 'Takes them off your active list. Nothing is deleted and you can bring them back.'}
+            tone={archived ? undefined : 'danger'}
           >
-            {client.tags.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No tags on this client.</p>
-            ) : (
-              <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
-                {client.tags.map((tag) => (
-                  <li key={tag.id} className="inline-flex min-h-6 items-center rounded-full border border-primary bg-secondary px-2.5 text-xs font-bold text-accent-text">
-                    {tag.name}
-                  </li>
-                ))}
-              </ul>
-            )}
-            <p className="text-xs text-muted-foreground">Shared by your whole gym. They show in the client list and its filter.</p>
-          </Card>
-
-          <Card title={archived ? 'Restore client' : 'Archive client'} tone={archived ? undefined : 'danger'}>
-            <div className="flex items-center gap-3">
-              <p className="m-0 flex-1 text-xs text-muted-foreground">
-                {archived ? 'This client is archived.' : 'Takes this client off your active list. Nothing is deleted.'}
-              </p>
-              {archived ? (
-                <Button variant="action" size="sm" onClick={() => setRestoring(true)}>
+            {archived ? (
+              <div>
+                <Button variant="action" onClick={() => setRestoring(true)}>
                   Restore client
                 </Button>
-              ) : (
-                <Button variant="destructive" size="sm" onClick={() => setArchiving(true)}>
+              </div>
+            ) : (
+              <div>
+                <Button variant="outline" className="border-destructive text-destructive hover:text-destructive" onClick={() => setArchiving(true)}>
                   Archive client
                 </Button>
-              )}
-            </div>
+              </div>
+            )}
           </Card>
         </div>
       </div>
@@ -117,6 +112,50 @@ export function ClientProfileTab({ clientId }: { clientId: string }) {
       <ArchiveClientDialog client={archiving ? target : null} onClose={() => setArchiving(false)} />
       <RestoreClientDialog client={restoring ? target : null} coaches={coaches.data?.coaches ?? []} isHead={isHead} onClose={() => setRestoring(false)} />
     </div>
+  )
+}
+
+function TagsCard({ tags, clientId, onAdd }: { tags: Array<{ id: string; name: string }>; clientId: string; onAdd: () => void }) {
+  const save = useSetClientTags()
+
+  async function remove(id: string, name: string) {
+    try {
+      await save.mutateAsync({ clientUserId: clientId, tagIds: tags.filter((t) => t.id !== id).map((t) => t.id) })
+      toast.success(`Removed the tag ${name}`)
+    } catch (error) {
+      toast.error(error instanceof ApiRequestError && error.status === 404 ? 'This client is no longer yours to change.' : 'We could not remove the tag. Try again.')
+    }
+  }
+
+  return (
+    <Card title="Tags" description="Shared by your whole gym. They show in the client list and its filter.">
+      {tags.length === 0 ? (
+        <p className="m-0 text-sm text-muted-foreground">No tags on this client.</p>
+      ) : (
+        <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
+          {tags.map((tag) => (
+            <li key={tag.id} className="inline-flex min-h-7 items-center gap-1 rounded-full border border-primary bg-secondary py-1 pr-1.5 pl-2.5 text-xs font-bold text-accent-text">
+              {tag.name}
+              <button
+                type="button"
+                aria-label={`Remove tag ${tag.name}`}
+                disabled={save.isPending}
+                onClick={() => void remove(tag.id, tag.name)}
+                className="inline-flex size-[1.125rem] items-center justify-center rounded-full border-0 bg-transparent p-0 text-accent-text hover:bg-accent-text/10 disabled:opacity-50"
+              >
+                <X aria-hidden="true" className="size-3" strokeWidth={3} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div>
+        <Button variant="outline" aria-label="Edit tags" onClick={onAdd}>
+          <Plus aria-hidden="true" />
+          Add or edit tags
+        </Button>
+      </div>
+    </Card>
   )
 }
 
@@ -139,7 +178,8 @@ function ServicesForm({ clientId }: { clientId: string }) {
   const saved = services.data.services
   const value = draft ?? saved
   const changes = Object.fromEntries(KEYS.filter((k) => value[k] !== saved[k]).map((k) => [k, value[k]])) as Partial<ClientServices>
-  const changed = Object.keys(changes).length > 0
+  const count = Object.keys(changes).length
+  const changed = count > 0
 
   async function save() {
     try {
@@ -153,13 +193,17 @@ function ServicesForm({ clientId }: { clientId: string }) {
 
   return (
     <>
-      <ServiceSwitches value={value} onChange={setDraft} />
-      <div className="flex gap-2">
-        <Button variant="action" disabled={!changed || update.isPending} onClick={() => void save()}>
-          {update.isPending ? 'Saving…' : 'Save'}
-        </Button>
-        <Button variant="outline" disabled={!changed} onClick={() => setDraft(null)}>
+      <ServiceSwitches value={value} onChange={setDraft} hideLegend />
+      <div className="flex flex-wrap items-center gap-2.5 border-t border-border pt-3.5">
+        <span aria-hidden="true" className={changed ? 'size-2 rounded-full bg-action' : 'size-2 rounded-full bg-border'} />
+        <span role="status" className="min-w-0 flex-1 text-[0.8125rem] font-extrabold">
+          {changed ? `${count} unsaved ${count === 1 ? 'change' : 'changes'}` : 'No unsaved changes'}
+        </span>
+        <Button variant="ghost" disabled={!changed} onClick={() => setDraft(null)}>
           Discard
+        </Button>
+        <Button variant="action" disabled={!changed || update.isPending} onClick={() => void save()}>
+          {update.isPending ? 'Saving…' : 'Save changes'}
         </Button>
       </div>
     </>

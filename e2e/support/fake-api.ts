@@ -1052,6 +1052,9 @@ export class FakeApi {
         const to = url.searchParams.get('to') ?? AS_OF
         return { json: { from, to, today: AS_OF, timeZone: 'Asia/Kolkata', habits: [], entries: [] } }
       }
+      // plans (D08.1): the stand-in has none, so the calendar shows no orange line and no plan band
+      const plans = /^\/v1\/coach\/clients\/([^/]+)\/plans$/.exec(path)
+      if (plans?.[1] && method === 'GET') return { json: { today: AS_OF, timeZone: 'Asia/Kolkata', plans: [] } }
       const detail = /^\/v1\/coach\/clients\/([^/]+)$/.exec(path)
       const known = detail?.[1] ? this.clients.find((c) => c.userId === detail[1]) : undefined
       if (known) return { json: { client: known, services: this.services.get(known.userId) } }

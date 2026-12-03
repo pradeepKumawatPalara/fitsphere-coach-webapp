@@ -13,8 +13,11 @@ import { useCalendarWindow } from './calendar-queries'
 import { HabitDrawer } from './habit-drawer'
 import { HabitResultsDrawer } from './habit-results-drawer'
 import { HabitsContext } from './habits-context'
+import { PlansContext } from './plans-context'
+import { PlansDrawerView } from './plans-drawer'
 import { useCalendarActionsState, type ResultsControl } from './use-calendar-actions'
 import { useHabitsState } from './use-habits-state'
+import { usePlansState } from './use-plans-state'
 import { SelectionBar } from './selection-bar'
 import { WeekSection } from './week-section'
 import { WorkoutDrawer } from './workout-drawer'
@@ -55,11 +58,16 @@ export function ClientCalendar({
   clientId,
   openWorkoutId = null,
   onOpenWorkoutChange,
+  openPlan = null,
+  onOpenPlanChange,
 }: {
   clientId: string
   /** The workout whose results drawer is open (the `?workout=` of the address); the screen keeps it there so a link opens it. */
   openWorkoutId?: string | null
   onOpenWorkoutChange?: (id: string | null) => void
+  /** The plan drawer (the `?plan=` of the address): "new" for Add plan, a plan's id to change it. The sidebar's Add plan sets it. */
+  openPlan?: string | null
+  onOpenPlanChange?: (plan: string | null) => void
 }) {
   const cal = useCalendarWindow(clientId)
   const [localWorkoutId, setLocalWorkoutId] = useState<string | null>(null)
@@ -69,14 +77,23 @@ export function ClientCalendar({
   const actions = useCalendarActionsState(clientId, results)
   const { status, today, firstMonday, weekCount, activities, trainings, loadOlder, loadNewer, reach } = cal
   const habits = useHabitsState(clientId, firstMonday, weekCount)
+  // plans draw the orange line, the plan tag and the day notes; the drawer follows the address (D08.1)
+  const [localPlan, setLocalPlan] = useState<string | null>(null)
+  const plans = usePlansState(
+    clientId,
+    onOpenPlanChange ? { param: openPlan, set: onOpenPlanChange } : { param: localPlan, set: setLocalPlan },
+  )
   // board 02c: the search icon of the toolbar opens the history search with an empty box (task D07.4)
   const [searchingHistory, setSearchingHistory] = useState(false)
   const settings = useSettings()
   const client = useClient(clientId)
 
   const weeks = useMemo(
-    () => (today ? buildWeeks({ firstMonday, count: weekCount, today, activities, trainings }) : []),
-    [today, firstMonday, weekCount, activities, trainings],
+    () =>
+      today
+        ? buildWeeks({ firstMonday, count: weekCount, today, activities, trainings, plans: plans.plans })
+        : [],
+    [today, firstMonday, weekCount, activities, trainings, plans.plans],
   )
 
   const scroller = useRef<HTMLDivElement>(null)
@@ -158,136 +175,161 @@ export function ClientCalendar({
   return (
     <CalendarActionsContext.Provider value={actions}>
       <HabitsContext.Provider value={habits}>
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="flex items-center gap-1.5">
-              <Button
-                variant="outline"
-                size="icon"
-                aria-label="Previous week"
-                onClick={() => goTo(addDays(shown, -7))}
-              >
-                <ChevronLeft aria-hidden="true" />
-              </Button>
-              <b className="min-w-[10.5rem] text-center text-xl" aria-live="polite">
-                {shownWeek?.range}
-              </b>
-              <Button
-                variant="outline"
-                size="icon"
-                aria-label="Next week"
-                onClick={() => goTo(addDays(shown, 7))}
-              >
-                <ChevronRight aria-hidden="true" />
-              </Button>
-              <Button variant="outline" disabled={!thisMonday} onClick={() => thisMonday && goTo(thisMonday)}>
-                Today
-              </Button>
-            </div>
-            <div className="ml-auto flex flex-wrap items-center gap-2.5">
-              {actions.selecting ? <SelectionBar activities={activities} today={today ?? shown} /> : null}
-              <Button variant="outline" size="icon" aria-label="Search exercise history" onClick={() => setSearchingHistory(true)}>
-                <Search aria-hidden="true" />
-              </Button>
-              <Button
-                variant={actions.selecting ? 'default' : 'outline'}
-                aria-pressed={actions.selecting}
-                onClick={() => actions.setSelecting(!actions.selecting)}
-              >
-                <ListChecks aria-hidden="true" />
-                {actions.selecting ? 'Done' : 'Select'}
-              </Button>
-            </div>
-          </div>
-
-          <div className="relative">
-            {cal.older === 'loading' ? <Toast className="top-14">Loading earlier weeks…</Toast> : null}
-            {cal.newer === 'loading' ? <Toast className="bottom-4">Loading upcoming weeks…</Toast> : null}
-            <div
-              ref={scroller}
-              onScroll={onScroll}
-              tabIndex={0}
-              aria-label="Training calendar, scroll for earlier and upcoming weeks"
-              role="region"
-              className="relative h-[44rem] overflow-auto overscroll-contain rounded-[1.375rem] border border-border bg-card focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-            >
-              <div className="relative min-w-[65rem] px-3.5 pb-4">
-                <div
-                  aria-hidden="true"
-                  className="sticky top-0 z-[5] grid h-10 grid-cols-7 items-center gap-2.5 border-b border-border bg-card"
+        <PlansContext.Provider value={plans}>
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex items-center gap-1.5">
+                <Button
+                  variant="outline"
+                  size="icon"
+                  aria-label="Previous week"
+                  onClick={() => goTo(addDays(shown, -7))}
                 >
-                  {WEEKDAYS.map((d) => (
-                    <span
-                      key={d}
-                      className="pl-1.5 text-[0.6875rem] font-extrabold tracking-[0.075rem] text-muted-foreground"
-                    >
-                      {d}
-                    </span>
-                  ))}
-                </div>
-                {weeks.map((w) => (
-                  <WeekSection key={w.monday} week={w} />
-                ))}
+                  <ChevronLeft aria-hidden="true" />
+                </Button>
+                <b className="min-w-[10.5rem] text-center text-xl" aria-live="polite">
+                  {shownWeek?.range}
+                </b>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  aria-label="Next week"
+                  onClick={() => goTo(addDays(shown, 7))}
+                >
+                  <ChevronRight aria-hidden="true" />
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={!thisMonday}
+                  onClick={() => thisMonday && goTo(thisMonday)}
+                >
+                  Today
+                </Button>
+              </div>
+              <div className="ml-auto flex flex-wrap items-center gap-2.5">
+                {actions.selecting ? <SelectionBar activities={activities} today={today ?? shown} /> : null}
+                <Button
+                  variant="outline"
+                  size="icon"
+                  aria-label="Search exercise history"
+                  onClick={() => setSearchingHistory(true)}
+                >
+                  <Search aria-hidden="true" />
+                </Button>
+                <Button
+                  variant={actions.selecting ? 'default' : 'outline'}
+                  aria-pressed={actions.selecting}
+                  onClick={() => actions.setSelecting(!actions.selecting)}
+                >
+                  <ListChecks aria-hidden="true" />
+                  {actions.selecting ? 'Done' : 'Select'}
+                </Button>
               </div>
             </div>
-          </div>
 
-          {edgeError ? (
-            <div
-              role="alert"
-              className="flex flex-wrap items-center gap-3 rounded-2xl border border-destructive/40 bg-card px-4 py-3 text-sm"
-            >
-              <span className="font-bold text-destructive">We could not load more weeks.</span>
-              <Button variant="outline" size="sm" onClick={cal.retry}>
-                Retry
-              </Button>
+            <div className="relative">
+              {cal.older === 'loading' ? <Toast className="top-14">Loading earlier weeks…</Toast> : null}
+              {cal.newer === 'loading' ? <Toast className="bottom-4">Loading upcoming weeks…</Toast> : null}
+              <div
+                ref={scroller}
+                onScroll={onScroll}
+                tabIndex={0}
+                aria-label="Training calendar, scroll for earlier and upcoming weeks"
+                role="region"
+                className="relative h-[44rem] overflow-auto overscroll-contain rounded-[1.375rem] border border-border bg-card focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+              >
+                <div className="relative min-w-[65rem] px-3.5 pb-4">
+                  <div
+                    aria-hidden="true"
+                    className="sticky top-0 z-[5] grid h-10 grid-cols-7 items-center gap-2.5 border-b border-border bg-card"
+                  >
+                    {WEEKDAYS.map((d) => (
+                      <span
+                        key={d}
+                        className="pl-1.5 text-[0.6875rem] font-extrabold tracking-[0.075rem] text-muted-foreground"
+                      >
+                        {d}
+                      </span>
+                    ))}
+                  </div>
+                  {weeks.map((w) => (
+                    <WeekSection key={w.monday} week={w} />
+                  ))}
+                </div>
+              </div>
             </div>
-          ) : null}
 
-          {habits.loadFailed ? (
-            <div
-              role="alert"
-              className="flex flex-wrap items-center gap-3 rounded-2xl border border-destructive/40 bg-card px-4 py-3 text-sm"
-            >
-              <span className="font-bold text-destructive">We could not load the habits.</span>
-              <Button variant="outline" size="sm" onClick={habits.retry}>
-                Retry
-              </Button>
+            {edgeError ? (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center gap-3 rounded-2xl border border-destructive/40 bg-card px-4 py-3 text-sm"
+              >
+                <span className="font-bold text-destructive">We could not load more weeks.</span>
+                <Button variant="outline" size="sm" onClick={cal.retry}>
+                  Retry
+                </Button>
+              </div>
+            ) : null}
+
+            {plans.loadFailed ? (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center gap-3 rounded-2xl border border-destructive/40 bg-card px-4 py-3 text-sm"
+              >
+                <span className="font-bold text-destructive">We could not load the plans.</span>
+                <Button variant="outline" size="sm" onClick={plans.retry}>
+                  Retry
+                </Button>
+              </div>
+            ) : null}
+
+            {habits.loadFailed ? (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center gap-3 rounded-2xl border border-destructive/40 bg-card px-4 py-3 text-sm"
+              >
+                <span className="font-bold text-destructive">We could not load the habits.</span>
+                <Button variant="outline" size="sm" onClick={habits.retry}>
+                  Retry
+                </Button>
+              </div>
+            ) : null}
+
+            <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+              <span className="inline-flex h-6 items-center rounded-full bg-success-soft px-2 font-extrabold text-success">
+                ✓ Done
+              </span>
+              <span className="inline-flex h-6 items-center rounded-full bg-danger-soft px-2 font-extrabold text-danger-text">
+                ✗ Missed
+              </span>
+              <span className="inline-flex h-6 items-center rounded-full bg-accent px-2 font-extrabold text-accent-foreground">
+                Due today
+              </span>
+              <span className="inline-flex h-6 items-center rounded-full bg-field px-2 font-extrabold">
+                Planned
+              </span>
+              <span>
+                Scroll up for earlier weeks, down for upcoming ones. Letters set the order; B1 and B2 with the
+                link icon are a superset. The tag next to a date shows the coach&apos;s plan for that day.
+                Only coaches see it.
+              </span>
             </div>
-          ) : null}
-
-          <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-            <span className="inline-flex h-6 items-center rounded-full bg-success-soft px-2 font-extrabold text-success">
-              ✓ Done
-            </span>
-            <span className="inline-flex h-6 items-center rounded-full bg-danger-soft px-2 font-extrabold text-danger-text">
-              ✗ Missed
-            </span>
-            <span className="inline-flex h-6 items-center rounded-full bg-accent px-2 font-extrabold text-accent-foreground">
-              Due today
-            </span>
-            <span className="inline-flex h-6 items-center rounded-full bg-field px-2 font-extrabold">
-              Planned
-            </span>
-            <span>
-              Scroll up for earlier weeks, down for upcoming ones. Letters set the order; B1 and B2 with the
-              link icon are a superset.
-            </span>
           </div>
-        </div>
-        <WorkoutDrawer clientId={clientId} trainings={trainings} />
-        <WorkoutResultsDrawer clientId={clientId} activities={activities} trainings={trainings} />
-        <HabitDrawer />
-        <HabitResultsDrawer />
-        {searchingHistory ? (
-          <ExerciseHistoryDialog
-            clientId={clientId}
-            clientName={client.data?.client.name ?? 'The client'}
-            unit={settings.data?.weightUnit ?? 'kg'}
-            initialQuery=""
-            onClose={() => setSearchingHistory(false)}
-          />
-        ) : null}
+          <WorkoutDrawer clientId={clientId} trainings={trainings} />
+          <WorkoutResultsDrawer clientId={clientId} activities={activities} trainings={trainings} />
+          <HabitDrawer />
+          <HabitResultsDrawer />
+          <PlansDrawerView clientId={clientId} />
+          {searchingHistory ? (
+            <ExerciseHistoryDialog
+              clientId={clientId}
+              clientName={client.data?.client.name ?? 'The client'}
+              unit={settings.data?.weightUnit ?? 'kg'}
+              initialQuery=""
+              onClose={() => setSearchingHistory(false)}
+            />
+          ) : null}
+        </PlansContext.Provider>
       </HabitsContext.Provider>
     </CalendarActionsContext.Provider>
   )

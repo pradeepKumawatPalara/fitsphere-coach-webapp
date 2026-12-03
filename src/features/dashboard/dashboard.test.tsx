@@ -99,7 +99,7 @@ function mockDashboard(clients: AlertClient[] = [AISHA_ROW, DEV, MEERA], overvie
       snoozed.delete(String(params.id))
       return HttpResponse.json({ ok: true })
     }),
-    // the "No touchpoint yet this week" card (D09.3) still reads the Clients list
+    // the "Touchpoints for this week" card (D09.3) reads the Clients list
     http.get(`${API}/v1/coach/clients`, () => {
       const dev: ClientListItem = { ...DEV, needs: ['no_touchpoint'] }
       return HttpResponse.json({ total: 1, clients: [dev] })
@@ -213,7 +213,7 @@ describe('needs attention', () => {
     expect(within(card).getByRole('button', { name: 'All 3', pressed: true })).toBeInTheDocument()
   })
 
-  it('opens a client in place, with a way to their calendar and profile', async () => {
+  it('opens a client in place, with a way to their profile; the calendar is the row icon only', async () => {
     mockMe(headCoach)
     mockDashboard()
     renderApp('/dashboard', signedIn())
@@ -222,7 +222,9 @@ describe('needs attention', () => {
     await userEvent.setup().click(aisha)
     expect(aisha).toHaveAttribute('aria-expanded', 'true')
     expect(within(needsCard()).getByText('60%')).toBeInTheDocument()
-    expect(within(needsCard()).getByRole('link', { name: 'Open calendar' })).toHaveAttribute('href', '/clients/c0/calendar')
+    // "Open calendar" in the opened row was removed (Dashboard owner, 3 Dec 2026): the row's calendar icon does that
+    expect(within(needsCard()).queryByRole('link', { name: 'Open calendar' })).not.toBeInTheDocument()
+    expect(within(needsCard()).getByRole('link', { name: 'Open calendar of Aisha' })).toHaveAttribute('href', '/clients/c0/calendar')
     expect(within(needsCard()).getByRole('link', { name: 'Open profile' })).toHaveAttribute('href', '/clients/c0/profile')
   })
 
@@ -415,9 +417,20 @@ describe('the rest of the page', () => {
     mockMe(headCoach)
     mockDashboard()
     renderApp('/dashboard', signedIn())
-    const card = await screen.findByRole('region', { name: /^No touchpoint yet this week · 1$/ })
+    const card = await screen.findByRole('region', { name: /^Touchpoints for this week · 1$/ })
     expect(within(card).getByText('Dev Patel')).toBeInTheDocument()
+    expect(within(card).getByText(/These clients still need a touchpoint this week\./)).toBeInTheDocument()
     expect(within(card).getByRole('link', { name: "Open Dev Patel's calendar" })).toHaveAttribute('href', '/clients/c1/calendar')
+  })
+
+  it('keeps the title "Touchpoints for this week" when everyone has had one, and says so (Dashboard owner, 3 Dec 2026)', async () => {
+    mockMe(headCoach)
+    mockDashboard()
+    server.use(http.get(`${API}/v1/coach/clients`, () => HttpResponse.json({ total: 0, clients: [] })))
+    renderApp('/dashboard', signedIn())
+    const card = await screen.findByRole('region', { name: 'Touchpoints for this week' })
+    expect(await within(card).findByText('Every client has had a touchpoint this week.')).toBeInTheDocument()
+    expect(within(card).queryByText(/still need a touchpoint/)).not.toBeInTheDocument()
   })
 
   it('keeps the to-do and live feed in place until they have data', async () => {
@@ -434,7 +447,7 @@ describe('the rest of the page', () => {
     const asked = mockDashboard()
     renderApp('/dashboard', signedIn())
     const user = userEvent.setup()
-    const card = await screen.findByRole('region', { name: /^No touchpoint yet this week/ })
+    const card = await screen.findByRole('region', { name: /^Touchpoints for this week/ })
     expect(await within(card).findByText('Goal: 1 a week per client')).toBeInTheDocument()
 
     await user.click(within(card).getByRole('button', { name: 'Touchpoint settings' }))
@@ -447,7 +460,7 @@ describe('the rest of the page', () => {
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(asked.gymSettings).toEqual([{ touchpointWeeklyGoal: 2, weekResetDay: 0 }])
-    expect(await within(screen.getByRole('region', { name: /^No touchpoint yet this week/ })).findByText('Goal: 2 a week per client')).toBeInTheDocument()
+    expect(await within(screen.getByRole('region', { name: /^Touchpoints for this week/ })).findByText('Goal: 2 a week per client')).toBeInTheDocument()
     // the touchpoints tile is asked for again, so it counts against the new goal
     await waitFor(() => expect(asked.overview.length).toBeGreaterThan(1))
   })
@@ -457,7 +470,7 @@ describe('the rest of the page', () => {
     const asked = mockDashboard()
     renderApp('/dashboard', signedIn())
     const user = userEvent.setup()
-    const card = await screen.findByRole('region', { name: /^No touchpoint yet this week/ })
+    const card = await screen.findByRole('region', { name: /^Touchpoints for this week/ })
     await user.click(await within(card).findByRole('button', { name: 'Touchpoint settings' }))
     const dialog = await screen.findByRole('dialog', { name: 'Touchpoint settings' })
     await user.clear(within(dialog).getByLabelText('Weekly touchpoints per client'))
@@ -472,9 +485,33 @@ describe('the rest of the page', () => {
     mockMe(coach)
     mockDashboard()
     renderApp('/dashboard', signedIn())
-    const card = await screen.findByRole('region', { name: /^No touchpoint yet this week/ })
+    const card = await screen.findByRole('region', { name: /^Touchpoints for this week/ })
     expect(await within(card).findByText('Goal: 1 a week per client')).toBeInTheDocument()
     expect(within(card).queryByRole('button', { name: 'Touchpoint settings' })).not.toBeInTheDocument()
+  })
+
+  it('says on each row when any coach last touched that client, or that nobody has (AC-DSH-21)', async () => {
+    mockMe(headCoach)
+    mockDashboard()
+    const nineDaysAgo = new Date(Date.now() - 9 * 86_400_000).toISOString()
+    server.use(
+      http.get(`${API}/v1/coach/clients`, () =>
+        HttpResponse.json({
+          total: 2,
+          clients: [
+            { ...DEV, needs: ['no_touchpoint'], lastContactAt: nineDaysAgo },
+            { ...MEERA, needs: ['no_touchpoint'], lastContactAt: null },
+          ],
+        }),
+      ),
+    )
+    renderApp('/dashboard', signedIn())
+    const card = await screen.findByRole('region', { name: /^Touchpoints for this week · 2$/ })
+    const rows = within(card).getAllByRole('listitem')
+    expect(within(rows[0] as HTMLElement).getByText(/Last contact 9 days ago/)).toBeInTheDocument()
+    expect(within(rows[1] as HTMLElement).getByText(/No contact yet/)).toBeInTheDocument()
+    // still no Message button: chat is not in the MVP (CW-D-19)
+    expect(within(card).queryByRole('button', { name: /message/i })).not.toBeInTheDocument()
   })
 
   it('lists clients without a touchpoint in a scrolling list that loads more at its bottom (D09.3 5.6)', async () => {
@@ -493,7 +530,7 @@ describe('the rest of the page', () => {
     )
     renderApp('/dashboard', signedIn())
     const user = userEvent.setup()
-    const card = await screen.findByRole('region', { name: /^No touchpoint yet this week · 12$/ })
+    const card = await screen.findByRole('region', { name: /^Touchpoints for this week · 12$/ })
     const list = await within(card).findByRole('list', { name: 'Clients without a touchpoint this week' })
     expect(within(list).getAllByRole('listitem')).toHaveLength(10)
     // jsdom cannot watch the scroll, so the fallback button stands in for reaching the bottom of the list

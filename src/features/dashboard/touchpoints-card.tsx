@@ -7,7 +7,9 @@ import { Button } from '@/components/ui/button'
 import { UserAvatar } from '@/components/user-avatar'
 import { useClients } from '@/features/app/queries'
 import { toneFor } from '@/lib/avatar-tone'
+import { FROM_DASHBOARD } from '@/lib/router-history'
 import { AutoLoadMore } from './auto-load-more'
+import { lastContactText } from './last-contact'
 import { TOUCHPOINT_PAGE_SIZE, isActiveClient, type DashboardScope } from './needs'
 import { TouchpointSettingsDialog } from './touchpoint-settings-dialog'
 import { useGymSettings } from './use-gym-settings'
@@ -16,10 +18,12 @@ import { useGymSettings } from './use-gym-settings'
 const goalLine = (goal: number) => (goal === 0 ? 'No weekly goal' : `Goal: ${goal} a week per client`)
 
 /**
- * "No touchpoint yet this week": clients nobody has commented on, reacted to or planned for this week. Under the
- * heading, the gym's weekly goal; the head coach changes it from the settings button (D09.3 slice S2).
+ * "Touchpoints for this week": the clients nobody has commented on, reacted to or planned for this week. Under the
+ * heading, the gym's weekly goal; the head coach changes it from the settings button (D09.3 slice S2). Each row says
+ * when any coach last touched that client ("Last contact 9 days ago"), from the Clients list's `lastContactAt`.
  */
-export function TouchpointsCard({ scope, isHead }: { scope: DashboardScope; isHead: boolean }) {
+export function TouchpointsCard({ scope, isHead, timeZone }: { scope: DashboardScope; isHead: boolean; timeZone: string }) {
+  const now = new Date()
   const list = useClients(
     { search: scope.search, status: 'active', coaches: scope.coaches, tags: [], needs: ['no_touchpoint'], sort: 'urgent' },
     TOUCHPOINT_PAGE_SIZE,
@@ -33,8 +37,10 @@ export function TouchpointsCard({ scope, isHead }: { scope: DashboardScope; isHe
   return (
     <section aria-labelledby="touchpoints-heading" className="rounded-[1.375rem] border border-border bg-card p-5">
       <div className="flex flex-wrap items-center gap-2.5">
+        {/* Renamed from "No touchpoint yet this week" (Dashboard owner, 3 Dec 2026): one title, with the number of
+            clients still to reach; the line below says what the list means. */}
         <h2 id="touchpoints-heading" className="flex-1 text-lg font-extrabold">
-          No touchpoint yet this week{total !== undefined ? ` · ${total}` : ''}
+          Touchpoints for this week{total ? ` · ${total}` : ''}
         </h2>
         {isHead && settings.data ? (
           <Button variant="ghost" size="icon-sm" className="rounded-xl text-muted-foreground" aria-label="Touchpoint settings" onClick={() => setEditing(true)}>
@@ -43,7 +49,9 @@ export function TouchpointsCard({ scope, isHead }: { scope: DashboardScope; isHe
         ) : null}
       </div>
       {settings.data ? <p className="mt-1 text-[0.8125rem] font-bold">{goalLine(settings.data.touchpointWeeklyGoal)}</p> : null}
-      <p className="mt-1 mb-1.5 text-[0.8125rem] text-muted-foreground">A comment, a reaction or a change to their calendar counts.</p>
+      <p className="mt-1 mb-1.5 text-[0.8125rem] text-muted-foreground">
+        {rows.length > 0 ? 'These clients still need a touchpoint this week. ' : ''}A comment, a reaction or a change to their calendar counts.
+      </p>
       {settings.data ? <TouchpointSettingsDialog open={editing} settings={settings.data} onClose={() => setEditing(false)} /> : null}
 
       {list.isPending ? (
@@ -68,9 +76,13 @@ export function TouchpointsCard({ scope, isHead }: { scope: DashboardScope; isHe
               <li key={client.userId} className="flex items-center gap-2.5 border-t border-border py-2.5 first:border-t-0">
                 <UserAvatar name={name} tone={toneFor(client.userId)} className="size-[2.125rem] text-xs" />
                 <b className="min-w-0 truncate text-sm">{name}</b>
-                <span className="flex-1 text-xs text-muted-foreground">{tp ? `${tp.thisWeek} of ${tp.goal} this week` : ''}</span>
+                <span className="flex-1 text-xs text-muted-foreground">
+                  {[lastContactText(client.lastContactAt, now, timeZone), tp ? `${tp.thisWeek} of ${tp.goal} this week` : null]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </span>
                 <Button asChild variant="outline" className="h-9 rounded-xl px-3 text-[0.8125rem] font-extrabold">
-                  <Link to="/clients/$clientId/calendar" params={{ clientId: client.userId }} aria-label={`Open ${name}'s calendar`}>
+                  <Link to="/clients/$clientId/calendar" params={{ clientId: client.userId }} state={FROM_DASHBOARD} aria-label={`Open ${name}'s calendar`}>
                     Open calendar
                   </Link>
                 </Button>

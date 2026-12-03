@@ -5,10 +5,13 @@ import { ChevronDown } from 'lucide-react'
 
 import { ErrorState, LoadingState } from '@/components/page-states'
 import { Button } from '@/components/ui/button'
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { useConversation } from '@/features/calendar/conversation-queries'
 import { WorkoutConversation } from '@/features/calendar/workout-conversation'
 import type { FeedItem, FeedMeal, FeedType, FeedWorkout } from '@/lib/api'
+import { FROM_DASHBOARD } from '@/lib/router-history'
 import { cn } from '@/lib/utils'
-import { dayIn } from './alerts'
+import { dayIn, shortDate } from './alerts'
 import { AutoLoadMore } from './auto-load-more'
 import { duration, feedTime, fmt, mealHeadline, mealSummary, workoutHeadline } from './feed'
 import type { DashboardScope } from './needs'
@@ -17,9 +20,10 @@ import { useFeed } from './use-feed'
 // The Live feed of the design's right column (Main2, "Live feed collapsed headlines"; D09.3 slice S3, spec 5.3).
 // Each item is a one-line headline; clicking it opens the details. Workouts the client finished and meals they logged;
 // the Type filter picks one or both. Meals take no reactions (Dashboard owner, 2 Dec 2026). An opened workout reuses
-// the Clients tab, never a copy of it: its reactions and comments are the calendar's own WorkoutConversation (D07.2;
-// a reaction or a client-visible comment is a touchpoint), and "See sets and notes" opens the calendar's results drawer
-// for that workout through its deep link `?workout=<id>` (D07.1).
+// the Clients tab, never a copy of it: a one-line summary of its reactions and comments, "React and comment", which opens
+// the calendar's own WorkoutConversation (D07.2) in a side panel at the width it was made for (Dashboard owner, 3 Dec
+// 2026: no squeezing it into the narrow column, no sideways scrolling), and "See sets and notes", which opens the
+// calendar's results drawer through its deep link `?workout=<id>` (D07.1). A reaction or client comment is a touchpoint.
 
 const TYPES: ReadonlyArray<{ value: FeedType; label: string }> = [
   { value: 'all', label: 'Everything' },
@@ -34,7 +38,7 @@ const EMPTY: Record<FeedType, string> = {
 
 /**
  * A reaction or comment given in the feed is a touchpoint, so the Dashboard's touchpoint numbers (the tile and the
- * "No touchpoint yet this week" card) are asked for again. The Clients tab's conversation code updates only its own
+ * "Touchpoints for this week" card) are asked for again. The Clients tab's conversation code updates only its own
  * thread, so this watches that thread's data change after its first load, without changing that code.
  */
 function useRefreshTouchpointsOnConversation() {
@@ -62,6 +66,7 @@ export function LiveFeedCard({ scope, timeZone }: { scope: DashboardScope; timeZ
   const now = new Date()
   const today = dayIn(now, timeZone)
   const toggle = (id: string) => setOpen((o) => (o.includes(id) ? o.filter((x) => x !== id) : [...o, id]))
+  const [talking, setTalking] = useState<FeedWorkout | null>(null)
 
   return (
     <section aria-labelledby="live-feed-heading" className="rounded-[1.375rem] border border-border bg-card p-5">
@@ -99,7 +104,7 @@ export function LiveFeedCard({ scope, timeZone }: { scope: DashboardScope; timeZ
           </div>
         ) : (
           // with items: a fixed height on every screen, scrolling inside and loading more at the bottom (5.6)
-          <div ref={scroller} className="h-[24rem] overflow-y-auto pr-1">
+          <div ref={scroller} className="h-[24rem] overflow-x-hidden overflow-y-auto pr-1">
             <ul aria-label="Recent activity">
               {items.map((item) => (
                 <FeedRow
@@ -109,6 +114,7 @@ export function LiveFeedCard({ scope, timeZone }: { scope: DashboardScope; timeZ
                   onToggle={() => toggle(item.id)}
                   time={feedTime(item.at, now, timeZone)}
                   today={today}
+                  onTalk={setTalking}
                 />
               ))}
             </ul>
@@ -122,13 +128,14 @@ export function LiveFeedCard({ scope, timeZone }: { scope: DashboardScope; timeZ
           </div>
         )}
       </div>
+      <ConversationPanel workout={talking} onClose={() => setTalking(null)} />
     </section>
   )
 }
 
-type RowProps = { item: FeedItem; open: boolean; onToggle: () => void; time: string; today: string }
+type RowProps = { item: FeedItem; open: boolean; onToggle: () => void; time: string; today: string; onTalk: (w: FeedWorkout) => void }
 
-function FeedRow({ item, open, onToggle, time, today }: RowProps) {
+function FeedRow({ item, open, onToggle, time, today, onTalk }: RowProps) {
   const headline = item.kind === 'workout' ? workoutHeadline(item) : mealHeadline(item)
   return (
     <li className="border-t border-border py-3 first:border-t-0">
@@ -146,7 +153,7 @@ function FeedRow({ item, open, onToggle, time, today }: RowProps) {
         </span>
         <ChevronDown aria-hidden="true" className={cn('mt-1 size-4 flex-none text-muted-foreground transition-transform', open && 'rotate-180')} />
       </button>
-      {open ? item.kind === 'workout' ? <WorkoutDetails workout={item} /> : <MealDetails meal={item} today={today} /> : null}
+      {open ? item.kind === 'workout' ? <WorkoutDetails workout={item} onTalk={() => onTalk(item)} /> : <MealDetails meal={item} today={today} /> : null}
     </li>
   )
 }
@@ -167,28 +174,65 @@ function MealDetails({ meal, today }: { meal: FeedMeal; today: string }) {
   )
 }
 
-function WorkoutDetails({ workout }: { workout: FeedWorkout }) {
+/** "2 reactions · 3 comments", from the Clients tab's own conversation data (read only). */
+function ConversationSummary({ workout }: { workout: FeedWorkout }) {
+  const thread = useConversation(workout.client.userId, workout.activityId)
+  if (!thread.data) return null
+  const reactions = thread.data.reactions.reduce((sum, r) => sum + r.count, 0)
+  const comments = thread.data.comments.length
+  const words = [
+    reactions ? `${reactions} ${reactions === 1 ? 'reaction' : 'reactions'}` : null,
+    comments ? `${comments} ${comments === 1 ? 'comment' : 'comments'}` : null,
+  ].filter(Boolean)
+  return <p className="text-[0.8125rem] text-muted-foreground">{words.length > 0 ? words.join(' · ') : 'No reactions or comments yet'}</p>
+}
+
+function WorkoutDetails({ workout, onTalk }: { workout: FeedWorkout; onTalk: () => void }) {
   const took = duration(workout.durationSeconds)
   const name = workout.client.name ?? 'the client'
+  const title = workout.title ?? 'this workout'
   return (
     <div className="mt-2 space-y-2">
+      {took ? <p className="text-[0.8125rem] text-muted-foreground">Workout timer: {took}</p> : null}
+      <ConversationSummary workout={workout} />
       <div className="flex flex-wrap items-center gap-3">
-        {took ? <p className="text-[0.8125rem] text-muted-foreground">Workout timer: {took}</p> : null}
+        <Button variant="outline" className="h-9 rounded-xl px-3 text-[0.8125rem] font-extrabold" aria-label={`React and comment on ${name}'s ${title}`} onClick={onTalk}>
+          React and comment
+        </Button>
         <Link
           to="/clients/$clientId/calendar"
           params={{ clientId: workout.client.userId }}
           search={{ workout: workout.activityId }}
-          aria-label={`See ${name}'s sets and notes for ${workout.title ?? 'this workout'}`}
+          state={FROM_DASHBOARD}
+          aria-label={`See ${name}'s sets and notes for ${title}`}
           className="rounded-md text-[0.8125rem] font-bold text-accent-text hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
         >
           See sets and notes
         </Link>
       </div>
-      {/* The Clients tab's own conversation, laid out for its drawer: here it sits flush in the feed row, and its
-          composer stays in the row rather than sticking to the bottom of the scrolling feed. */}
-      <div className="rounded-2xl bg-field/60 py-2 [&>*]:px-3! [&>div]:static! [&>div]:bg-transparent!">
-        <WorkoutConversation clientId={workout.client.userId} id={workout.activityId} clientName={workout.client.name ?? 'the client'} />
-      </div>
     </div>
+  )
+}
+
+/** The Clients tab's conversation of one workout, in a side panel over the Dashboard (as the calendar shows it). */
+function ConversationPanel({ workout, onClose }: { workout: FeedWorkout | null; onClose: () => void }) {
+  return (
+    <Sheet open={workout !== null} onOpenChange={(o) => !o && onClose()}>
+      <SheetContent side="right" className="w-full gap-0 overflow-y-auto p-0 sm:max-w-[38.75rem] data-[side=right]:sm:max-w-[38.75rem]">
+        {workout ? (
+          <>
+            <SheetHeader className="border-b border-border px-[1.375rem] py-[1.125rem] pr-14">
+              <SheetTitle className="text-lg font-extrabold">{workout.title ?? 'Workout'}</SheetTitle>
+              <SheetDescription>
+                {workout.client.name ?? 'Client'} · {shortDate(workout.day)}
+              </SheetDescription>
+            </SheetHeader>
+            <div className="pt-3">
+              <WorkoutConversation clientId={workout.client.userId} id={workout.activityId} clientName={workout.client.name ?? 'the client'} />
+            </div>
+          </>
+        ) : null}
+      </SheetContent>
+    </Sheet>
   )
 }

@@ -94,7 +94,7 @@ revoke all on function coach.plan_version_gym_clients() from public;
 
 -- ---------------------------------------------------------------------------------------------------------
 -- T4. CONTRACT (client_targets_v1): FitSphere's API is built against exactly this; a breaking change becomes
--- client_targets_v2 and v1 keeps working. api/test/coach-targets-contract-stub.sql is the standalone copy for both teams' CI.
+-- client_targets_v2 and v1 keeps working. api/test/coach-contract-stub.sql is the standalone copy for both teams' CI.
 --   * Called with the signed-in client's OWN id. No active coach link plus active gym client row in the same gym:
 --     {"version":"0","coach":null,"targets":[]}.
 --   * With more than one active gym, only the gym of the most recently started link is read (as client_workouts_v1).
@@ -316,25 +316,3 @@ end
 $$;
 revoke all on function coach.accept_client_invitation(uuid, uuid) from public;
 grant execute on function coach.accept_client_invitation(uuid, uuid) to coach_api;
-
--- ---------------------------------------------------------------------------------------------------------
--- setByName follows the coach's current name. A rename already raises the version for the coach's own active
--- clients (migration 0020, plan_version_member_profiles: coach.name). This adds the clients whose targets were set
--- by that person while they are not the client's coach (for example the head coach), so their phones get the new
--- setByName at the next sync. One raise per client per transaction (coach.bump_client_plan_versions).
--- ---------------------------------------------------------------------------------------------------------
-create or replace function coach.plan_version_target_authors() returns trigger
-language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
-begin
-  perform coach.bump_client_plan_versions((
-    select jsonb_agg(distinct jsonb_build_object('g', t.gym_id, 'c', t.client_user_id))
-      from new_rows n
-      join old_rows o on o.user_id = n.user_id
-      join coach.client_targets t on t.set_by_user_id = n.user_id
-     where n.display_name is distinct from o.display_name));
-  return null;
-end
-$$;
-revoke all on function coach.plan_version_target_authors() from public;
-create trigger plan_version_target_authors after update on coach.member_profiles
-  referencing old table as old_rows new table as new_rows for each statement execute function coach.plan_version_target_authors();

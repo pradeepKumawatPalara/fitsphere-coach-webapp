@@ -21,7 +21,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/
 import { Skeleton } from '@/components/ui/skeleton'
 import { useSettings } from '@/features/app/queries'
 import { useClient } from '@/features/clients/client-queries'
-import { prescriptionText } from '@/features/workouts/prescription'
+import { durationText, prescriptionText, weightIn } from '@/features/workouts/prescription'
 import type {
   CalendarActivity,
   CalendarItem,
@@ -103,18 +103,28 @@ function Letter({ label }: { label: string }) {
   )
 }
 
+/** One planned set as the coach entered it: "20 × 8", "8", "45 s". "—" when the set has no reps or time. */
+function plannedSetText(set: WorkoutExercise['sets'][number] | undefined, unit: 'kg' | 'lb'): string {
+  if (!set) return '—'
+  const weight = set.weightGrams === null ? null : weightIn(set.weightGrams, unit)
+  const amount =
+    set.reps !== null ? String(set.reps) : set.durationSeconds !== null ? durationText(set.durationSeconds) : null
+  if (amount === null) return weight === null ? '—' : `${weight} ${unit}`
+  return weight === null ? amount : `${weight} × ${amount}`
+}
+
 function SetCells({
-  planned,
+  plan,
   logged,
   unit,
   hasLog,
 }: {
-  planned: number
+  plan: WorkoutExercise['sets']
   logged: LoggedExercise['sets']
   unit: 'kg' | 'lb'
   hasLog: boolean
 }) {
-  const count = Math.max(planned, logged.length)
+  const count = Math.max(plan.length, logged.length)
   if (count === 0) return null
   return (
     // The board lays the sets out in one row: 4 sets in 4 columns, 3 in 3; more than 4 wrap onto the next row.
@@ -123,17 +133,20 @@ function SetCells({
       style={{ gridTemplateColumns: `repeat(${Math.min(count, 4)}, minmax(0, 1fr))` }}
     >
       {Array.from({ length: count }, (_, i) => {
-        const text = hasLog ? loggedSetText(logged[i], unit) : '—'
+        // A set the client did not log shows the coach's planned value, muted, so the cell is never empty.
+        const loggedText = hasLog ? loggedSetText(logged[i], unit) : '—'
+        const isPlanned = loggedText === '—'
+        const text = isPlanned ? plannedSetText(plan[i], unit) : loggedText
         return (
           <li
             key={i}
             className={cn(
               'rounded-[0.625rem] bg-field px-2.5 py-2 text-[0.8125rem] font-extrabold',
-              text === '—' && 'text-muted-foreground',
+              (isPlanned || text === '—') && 'text-muted-foreground',
             )}
           >
             <span className="block text-[0.625rem] tracking-wider text-muted-foreground">SET {i + 1}</span>
-            <span className="sr-only">{text === '—' ? 'not logged' : ''}</span>
+            <span className="sr-only">{isPlanned ? 'planned, not logged: ' : ''}</span>
             {text}
           </li>
         )
@@ -142,10 +155,57 @@ function SetCells({
   )
 }
 
+/** The phone's mark for an exercise (Complete or Skipped), in words as well as colour. */
+function MarkPill({ mark }: { mark: 'complete' | 'skipped' }) {
+  const base = 'inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 text-xs font-extrabold'
+  return mark === 'complete' ? (
+    <span className={cn(base, 'bg-success-soft text-success')}>
+      <Check className="size-3.5" aria-hidden="true" />
+      Complete
+    </span>
+  ) : (
+    <span className={cn(base, 'bg-field text-muted-foreground')}>Skipped</span>
+  )
+}
+
+type PhoneMark = { mark: 'complete' | 'skipped' | null; comment: string | null; photoIds?: string[] }
+
+/** One photo the client attached: a small thumbnail that opens the full photo in a new tab. The link is asked for when it is shown and lasts about five minutes. */
+function PhotoThumb({ itemId, mediaId, label }: { itemId: string; mediaId: string; label: string }) {
+  const { readPhoto } = useCalendarActions()
+  const link = useQuery({
+    queryKey: ['calendar-photo', itemId, mediaId],
+    queryFn: () => readPhoto(itemId, mediaId),
+    staleTime: 4 * 60 * 1000,
+    gcTime: 4 * 60 * 1000,
+    retry: false,
+  })
+  if (link.isPending) return <Skeleton className="size-16 rounded-[0.625rem]" />
+  if (link.isError)
+    return (
+      <span className="flex size-16 items-center justify-center rounded-[0.625rem] bg-field p-1 text-center text-[0.625rem] text-muted-foreground">
+        Photo not available
+      </span>
+    )
+  return (
+    <a
+      href={link.data.photoUrl}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`Open ${label}`}
+      className="block size-16 overflow-hidden rounded-[0.625rem] bg-field focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+    >
+      <img src={link.data.thumbnailUrl} alt={label} loading="lazy" className="size-full object-cover" />
+    </a>
+  )
+}
+
 function ExerciseBlock({
   exercise,
   next,
   logged,
+  phone,
+  itemId,
   hasLog,
   unit,
   clientName,
@@ -154,6 +214,10 @@ function ExerciseBlock({
   exercise: WorkoutExercise
   next: WorkoutExercise | undefined
   logged: LoggedExercise | null
+  /** What the client marked on the phone for this exercise, or null. */
+  phone: PhoneMark | null
+  /** The calendar workout this exercise belongs to (photo links are asked for against it). */
+  itemId: string
   hasLog: boolean
   unit: 'kg' | 'lb'
   clientName: string
@@ -185,6 +249,7 @@ function ExerciseBlock({
         >
           <History aria-hidden="true" />
         </Button>
+        {phone?.mark ? <MarkPill mark={phone.mark} /> : null}
         {hasLog && planned > 0 ? (
           done >= planned ? (
             <span
@@ -201,16 +266,29 @@ function ExerciseBlock({
           )
         ) : null}
       </div>
-      <SetCells planned={planned} logged={logged?.sets ?? []} unit={unit} hasLog={hasLog} />
+      <SetCells plan={exercise.sets} logged={logged?.sets ?? []} unit={unit} hasLog={hasLog} />
       {exercise.note ? (
         <p className="m-0 text-xs text-muted-foreground">
           <b className="text-foreground">Coach:</b> {exercise.note}
         </p>
       ) : null}
-      {logged?.note ? (
+      {logged?.note || phone?.comment ? (
         <p className="m-0 rounded-[0.625rem] bg-field px-2.5 py-2 text-[0.8125rem]">
-          <b>{clientName}:</b> {logged.note}
+          <b>{clientName}:</b> {logged?.note ?? phone?.comment}
         </p>
+      ) : null}
+      {phone?.photoIds && phone.photoIds.length > 0 ? (
+        <ul className="m-0 flex list-none flex-wrap gap-2 p-0" aria-label={`Photos from ${clientName}`}>
+          {phone.photoIds.map((mediaId, i) => (
+            <li key={mediaId}>
+              <PhotoThumb
+                itemId={itemId}
+                mediaId={mediaId}
+                label={`Photo ${i + 1} from ${clientName}, ${exercise.exercise.name}`}
+              />
+            </li>
+          ))}
+        </ul>
       ) : null}
       {exercise.supersetWithNext && next ? (
         <div role="img" aria-label="Superset with next" className="-mb-1 flex justify-center text-muted-foreground">
@@ -222,12 +300,14 @@ function ExerciseBlock({
 }
 
 function Body({
+  itemId,
   plan,
   results,
   unit,
   clientName,
   onHistory,
 }: {
+  itemId: string
   plan: WorkoutContent
   results: WorkoutResults
   unit: 'kg' | 'lb'
@@ -235,6 +315,9 @@ function Body({
   onHistory: (name: string) => void
 }) {
   const logged = results.logged
+  const progress = results.progress ?? null
+  // The phone's marks belong to the published exercises; the plan's letter (A1, B…) lines them up.
+  const marks = new Map(progress?.exercises.map((e) => [`${e.label ?? ''}|${e.name.trim().toLowerCase()}`, e]))
   const { pairs, extra } = pairExercises(plan.exercises, logged?.exercises ?? [])
   return (
     <div className="flex flex-col gap-3 px-[1.375rem] py-4">
@@ -251,7 +334,7 @@ function Body({
           <b className="text-foreground">Warm-up</b> · {plan.warmup}
         </div>
       ) : null}
-      {!logged ? (
+      {!logged && !progress ? (
         <p role="status" className="m-0 rounded-xl border border-dashed border-border px-3 py-2.5 text-[0.8125rem] text-muted-foreground">
           {clientName} has not logged this workout yet. The plan is shown below.
         </p>
@@ -262,8 +345,10 @@ function Body({
             <ExerciseBlock
               key={`${p.plan.position}-${p.plan.label}`}
               exercise={p.plan}
+              itemId={itemId}
               next={plan.exercises[i + 1]}
               logged={p.logged}
+              phone={marks.get(`${p.plan.label}|${p.plan.exercise.name.trim().toLowerCase()}`) ?? null}
               hasLog={logged !== null}
               unit={unit}
               clientName={clientName}
@@ -293,7 +378,7 @@ function Body({
                     <History aria-hidden="true" />
                   </Button>
                 </span>
-                <SetCells planned={0} logged={e.sets} unit={unit} hasLog />
+                <SetCells plan={[]} logged={e.sets} unit={unit} hasLog />
                 {e.note ? (
                   <p className="m-0 rounded-[0.625rem] bg-field px-2.5 py-2 text-[0.8125rem]">
                     <b>{clientName}:</b> {e.note}
@@ -373,7 +458,9 @@ export function WorkoutResultsDrawer({
   const title = data?.title ?? loaded?.title ?? 'Workout'
   const training = loaded?.trainingId ? trainings.find((t) => t.id === loaded.trainingId) : undefined
   const weekOf = training && activity ? Math.floor(dayDiff(mondayOf(activity.day), mondayOf(training.startDate)) / 7) + 1 : null
-  const minutes = results.data?.logged?.durationSeconds ? Math.round(results.data.logged.durationSeconds / 60) : null
+  // The time counted: from the log the client made, else from the phone's timer on a coach workout.
+  const counted = results.data?.logged?.durationSeconds ?? results.data?.progress?.timerSeconds ?? null
+  const minutes = counted ? Math.round(counted / 60) : null
   const finished = data?.status === 'done'
 
   function edit() {
@@ -501,6 +588,7 @@ export function WorkoutResultsDrawer({
           ) : item.data && results.data ? (
             item.data.content.kind === 'workout' ? (
               <Body
+                itemId={item.data.id}
                 plan={item.data.content}
                 results={results.data}
                 unit={unit}

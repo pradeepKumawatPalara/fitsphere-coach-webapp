@@ -28,6 +28,23 @@ create table app.workouts (
   timer_started_at timestamptz, timer_counted_seconds integer, timer_running_since timestamptz,
   timer_done_at timestamptz, deleted_at timestamptz, primary key (user_id, id)
 );
+-- A coach workout's progress on the client's phone (client repo migration 0044, D-177): one row per workout.
+create table app.coach_workout_progress (
+  user_id uuid not null references app.users (id) on delete cascade,
+  day date not null, workout_id text not null,
+  logs jsonb not null default '{}', saved_at timestamptz,
+  timer_started_at timestamptz, timer_running_since timestamptz, timer_done_at timestamptz,
+  timer_counted_seconds integer,
+  changed_at timestamptz not null default now(), updated_at timestamptz not null default now(),
+  primary key (user_id, day, workout_id)
+);
+-- Photo rows (client repo 0010): a coach workout's photo has kind 'coach_workout' (their D-177).
+create table app.media (
+  user_id uuid not null references app.users (id) on delete cascade, id uuid not null,
+  meal_id uuid, created_at timestamptz not null default now(), deleted_at timestamptz,
+  files_removed_at timestamptz, kind text not null default 'meal', photo_bytes integer, thumbnail_bytes integer,
+  primary key (user_id, id)
+);
 create table app.meals (
   user_id uuid not null references app.users (id) on delete cascade, id uuid not null,
   day date not null, meal_type text, tags text[] not null default '{}', items jsonb,
@@ -79,6 +96,8 @@ create table app.exercise_details (
 alter table app.users enable row level security;
 alter table app.profiles enable row level security;
 alter table app.workouts enable row level security;
+alter table app.coach_workout_progress enable row level security;
+alter table app.media enable row level security;
 alter table app.meals enable row level security;
 alter table app.weigh_ins enable row level security;
 alter table app.measurements enable row level security;

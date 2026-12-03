@@ -538,7 +538,29 @@ export type WorkoutResults = {
       sets: Array<{ reps: number | null; weightGrams: number | null; seconds: number | null }>
     }>
   }
+  /**
+   * What the client did with this coach workout on the phone (marks, comments, timer), matched on the workout's own id
+   * and day. Null when the phone saved nothing for it. `done` is the client app's own rule, so it agrees with the phone.
+   */
+  progress?: null | {
+    done: boolean
+    savedAt: string | null
+    timerSeconds: number | null
+    exercises: Array<{
+      id: string
+      /** The letter on the plan (A1, B…). */
+      label: string | null
+      name: string
+      mark: 'complete' | 'skipped' | null
+      comment: string | null
+      /** Photos the client attached (ids only); ask for a link with `readPhoto` when one is shown. */
+      photoIds?: string[]
+    }>
+  }
 }
+
+/** A short signed link to one photo the client attached to a coach workout (GET .../calendar/:id/photos/:mediaId). It expires after about five minutes, so ask when the photo is shown. */
+export type WorkoutPhotoLinks = { photoUrl: string; thumbnailUrl: string; expiresAt: string }
 
 /** Search of what a client logged (GET /v1/coach/clients/:id/exercise-history, D07.4, board 02c). One call gives the counts of the three tabs and the page of the tab asked for. */
 export type ExerciseHistoryTab = 'exercises' | 'workouts' | 'metrics'

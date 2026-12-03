@@ -11,6 +11,7 @@ import {
   writeExercises,
   type WorkoutContent,
 } from '../workouts/content.ts'
+import { loadProgress } from '../workouts/progress.ts'
 import { accessibleClient } from './client-access.ts'
 
 // A client's calendar workouts and rest days (Programs slice P2, CW-ADR-037, spec section 5.8), for the calendar
@@ -99,13 +100,16 @@ async function coachContent(q: Queryable, row: Row): Promise<Draft> {
 
 async function view(q: Queryable, row: Row) {
   const content = await coachContent(q, row)
+  // A workout the client finished on the phone shows as done, by the client app's own rule (workouts/progress.ts).
+  // A published workout only: progress exists only for what the client could see.
+  const finished = row.published_at !== null && (await loadProgress(q, row))?.done === true
   return {
     id: row.id,
     day: row.day,
     type: row.type,
     position: row.position,
     title: content.kind === 'workout' ? content.name : (row.title ?? 'Rest day'),
-    status: row.status,
+    status: finished ? ('done' as const) : row.status,
     state: state(row),
     deleted: row.deleted_at !== null,
     updatedAt: new Date(row.updated_at).toISOString(),

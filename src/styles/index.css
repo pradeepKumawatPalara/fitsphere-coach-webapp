@@ -50,6 +50,8 @@
   --color-metric-nutrition: var(--metric-nutrition);
   --color-metric-touchpoints: var(--metric-touchpoints);
   --color-metric-checkins: var(--metric-checkins);
+  --color-day-done: var(--day-done);
+  --color-day-missed: var(--day-missed);
   --color-danger-soft: var(--danger-soft);
   --color-danger-text: var(--danger-text);
   --color-av-blue: var(--av-blue);
@@ -140,6 +142,9 @@
   --metric-checkins: #7c5cc4;
   --danger-soft: #fde8e6;
   --danger-text: #b42318;
+  /* "Last 4 weeks" squares on the Needs-attention row (design Main2: ok / bad). */
+  --day-done: #2f9e5b;
+  --day-missed: #d92d20;
   --action: #111111;
   --action-foreground: #ffffff;
   /* Avatar colours from the board: a pale tint with a dark letter, picked per person. */
@@ -206,6 +211,8 @@
   --track: #2a2a2a;
   --danger-soft: #2e1714;
   --danger-text: #ff9a8a;
+  --day-done: #3f9e68;
+  --day-missed: #f2735f;
   --action: #ff6a13;
   --action-foreground: #111111;
   --av-blue: #17213a;

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Clock } from 'lucide-react'
+import { AlarmClock } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 import { z } from 'zod'
@@ -45,7 +45,7 @@ export function SnoozeMenu({ client, today }: { client: { id: string; first: str
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" size="icon-sm" className="rounded-xl text-muted-foreground" aria-label={`Snooze ${client.first}`}>
-            <Clock aria-hidden="true" className="size-[1.125rem]" />
+            <AlarmClock aria-hidden="true" className="size-[1.125rem]" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-60">

@@ -1,13 +1,12 @@
 import { useRef, useState } from 'react'
-import { Link } from '@tanstack/react-router'
 import { Settings } from 'lucide-react'
 
 import { ErrorState, LoadingState } from '@/components/page-states'
 import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { UserAvatar } from '@/components/user-avatar'
 import { useClients } from '@/features/app/queries'
 import { toneFor } from '@/lib/avatar-tone'
-import { FROM_DASHBOARD } from '@/lib/router-history'
 import { AutoLoadMore } from './auto-load-more'
 import { lastContactText } from './last-contact'
 import { TOUCHPOINT_PAGE_SIZE, isActiveClient, type DashboardScope } from './needs'
@@ -69,23 +68,16 @@ export function TouchpointsCard({ scope, isHead, timeZone }: { scope: DashboardS
         // with clients: about five rows tall on every screen, scrolling inside and loading more at the bottom (5.6)
         <div ref={scroller} className="h-[17.5rem] overflow-y-auto pr-1">
         <ul aria-label="Clients without a touchpoint this week">
+          {/* Each row as the design (Main2): avatar, name, "Last contact N days ago", Message. No "Open calendar"
+              and no "N of M this week" (Dashboard owner, 3 Dec 2026). */}
           {rows.map((client) => {
             const name = client.name ?? 'Unnamed client'
-            const tp = client.compliance?.touchpoints
             return (
-              <li key={client.userId} className="flex items-center gap-2.5 border-t border-border py-2.5 first:border-t-0">
+              <li key={client.userId} className="flex items-center gap-2.5 border-t border-border py-2 first:border-t-0">
                 <UserAvatar name={name} tone={toneFor(client.userId)} className="size-[2.125rem] text-xs" />
-                <b className="min-w-0 truncate text-sm">{name}</b>
-                <span className="flex-1 text-xs text-muted-foreground">
-                  {[lastContactText(client.lastContactAt, now, timeZone), tp ? `${tp.thisWeek} of ${tp.goal} this week` : null]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </span>
-                <Button asChild variant="outline" className="h-9 rounded-xl px-3 text-[0.8125rem] font-extrabold">
-                  <Link to="/clients/$clientId/calendar" params={{ clientId: client.userId }} state={FROM_DASHBOARD} aria-label={`Open ${name}'s calendar`}>
-                    Open calendar
-                  </Link>
-                </Button>
+                <b className="min-w-0 flex-1 truncate text-sm">{name}</b>
+                <span className="text-xs text-muted-foreground">{lastContactText(client.lastContactAt, now, timeZone)}</span>
+                <MessageSoonButton name={name} />
               </li>
             )
           })}
@@ -100,5 +92,28 @@ export function TouchpointsCard({ scope, isHead, timeZone }: { scope: DashboardS
         </div>
       )}
     </section>
+  )
+}
+
+/**
+ * The design's "Message" button. Chat is not in the MVP, so it is a placeholder: it does nothing and says
+ * "Coming soon" on hover and keyboard focus. aria-disabled, not disabled, so it can still be focused for its tip.
+ */
+function MessageSoonButton({ name }: { name: string }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant="outline"
+          aria-disabled="true"
+          aria-label={`Message ${name}: coming soon`}
+          className="h-[2.125rem] cursor-default rounded-xl px-3 text-xs font-extrabold"
+          onClick={(e) => e.preventDefault()}
+        >
+          Message
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>Messaging is coming soon</TooltipContent>
+    </Tooltip>
   )
 }

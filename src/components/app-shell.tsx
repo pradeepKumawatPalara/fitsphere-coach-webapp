@@ -34,10 +34,11 @@ const MAIN: NavItem[] = [
   { to: '/programs', label: 'Programs', icon: Dumbbell, count: (s) => s.programs },
 ]
 
+// Icons as design "01 · Dashboard … | 2" (Main2): a list for Exercises and Warm-ups, a dumbbell for Conditioning.
 const LIBRARY: NavItem[] = [
   { to: '/library/exercises', label: 'Exercises', icon: List },
   { to: '/library/warmups', label: 'Warm-ups and cool-downs', icon: List },
-  { to: '/library/conditioning', label: 'Conditioning', icon: List },
+  { to: '/library/conditioning', label: 'Conditioning', icon: Dumbbell },
 ]
 
 // The aria-current variants win over the base colours whatever the order of the generated CSS: without them the
@@ -73,7 +74,8 @@ function NavLink({ item, summary, onNavigate, small }: { item: NavItem; summary:
 function SidebarContent({ onNavigate, onOpenNotifications }: { onNavigate?: () => void; onOpenNotifications: () => void }) {
   const { signOut } = useAuth()
   const navigate = useNavigate()
-  // inside a client's page the sidebar gets an ACTIONS group (board "02a · Client calendar | 2"): Add plan (D08.1)
+  // inside a client's page the sidebar gets an ACTIONS group (board "02a · Client calendar | 2"): Add plan (D08.1).
+  // It opens the client's plans (board 02e) when they have any, else the Add plan form (Dashboard owner, 3 Dec 2026).
   const clientId = useParams({ strict: false }).clientId
   const { data: me } = useMe()
   const summary = useSummary()
@@ -132,7 +134,7 @@ function SidebarContent({ onNavigate, onOpenNotifications }: { onNavigate?: () =
           <Link
             to="/clients/$clientId/calendar"
             params={{ clientId }}
-            search={{ plan: 'new' }}
+            search={{ plan: 'plans' }}
             onClick={onNavigate}
             className={cn(linkClass, 'h-[2.375rem] text-[0.8125rem] font-semibold')}
           >

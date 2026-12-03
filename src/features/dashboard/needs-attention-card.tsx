@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { CalendarDays, Check, ChevronDown, ListFilter, MoreHorizontal, X } from 'lucide-react'
+import { CalendarDays, Check, ChevronDown, ListFilter, MessageCircle, MoreHorizontal, X } from 'lucide-react'
 
 import { ErrorState, LoadingState } from '@/components/page-states'
 import { Button } from '@/components/ui/button'
@@ -13,6 +13,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { UserAvatar } from '@/components/user-avatar'
 import { useDashboardAlerts } from '@/features/app/queries'
 import { ClientPill } from '@/features/clients/client-pill'
@@ -23,6 +24,7 @@ import { cn } from '@/lib/utils'
 import { ALERT_KEYS, ALERT_LABEL, alertPill, dayIn } from './alerts'
 import { AutoLoadMore } from './auto-load-more'
 import { NEEDS_PAGE_SIZE, clientSubline, type DashboardScope } from './needs'
+import { RecentWeeksGrid } from './recent-weeks-grid'
 import { SnoozeMenu, SnoozedNote } from './snooze-menu'
 
 type Sort = 'urgent' | 'name' | 'newest'
@@ -255,10 +257,11 @@ function NeedRow({
               <ClientPill key={a.key} pill={alertPill(a)} dot />
             ))}
           </span>
-          <ChevronDown aria-hidden="true" className={cn('size-4 flex-none text-muted-foreground transition-transform', open && 'rotate-180')} />
         </button>
-        {/* Row icons of the design: snooze, calendar, more. The Message icon is left out: chat is not in the MVP. */}
+        {/* Row icons in the design's order: message, snooze, calendar, more, then the open/close arrow. Message does
+            nothing yet (chat is not in the MVP) and says "Coming soon" (Dashboard owner, 3 Dec 2026). */}
         <div className="flex items-center gap-0.5">
+          <MessageSoon first={who.first} />
           {client.snoozedUntil ? <SnoozedNote client={who} snoozedUntil={client.snoozedUntil} timeZone={timeZone} /> : <SnoozeMenu client={who} today={today} />}
           <Button asChild variant="ghost" size="icon-sm" className="rounded-xl text-muted-foreground">
             <Link to="/clients/$clientId/calendar" params={{ clientId: client.userId }} state={FROM_DASHBOARD} aria-label={`Open calendar of ${who.first}`}>
@@ -266,28 +269,51 @@ function NeedRow({
             </Link>
           </Button>
           <RowMenu client={client} first={who.first} actions={actions} />
+          {/* The same toggle as the row itself, for the mouse; keyboard and screen reader users have the row button. */}
+          <Button variant="ghost" size="icon-sm" tabIndex={-1} aria-hidden="true" className="rounded-xl text-muted-foreground" onClick={onToggle}>
+            <ChevronDown className={cn('size-[1.125rem] transition-transform', open && 'rotate-180')} />
+          </Button>
         </div>
       </div>
       {open ? (
         <div id={panelId} className="flex flex-wrap gap-3 pr-3.5 pb-3.5 pl-16">
+          {client.recent ? <RecentWeeksGrid recent={client.recent} /> : null}
           <dl className="grid grid-cols-[repeat(2,minmax(6.875rem,1fr))] content-start gap-x-5 gap-y-3 rounded-2xl bg-field p-3.5">
-            <Stat label="Streak" value={c?.streak ? String(c.streak.current) : '—'} note={c?.streak ? `best ${c.streak.best}` : undefined} />
-            <Stat label="Touchpoints" value={c?.touchpoints ? `${c.touchpoints.thisWeek} of ${c.touchpoints.goal}` : '—'} note="this week" />
+            <Stat
+              label="This week"
+              value={client.recent ? `${client.recent.thisWeek.done} of ${client.recent.thisWeek.planned}` : '—'}
+              note={client.recent ? 'workouts done' : undefined}
+            />
+            <Stat
+              label="Best streak"
+              value={c?.streak ? `${c.streak.best} ${c.streak.best === 1 ? 'day' : 'days'}` : '—'}
+              note={c?.streak ? `now ${c.streak.current}` : undefined}
+            />
             <Stat label="Training · 30d" value={pct(c?.training?.d30)} />
             <Stat label="Nutrition · 30d" value={pct(c?.nutrition?.d30)} />
           </dl>
-          {/* The calendar is the row's calendar icon; "Open calendar" here was the same thing twice (removed, Dashboard
-              owner, 3 Dec 2026). */}
-          <div className="flex flex-col justify-center gap-2">
-            <Button asChild variant="outline" className="h-10 rounded-[0.875rem] text-[0.8125rem] font-extrabold">
-              <Link to="/clients/$clientId/profile" params={{ clientId: client.userId }} state={FROM_DASHBOARD}>
-                Open profile
-              </Link>
-            </Button>
-          </div>
+          {/* No buttons in the opened row: no Open profile, Open calendar or Message (Dashboard owner, 3 Dec 2026).
+              The row's calendar icon opens the calendar and its "⋯" menu opens the profile. */}
         </div>
       ) : null}
     </li>
+  )
+}
+
+/**
+ * The design's message icon. Chat is not in the MVP, so it does nothing and says "Coming soon" on hover and on
+ * keyboard focus. aria-disabled, not disabled: a disabled button can be neither focused nor hovered for its tip.
+ */
+function MessageSoon({ first }: { first: string }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button variant="ghost" size="icon-sm" aria-disabled="true" aria-label={`Message ${first}: coming soon`} className="cursor-default rounded-xl text-muted-foreground" onClick={(e) => e.preventDefault()}>
+          <MessageCircle aria-hidden="true" className="size-[1.125rem]" />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>Messaging is coming soon</TooltipContent>
+    </Tooltip>
   )
 }
 

@@ -6,8 +6,11 @@ import type { Plan, PlanInput } from '@/lib/api'
 // client-calendar.tsx and the logic in use-plans-state.ts, so a day cell only asks which plan covers it and never
 // knows about the API. Plans are coach-only: nothing here reaches the client app.
 
-/** What the plan drawer shows: the Add plan form (plan is null) or the form of a plan being changed (board 02f). */
-export type PlansDrawer = { plan: Plan | null }
+/**
+ * What the plan drawer shows: the client's plans (board 02e), the Add plan form (plan is null) or the form of a plan
+ * being changed (board 02f).
+ */
+export type PlansDrawer = { view: 'list' } | { view: 'form'; plan: Plan | null }
 
 /** The result of saving: the form stays open and shows the message when it did not work. */
 export type PlanSaveResult = { ok: true } | { ok: false; message: string }
@@ -22,12 +25,14 @@ export type PlanActions = {
   loadFailed: boolean
   retry: () => void
 
-  /** The plan drawer: null while it is closed. It follows the address (`?plan=new` or `?plan=<id>`). */
+  /** The plan drawer: null while it is closed. It follows the address (`?plan=plans`, `list`, `new` or `<id>`). */
   drawer: PlansDrawer | null
   openForm: (plan: Plan | null) => void
+  /** The list of the client's plans (board 02e). */
+  openList: () => void
   close: () => void
   save: (plan: Plan | null, input: PlanInput) => Promise<PlanSaveResult>
-  /** Each action tells a failure in a toast and answers false. */
+  /** Tells a failure in a toast and answers false. The drawer stays as it is: the caller decides what shows next. */
   remove: (plan: Plan) => Promise<boolean>
 }
 

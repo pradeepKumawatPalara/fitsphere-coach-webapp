@@ -149,7 +149,14 @@ export type AlertKey =
  * days since the last weigh-in (null = never weighed in) or days until the plan ends. `day`: the plan's last day.
  */
 export type ClientAlert = { key: AlertKey; value: number | null; day: string | null }
-export type AlertClient = ClientListItem & { alerts: ClientAlert[]; snoozedUntil: string | null }
+/**
+ * One day of the "Last 4 weeks" grid in the expanded Needs-attention row (D09.3 spec 5.7). done: every workout
+ * done; missed: one missed or never marked; rest: no workout planned; coming: after today (or today, not done yet).
+ */
+export type RecentDay = { day: string; mark: 'done' | 'missed' | 'rest' | 'coming'; today: boolean }
+/** The last 4 gym weeks (28 days, this week last) and this week's workouts. Null when training is off. */
+export type RecentWeeks = { days: RecentDay[]; thisWeek: { done: number; planned: number } }
+export type AlertClient = ClientListItem & { alerts: ClientAlert[]; snoozedUntil: string | null; recent?: RecentWeeks | null }
 export type DashboardAlertsPage = {
   /** Clients matching the filters (the snoozed ones when asked for those). */
   total: number

@@ -61,7 +61,8 @@ export function AssignDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[calc(100vh-2rem)] overflow-y-auto sm:max-w-[52rem]">
+      {/* one column that may shrink (minmax(0,1fr)): long text wraps or truncates instead of widening the dialog */}
+      <DialogContent className="max-h-[calc(100vh-2rem)] grid-cols-[minmax(0,1fr)] gap-5 overflow-y-auto sm:max-w-[52rem]">
         {open ? <AssignBody program={program} isHead={isHead} onClose={() => onOpenChange(false)} /> : null}
       </DialogContent>
     </Dialog>
@@ -126,8 +127,8 @@ function AssignBody({
 
   return (
     <>
-      <DialogHeader>
-        <DialogTitle>Assign {program.name}</DialogTitle>
+      <DialogHeader className="min-w-0 pr-8">
+        <DialogTitle className="break-words">Assign {program.name}</DialogTitle>
         <DialogDescription>
           {standard
             ? "Each client's Day 1 lands on the start date."
@@ -135,8 +136,13 @@ function AssignBody({
           Their workouts show in the FitSphere app straight away.
         </DialogDescription>
       </DialogHeader>
-      <div className={cn('grid gap-2.5', standard ? 'grid-cols-3' : 'grid-cols-1')}>
-        <div className="space-y-1.5">
+      <div
+        className={cn(
+          'grid min-w-0 gap-3',
+          standard ? 'grid-cols-[repeat(3,minmax(0,1fr))]' : 'grid-cols-[minmax(0,1fr)]',
+        )}
+      >
+        <div className="min-w-0 space-y-1.5">
           <Label htmlFor={ids.start}>Start date</Label>
           <Input
             id={ids.start}
@@ -147,7 +153,7 @@ function AssignBody({
         </div>
         {standard ? (
           <>
-            <div className="space-y-1.5">
+            <div className="min-w-0 space-y-1.5">
               <Label htmlFor={ids.week}>Start from week</Label>
               <select
                 id={ids.week}
@@ -163,7 +169,7 @@ function AssignBody({
                 ))}
               </select>
             </div>
-            <div className="space-y-1.5">
+            <div className="min-w-0 space-y-1.5">
               <Label htmlFor={ids.day}>Start from day</Label>
               <select
                 id={ids.day}
@@ -182,10 +188,12 @@ function AssignBody({
         ) : null}
       </div>
 
-      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3.5">
-        <div className="flex flex-col gap-2">
+      {/* Two panels of the same height: the clients to pick from and the ones picked. Each list scrolls inside its
+          panel, every name and note truncates, so a long name or program can never run into the other panel. */}
+      <div className="grid min-w-0 grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] gap-4">
+        <section aria-label="Clients" className="flex min-w-0 flex-col gap-3 rounded-2xl border border-border p-3.5">
           {isHead ? (
-            <div className="space-y-1.5">
+            <div className="min-w-0 space-y-1.5">
               <Label htmlFor={ids.coach}>Coach</Label>
               <select
                 id={ids.coach}
@@ -204,7 +212,7 @@ function AssignBody({
               </select>
             </div>
           ) : null}
-          <div className="space-y-1.5">
+          <div className="min-w-0 space-y-1.5">
             <Label htmlFor={ids.search}>Find clients</Label>
             <Input
               id={ids.search}
@@ -214,8 +222,9 @@ function AssignBody({
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
-          <fieldset className="m-0 max-h-[18rem] overflow-y-auto border-0 p-0">
-            <legend className="sr-only">Clients</legend>
+          {/* a div group, not a fieldset: a fieldset never shrinks below its content, which pushed long rows
+              under the Selected panel */}
+          <div role="group" aria-label="Clients to assign" className="-mx-1 h-[16rem] min-w-0 overflow-y-auto px-1">
             {list.isPending ? <p className="py-2 text-sm text-muted-foreground">Loading clients…</p> : null}
             {list.isError ? (
               <p role="alert" className="py-2 text-sm font-semibold text-destructive">
@@ -228,82 +237,124 @@ function AssignBody({
             {(list.data?.clients ?? []).map((c) => (
               <label
                 key={c.userId}
-                className="flex cursor-pointer items-center gap-2.5 border-t border-border py-2 text-sm first:border-t-0"
+                className="flex min-w-0 cursor-pointer items-center gap-2.5 border-t border-border py-2 text-sm first:border-t-0"
               >
                 <input
                   type="checkbox"
                   checked={picked.has(c.userId)}
                   onChange={(e) => toggle(c, e.target.checked)}
-                  className="size-[1.125rem] accent-primary"
+                  className="size-[1.125rem] flex-none accent-primary"
                 />
                 <Avatar name={c.name} />
-                <span className="min-w-0 flex-1 truncate font-bold">{c.name ?? 'Unnamed client'}</span>
-                <span className="text-xs text-muted-foreground">{note(c)}</span>
+                <span className="min-w-0 flex-1">
+                  <b className="block truncate" title={c.name ?? undefined}>
+                    {c.name ?? 'Unnamed client'}
+                  </b>
+                  <span
+                    className={cn(
+                      'block truncate text-xs',
+                      c.currentProgram || c.plannedAfter > 0 ? 'font-semibold text-accent-text' : 'text-muted-foreground',
+                    )}
+                    title={note(c)}
+                  >
+                    {note(c)}
+                  </span>
+                </span>
               </label>
             ))}
-          </fieldset>
-        </div>
+          </div>
+        </section>
 
-        <div className="flex flex-col gap-2 rounded-2xl bg-field/50 p-3">
-          <p className="text-[0.6875rem] font-extrabold tracking-wider text-muted-foreground uppercase">
-            Selected · {selected.length}
-          </p>
-          {selected.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Tick the clients to give this program to.</p>
-          ) : null}
-          <ul className="flex flex-col gap-1.5">
-            {selected.map((c) => (
-              <li key={c.userId} className="flex items-center gap-2 rounded-xl bg-card p-2">
-                <Avatar name={c.name} />
-                <b className="min-w-0 flex-1 truncate text-sm">{c.name ?? 'Unnamed client'}</b>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={`Remove ${c.name ?? 'client'} from the selection`}
-                  onClick={() => toggle(c, false)}
-                >
-                  <X aria-hidden="true" className="size-4" />
-                </Button>
-              </li>
-            ))}
-          </ul>
-          {conflicts.length > 0 ? (
-            <fieldset className="m-0 mt-1 space-y-1.5 border-0 p-0">
-              <legend className="text-xs text-muted-foreground">
-                {conflicts.length === 1
-                  ? `${conflicts[0]?.name ?? 'A client'} has`
-                  : `${conflicts.length} clients have`}{' '}
-                workouts after {prettyDate(startDate)}.
-              </legend>
-              <label className="flex items-center gap-2 text-sm font-semibold">
-                <input
-                  type="radio"
-                  name="on-conflict"
-                  checked={onConflict === 'replace'}
-                  onChange={() => setOnConflict('replace')}
-                  className="accent-primary"
-                />
-                Replace them (done workouts stay)
-              </label>
-              <label className="flex items-center gap-2 text-sm font-semibold">
-                <input
-                  type="radio"
-                  name="on-conflict"
-                  checked={onConflict === 'keep'}
-                  onChange={() => setOnConflict('keep')}
-                  className="accent-primary"
-                />
-                Keep both
-              </label>
-            </fieldset>
-          ) : null}
-        </div>
+        <section aria-label="Selected clients" className="flex min-w-0 flex-col gap-2.5 rounded-2xl bg-field/60 p-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[0.6875rem] font-extrabold tracking-wider text-muted-foreground uppercase">
+              Selected · {selected.length}
+            </p>
+            {selected.length > 0 ? (
+              <button
+                type="button"
+                className="rounded-md text-xs font-bold text-accent-text hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                onClick={() => setPicked(new Map())}
+              >
+                Clear all
+              </button>
+            ) : null}
+          </div>
+          {/* fills the panel's height without setting it: the list scrolls inside, the clients panel sets the row */}
+          <div className="relative min-h-[10rem] flex-1">
+            <div className="absolute inset-0 overflow-y-auto">
+              {selected.length === 0 ? (
+                <p className="text-sm text-muted-foreground">Tick the clients to give this program to.</p>
+              ) : (
+                <ul className="flex flex-col gap-1.5">
+                  {selected.map((c) => (
+                    <li key={c.userId} className="flex min-w-0 items-center gap-2 rounded-xl bg-card p-2">
+                      <Avatar name={c.name} />
+                      <b className="min-w-0 flex-1 truncate text-sm" title={c.name ?? undefined}>
+                        {c.name ?? 'Unnamed client'}
+                      </b>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        className="flex-none"
+                        aria-label={`Remove ${c.name ?? 'client'} from the selection`}
+                        onClick={() => toggle(c, false)}
+                      >
+                        <X aria-hidden="true" className="size-4" />
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        </section>
       </div>
+
+      {/* Workouts already planned: a full-width choice under the panels, so its words have room to wrap. */}
+      {conflicts.length > 0 ? (
+        <fieldset className="m-0 min-w-0 rounded-2xl border border-primary/40 bg-accent/60 p-3.5">
+          <legend className="sr-only">Workouts already planned after {prettyDate(startDate)}</legend>
+          <p className="text-sm font-bold break-words">
+            {conflicts.length === 1
+              ? `${conflicts[0]?.name ?? 'A client'} has`
+              : `${conflicts.length} clients have`}{' '}
+            workouts after {prettyDate(startDate)}.
+          </p>
+          {conflicts.length > 1 ? (
+            <p className="mt-0.5 text-xs break-words text-muted-foreground">
+              {conflicts.map((c) => c.name ?? 'Unnamed client').join(', ')}
+            </p>
+          ) : null}
+          <div className="mt-2.5 flex flex-wrap gap-x-6 gap-y-2">
+            <label className="flex min-w-0 cursor-pointer items-center gap-2 text-sm font-semibold">
+              <input
+                type="radio"
+                name="on-conflict"
+                checked={onConflict === 'replace'}
+                onChange={() => setOnConflict('replace')}
+                className="size-4 flex-none accent-primary"
+              />
+              Replace them (done workouts stay)
+            </label>
+            <label className="flex min-w-0 cursor-pointer items-center gap-2 text-sm font-semibold">
+              <input
+                type="radio"
+                name="on-conflict"
+                checked={onConflict === 'keep'}
+                onChange={() => setOnConflict('keep')}
+                className="size-4 flex-none accent-primary"
+              />
+              Keep both
+            </label>
+          </div>
+        </fieldset>
+      ) : null}
 
       {failure ? (
         <p
           role="alert"
-          className="rounded-xl border border-destructive/40 p-3 text-sm font-semibold text-destructive"
+          className="rounded-xl border border-destructive/40 p-3 text-sm font-semibold break-words text-destructive"
         >
           {failure}
         </p>

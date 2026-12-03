@@ -143,7 +143,8 @@ export const addClientSchema = z
     fibre: wholeNumber('Fibre', 0, 200),
     steps: wholeNumber('Steps', 0, 200000),
     weeklyWorkouts: wholeNumber('Weekly workouts', 1, 14),
-    water: wholeNumber('Water', 500, 6000),
+    // Typed in litres (0.5 to 6); sent to the API in ml.
+    water: decimal('Water', 0.5, 6),
     bodyWeightKg: decimal('Body weight', 20, 300),
   })
   .superRefine((v, ctx) => {
@@ -214,9 +215,6 @@ export const EMPTY_DETAILS = {
   bodyWeightKg: '',
 } satisfies Partial<AddClientValues>
 
-/** The fields that live in the collapsible "more details" part, to open it when one of them has an error. */
-export const DETAIL_FIELDS = Object.keys(EMPTY_DETAILS) as ReadonlyArray<keyof typeof EMPTY_DETAILS>
-
 /** The `details` the API takes: only what was filled, nothing for an empty box. */
 export function toInviteDetails(v: AddClientValues) {
   const text = (value: string) => (blank(value) ? undefined : value.trim())
@@ -247,7 +245,7 @@ export function toInviteDetails(v: AddClientValues) {
     fibre: int(v.fibre),
     steps: int(v.steps),
     weeklyWorkouts: int(v.weeklyWorkouts),
-    water: int(v.water),
+    water: blank(v.water) ? undefined : Math.round(Number(v.water) * 1000),
     bodyWeightKg: blank(v.bodyWeightKg) ? undefined : Number(v.bodyWeightKg),
   })
   return prune({

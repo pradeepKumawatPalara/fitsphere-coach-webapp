@@ -123,7 +123,9 @@ describe('client calendar', () => {
     const friday = await screen.findByRole('group', { name: 'FRI 27 Nov' })
     expect(within(friday).getByText('TODAY')).toBeInTheDocument()
     const card = within(friday).getByRole('article', { name: 'Upper A, planned' })
-    expect(within(card).getByText('Due today')).toBeInTheDocument()
+    // Done, Missed and Due today are an icon with the word as its label, not text (board 02a | 2)
+    expect(within(card).getByRole('img', { name: 'Due today' })).toBeInTheDocument()
+    expect(within(card).queryByText('Due today')).not.toBeInTheDocument()
     expect(within(card).getByText('Moved from THU 26 Nov')).toBeInTheDocument()
     expect(within(card).getByText('Bench press')).toBeInTheDocument()
     expect(within(card).getByText('4 × 8 @ 60 kg')).toBeInTheDocument()
@@ -131,9 +133,12 @@ describe('client calendar', () => {
     expect(within(card).getByRole('img', { name: 'Superset with next' })).toBeInTheDocument()
 
     const monday = screen.getByRole('group', { name: 'MON 23 Nov' })
-    expect(within(monday).getByText('Done')).toBeInTheDocument()
+    expect(within(monday).getByRole('img', { name: 'Done' })).toBeInTheDocument()
+    expect(within(monday).queryByText('Done')).not.toBeInTheDocument()
     expect(within(monday).getByText('2 comments')).toBeInTheDocument()
-    expect(within(screen.getByRole('group', { name: 'TUE 24 Nov' })).getByText('Missed')).toBeInTheDocument()
+    expect(
+      within(screen.getByRole('group', { name: 'TUE 24 Nov' })).getByRole('img', { name: 'Missed' }),
+    ).toBeInTheDocument()
   })
 
   it('shows rest days and meals, and "Planned" for a workout still to come', async () => {

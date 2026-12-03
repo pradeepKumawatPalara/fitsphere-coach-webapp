@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { cn } from '@/lib/utils'
 import type { CalendarActivity, CalendarExercise } from '@/lib/api'
 import { addDays, dayName, dayNumber, monthMark, type WeekDay } from './calendar-weeks'
-import { exerciseDetail } from './calendar-weeks'
+import { exerciseDetail, shownStatus } from './calendar-weeks'
 import { useCalendarActions } from './calendar-actions-context'
 import { Button } from '@/components/ui/button'
 import {
@@ -50,31 +50,40 @@ function StatusPill({
   isToday: boolean
   isPast: boolean
 }) {
-  if (activity.status === 'done')
+  const status = shownStatus(activity, isPast)
+  // Board "02a | 2": Done, Missed and Due today are an icon alone on the right of the title row; the word is in the
+  // tooltip and the label for screen readers. Only Planned is a text pill.
+  if (status === 'done')
     return (
-      <span className="ml-auto inline-flex h-6 shrink-0 items-center whitespace-nowrap gap-1 rounded-full bg-success-soft px-2 text-xs font-extrabold text-success">
-        <Check className="size-3.5" aria-hidden="true" />
-        Done
+      <span
+        role="img"
+        aria-label="Done"
+        title="Done"
+        className="ml-auto inline-flex h-6 shrink-0 items-center rounded-full bg-success-soft px-2 text-success"
+      >
+        <Check className="size-3.5" strokeWidth={3} aria-hidden="true" />
       </span>
     )
-  if (activity.status === 'missed')
+  if (status === 'missed')
     return (
-      <span className="ml-auto inline-flex h-6 shrink-0 items-center whitespace-nowrap gap-1 rounded-full bg-danger-soft px-2 text-xs font-extrabold text-danger-text">
-        <X className="size-3.5" aria-hidden="true" />
-        Missed
+      <span
+        role="img"
+        aria-label="Missed"
+        title="Missed"
+        className="ml-auto inline-flex h-6 shrink-0 items-center rounded-full bg-danger-soft px-2 text-danger-text"
+      >
+        <X className="size-3.5" strokeWidth={3} aria-hidden="true" />
       </span>
     )
   if (isToday)
     return (
-      <span className="ml-auto inline-flex h-6 shrink-0 items-center whitespace-nowrap gap-1 rounded-full bg-accent px-2 text-xs font-extrabold text-accent-foreground">
-        <Clock className="size-3.5" aria-hidden="true" />
-        Due today
-      </span>
-    )
-  if (isPast)
-    return (
-      <span className="ml-auto inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded-full bg-accent px-2 text-xs font-extrabold text-accent-foreground">
-        Not marked
+      <span
+        role="img"
+        aria-label="Due today"
+        title="Due today"
+        className="ml-auto inline-flex h-6 shrink-0 items-center rounded-full bg-accent px-2 text-accent-foreground"
+      >
+        <Clock className="size-3.5" strokeWidth={3} aria-hidden="true" />
       </span>
     )
   return (
@@ -190,10 +199,11 @@ function ActivityCard({
 
   const isWorkout = activity.type === 'workout'
   const heading = activity.title ?? (isWorkout ? 'Workout' : activity.type === 'meal' ? 'Meal' : 'Target')
+  const shown = shownStatus(activity, isPast)
   const border =
-    activity.status === 'done'
+    shown === 'done'
       ? 'border-metric-touchpoints'
-      : activity.status === 'missed'
+      : shown === 'missed'
         ? 'border-[1.5px] border-danger-text'
         : 'border-border'
   return (
@@ -203,7 +213,7 @@ function ActivityCard({
         isWorkout && !selecting && 'cursor-pointer',
         border,
       )}
-      aria-label={`${heading}, ${activity.status}`}
+      aria-label={`${heading}, ${shown}`}
       // Clicking anywhere on a workout opens its page (board 02c); the name is a button for the keyboard, and the
       // card's own buttons (its menu, a checkbox) keep their own click.
       onClick={(event) => {

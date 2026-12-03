@@ -61,6 +61,7 @@ Related docs: `CLAUDE.md` (rules for Claude Code), `docs/FITSPHERE_COACH_WEBAPP.
 | [CW-D-47](adr/CW-ADR-047-client-plans-on-the-calendar.md) | Plans (D08.1): a coach-only stretch of days with priorities and a daily plan, set from a Plans drawer on the calendar; the orange underline, the Plan tag and the day notes come from plans (boards 02e, 02f) | 🟡 Proposed | Dec 2026 |
 | [CW-D-48](adr/CW-ADR-048-coach-profile-own-table.md) | The profile details a coach fills (name, date of birth, sex, height, phone, address, goal) are saved in our own table `coach.client_profiles`; the client app's API reads them through `client_profile_v1` and shows them locked; a change raises the plan version. Changes the profile part of CW-D-45 | 🟡 Proposed | Dec 2026 |
 | [CW-D-49](adr/CW-ADR-049-notifications-on-client-activity.md) | Notifications (D07.3): database triggers write the bell's rows when a client finishes a workout or logs a meal; the assigned coach only; missed workout not yet | 🟡 Proposed | Dec 2026 |
+| [CW-D-50](adr/CW-ADR-050-one-coach-per-client.md) | One client has one coach (one active coach per client per gym); the head coach sees all clients but is not a second coach. Already enforced by the database; no co-coaching | 🟡 Proposed | Dec 2026 |
 
 ---
 
@@ -693,6 +694,18 @@ Google Cloud budget alerts are set up from day one.
 **Rejected:** polling the read views; writing on page open; copying the head coach; a trigger on `app.workouts`.
 
 **To confirm:** the owner's approval; a trigger on the client app's `app.meals`; what CQ-35 covers (not written down in the repo); missed workout later (needs a daily job).
+
+---
+## CW-D-50 · One client has one coach
+**Status:** 🟡 Proposed (see [CW-ADR-050](adr/CW-ADR-050-one-coach-per-client.md))
+
+**Context:** the business owner changed a rule on 3 Dec 2026: one client is associated with one coach. The database already enforces it (`client_links_one_active_coach`, migration 0002; CW-ADR-028), but it was a phase 1 default, not a recorded business rule.
+
+**Proposal:** a client has exactly one assigned coach in a gym; the head coach sees all clients but is not a second coach. No code change.
+
+**Rejected:** several coaches per client (co-coaching).
+
+**To confirm:** the owner's approval; what happens to a coach's clients when the coach leaves or is deactivated.
 
 ---
 ## How to add a decision

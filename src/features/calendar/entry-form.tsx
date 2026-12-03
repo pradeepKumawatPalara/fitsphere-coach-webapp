@@ -82,11 +82,19 @@ export function EntryForm({
             : 'Saved as a draft the client cannot see until you publish it.'}
         </span>
       ) : null}
-      <div className="flex gap-1.5">
-        <Button type="submit" size="sm" className="flex-1" disabled={busy}>
+      {/* a day cell can be narrow: the buttons share the row and wrap rather than run out of the card */}
+      <div className="flex flex-wrap gap-1.5">
+        <Button type="submit" size="sm" className="flex-auto" disabled={busy}>
           {busy ? 'Saving…' : 'Save'}
         </Button>
-        <Button type="button" variant="outline" size="sm" onClick={onCancel} disabled={busy}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="flex-auto"
+          onClick={onCancel}
+          disabled={busy}
+        >
           Cancel
         </Button>
       </div>

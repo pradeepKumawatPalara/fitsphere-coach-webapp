@@ -129,6 +129,8 @@ function TagsCard({ tags, clientId, onAdd }: { tags: Array<{ id: string; name: s
 
   return (
     <Card title="Tags" description="Shared by your whole gym. They show in the client list and its filter.">
+      {/* its own gap: the card's space-y margin is cancelled by the list's m-0, which left the button on the tags */}
+      <div className="flex flex-col gap-4">
       {tags.length === 0 ? (
         <p className="m-0 text-sm text-muted-foreground">No tags on this client.</p>
       ) : (
@@ -154,6 +156,7 @@ function TagsCard({ tags, clientId, onAdd }: { tags: Array<{ id: string; name: s
           <Plus aria-hidden="true" />
           Add or edit tags
         </Button>
+      </div>
       </div>
     </Card>
   )

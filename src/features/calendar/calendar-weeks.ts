@@ -83,6 +83,17 @@ export type Week = {
   progress: { percent: number; tone: 'ok' | 'warn' | 'bad' | 'now' } | null
 }
 
+/**
+ * The status the calendar shows (board "02a · Client calendar | 2"): a workout or meal on a past day that the client
+ * never marked reads as Missed. Display only: the API keeps it "due" for compliance and Needs attention (CW-ADR-029).
+ */
+export function shownStatus(
+  activity: Pick<CalendarActivity, 'status' | 'type'>,
+  isPast: boolean,
+): CalendarActivity['status'] {
+  return activity.status === 'planned' && isPast && activity.type !== 'rest' ? 'missed' : activity.status
+}
+
 /** Builds the weeks from `firstMonday` for `count` weeks. `today` is the client's own today. */
 export function buildWeeks(args: {
   firstMonday: Day
@@ -115,11 +126,13 @@ export function buildWeeks(args: {
       }
     })
     const items = days.flatMap((d) => d.activities)
-    const workouts = items.filter((a) => a.type === 'workout')
+    const workouts = days.flatMap((d) =>
+      d.activities.filter((a) => a.type === 'workout').map((a) => shownStatus(a, d.isPast)),
+    )
     const counts = {
       total: workouts.length,
-      done: workouts.filter((a) => a.status === 'done').length,
-      missed: workouts.filter((a) => a.status === 'missed').length,
+      done: workouts.filter((s) => s === 'done').length,
+      missed: workouts.filter((s) => s === 'missed').length,
     }
 
     const inProgram = items.find((a) => a.trainingId !== null && training.has(a.trainingId))

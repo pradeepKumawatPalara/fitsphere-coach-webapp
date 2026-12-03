@@ -130,9 +130,9 @@ describe('Add client dialog', () => {
     expect(posted[0]?.body).not.toHaveProperty('details')
   })
 
-  it('offers what the client app stores about a person, in an optional part that is open from the start', async () => {
+  it('offers what the client app stores about a person, in an optional part that is always shown', async () => {
     const { dialog } = await openDialog()
-    expect(within(dialog).getByText('More details').closest('details')).toHaveAttribute('open')
+    expect(within(dialog).getByText('More details').closest('details')).toBeNull()
     for (const label of [
       'Goal',
       'Referred by',
@@ -156,7 +156,7 @@ describe('Add client dialog', () => {
       'Fat (g)',
       'Fibre (g)',
       'Steps',
-      'Water (ml)',
+      'Water (L)',
       'Workouts a week',
       'Body weight (kg)',
     ]) {
@@ -203,9 +203,6 @@ describe('Add client dialog', () => {
     await user.type(within(dialog).getByLabelText('Address line 1'), '12 Park Street')
     await user.type(within(dialog).getByLabelText('Phone'), '12345')
     await user.type(within(dialog).getByLabelText('Height (cm)'), '20')
-    // fold it: a mistake inside must open it again
-    await user.click(within(dialog).getByText('More details'))
-    expect(within(dialog).getByText('More details').closest('details')).not.toHaveAttribute('open')
     await user.click(submit(dialog))
     expect(
       await within(dialog).findByText('Enter a 10-digit Indian mobile number starting with 6 to 9.'),
@@ -216,8 +213,16 @@ describe('Add client dialog', () => {
         'Fill the whole address (line 1, city, state and PIN code) or leave it empty.',
       ).length,
     ).toBeGreaterThan(0)
-    expect(within(dialog).getByText('More details').closest('details')).toHaveAttribute('open')
     expect(posted).toHaveLength(0)
+  })
+
+  it('takes water in litres and sends millilitres', async () => {
+    const { user, posted, dialog } = await openDialog()
+    await fill(user, dialog)
+    await user.type(within(dialog).getByLabelText('Water (L)'), '2.5')
+    await user.click(submit(dialog))
+    await screen.findByRole('dialog', { name: 'Client added' })
+    expect(posted[0]?.body.details).toEqual({ targets: { water: 2500 } })
   })
 
   it('does not accept a date of birth under 18', async () => {

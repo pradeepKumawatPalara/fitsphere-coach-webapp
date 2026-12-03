@@ -1,6 +1,13 @@
 import { createContext, useContext } from 'react'
 
-import type { CalendarActivity, CalendarItem, WorkoutContent, WorkoutInput, WorkoutResults } from '@/lib/api'
+import type {
+  CalendarActivity,
+  CalendarItem,
+  WorkoutContent,
+  WorkoutInput,
+  WorkoutPhotoLinks,
+  WorkoutResults,
+} from '@/lib/api'
 import type { Day } from './calendar-weeks'
 
 // What the day cells can do to a client's calendar (task D06.3). The provider is in client-calendar.tsx and the
@@ -46,6 +53,8 @@ export type CalendarActions = {
   readItem: (id: string) => Promise<CalendarItem>
   /** Reads what the client logged for a workout. Throws when it cannot be read. */
   readResults: (id: string) => Promise<WorkoutResults>
+  /** Asks for a short signed link to a photo the client attached to this workout. Throws when it cannot be given. */
+  readPhoto: (id: string, mediaId: string) => Promise<WorkoutPhotoLinks>
 
   /** Select mode: the cards show a checkbox and the actions work on all that are ticked. */
   selecting: boolean

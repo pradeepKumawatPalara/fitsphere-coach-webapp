@@ -39,6 +39,20 @@ export function createS3Storage(settings: StorageSettings): ObjectStorage {
   }
 }
 
+/**
+ * Where the client app keeps a client's photo and its thumbnail (their `photoKeys` in apps/api/src/storage/mediaStorage.ts:
+ * `meals/<user id>/<media id>.jpg` and `-thumb.jpg`, in a private bucket). Both ids must be UUIDs, so no key can leave
+ * that folder; the key is never returned to a browser, only a link signed for a few minutes.
+ */
+export function clientPhotoKeys(userId: string, mediaId: string): [photo: string, thumbnail: string] {
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+  if (!uuid.test(userId) || !uuid.test(mediaId)) throw new Error('not a photo id')
+  const base = `meals/${userId}/${mediaId}`
+  return [`${base}.jpg`, `${base}-thumb.jpg`]
+}
+/** How long a signed link to a client's photo works, in seconds (storage.ts signGet). */
+export const PHOTO_LINK_SECONDS = GET_SECONDS
+
 /** Keys are made of ids only, never names or emails. */
 export const avatarKey = (userId: string) => `coach-members/${userId}/avatar.jpg`
 export const MAX_AVATAR_BYTES = 1024 * 1024

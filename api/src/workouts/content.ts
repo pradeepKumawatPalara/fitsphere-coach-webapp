@@ -241,19 +241,59 @@ export async function savePatterns(q: Queryable, gymId: string, content: Workout
 
 type Owner = { kind: 'template'; id: string } | { kind: 'activity'; id: string }
 
-/** Replaces the normalised exercises and sets of a template or a (published) calendar item. */
+/** An exercise's identity for matching: the library code, or the gym's own exercise id. */
+const identityOf = (e: { exercise: { code: string | null; customId: string | null } }) =>
+  e.exercise.code !== null ? `code:${e.exercise.code}` : `custom:${e.exercise.customId ?? ''}`
+
+/**
+ * The id each new exercise gets. An exercise keeps the id of the existing one with the same identity (the n-th Bench
+ * Press takes the n-th existing Bench Press), so what hangs on that id survives an edit: the client's marks and
+ * comments in the phone's progress (keyed by workout_exercises.id), and the coach's reactions. A new exercise gets a
+ * new id; an existing one the coach removed is not matched and is deleted.
+ */
+export function matchExerciseIds(
+  existing: Array<{ id: string; exercise_code: string | null; custom_exercise_id: string | null }>,
+  incoming: Array<{ exercise: { code: string | null; customId: string | null } }>,
+  newId: () => string = randomUUID,
+): string[] {
+  const free = new Map<string, string[]>()
+  for (const row of existing) {
+    const key = identityOf({ exercise: { code: row.exercise_code, customId: row.custom_exercise_id } })
+    free.set(key, [...(free.get(key) ?? []), row.id])
+  }
+  return incoming.map((e) => free.get(identityOf(e))?.shift() ?? newId())
+}
+
+/**
+ * Replaces the normalised exercises and sets of a template or a (published) calendar item. Exercises that stay keep
+ * their ids (see matchExerciseIds); their other fields and their sets are rewritten.
+ */
 export async function writeExercises(q: Queryable, gymId: string, owner: Owner, content: WorkoutContent) {
   const ownerCol = owner.kind === 'template' ? 'workout_id' : 'activity_id'
-  await q.query(`delete from coach.workout_exercises where ${ownerCol} = $1`, [owner.id])
-  if (content.exercises.length === 0) return
-  const ids = content.exercises.map(() => randomUUID())
+  const existing = (
+    await q.query<{ id: string; exercise_code: string | null; custom_exercise_id: string | null }>(
+      `select id, exercise_code, custom_exercise_id from coach.workout_exercises where ${ownerCol} = $1 order by position`,
+      [owner.id],
+    )
+  ).rows
+  const ids = matchExerciseIds(existing, content.exercises)
+  // Removed exercises go (their sets and comments cascade); the kept ones are moved out of the way of the unique
+  // (owner, position) index and then written back in their new place.
+  await q.query(`delete from coach.workout_exercises where ${ownerCol} = $1 and id <> all($2::uuid[])`, [owner.id, ids])
+  if (ids.length === 0) return
+  await q.query(`update coach.workout_exercises set position = position + 1000 where ${ownerCol} = $1`, [owner.id])
+  await q.query('delete from coach.exercise_sets where workout_exercise_id = any($1::uuid[])', [ids])
   const col = <K extends keyof WorkoutExercise>(k: K) => content.exercises.map((e) => e[k])
   await q.query(
     `insert into coach.workout_exercises (id, gym_id, ${ownerCol}, position, label, block, exercise_code, custom_exercise_id,
        exercise_name, superset_group, coach_note, demo_video_url)
      select x.id, $2, $3, x.position, x.label, x.block, x.code, x.custom_id, x.name, x.grp, x.note, x.video
        from unnest($1::uuid[], $4::int[], $5::text[], $6::text[], $7::text[], $8::uuid[], $9::text[], $10::smallint[], $11::text[], $12::text[])
-         as x(id, position, label, block, code, custom_id, name, grp, note, video)`,
+         as x(id, position, label, block, code, custom_id, name, grp, note, video)
+     on conflict (id) do update set position = excluded.position, label = excluded.label, block = excluded.block,
+       exercise_code = excluded.exercise_code, custom_exercise_id = excluded.custom_exercise_id,
+       exercise_name = excluded.exercise_name, superset_group = excluded.superset_group,
+       coach_note = excluded.coach_note, demo_video_url = excluded.demo_video_url`,
     [
       ids,
       gymId,

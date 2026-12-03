@@ -62,6 +62,7 @@ Related docs: `CLAUDE.md` (rules for Claude Code), `docs/FITSPHERE_COACH_WEBAPP.
 | [CW-D-48](adr/CW-ADR-048-coach-profile-own-table.md) | The profile details a coach fills (name, date of birth, sex, height, phone, address, goal) are saved in our own table `coach.client_profiles`; the client app's API reads them through `client_profile_v1` and shows them locked; a change raises the plan version. Changes the profile part of CW-D-45 | 🟡 Proposed | Dec 2026 |
 | [CW-D-49](adr/CW-ADR-049-notifications-on-client-activity.md) | Notifications (D07.3): database triggers write the bell's rows when a client finishes a workout or logs a meal; the assigned coach only; missed workout not yet | 🟡 Proposed | Dec 2026 |
 | [CW-D-50](adr/CW-ADR-050-one-coach-per-client.md) | One client has one coach (one active coach per client per gym); the head coach sees all clients but is not a second coach. Already enforced by the database; no co-coaching | 🟡 Proposed | Dec 2026 |
+| [CW-D-51](adr/CW-ADR-051-client-workout-progress-read.md) | A client's coach-workout progress is read from the client app's `app.coach_workout_progress` through a read-only `coach_read` view (migration 0029); a finished workout shows Done by the client app's rule; the results endpoint returns marks and comments; exercise ids stay the same when a coach re-publishes | 🟡 Proposed | Dec 2026 |
 
 ---
 
@@ -706,6 +707,18 @@ Google Cloud budget alerts are set up from day one.
 **Rejected:** several coaches per client (co-coaching).
 
 **To confirm:** the owner's approval; what happens to a coach's clients when the coach leaves or is deactivated.
+
+---
+## CW-D-51 · A client's coach-workout progress is read from the client app's table
+**Status:** 🟡 Proposed (see [CW-ADR-051](adr/CW-ADR-051-client-workout-progress-read.md))
+
+**Context:** the phone now saves a coach workout's marks, comments and timer to `app.coach_workout_progress` (client repo D-177, migration 0044). The web showed Planned, then Due.
+
+**Proposal:** a read-only `coach_read.coach_workout_progress` view (migration 0029); a published workout shows Done by the client app's rule (D-176); the results endpoint returns the marks and comments; exercise ids stay the same when a coach edits and republishes.
+
+**Rejected:** copying completions into `app.workouts` with a `plan_activity_id`; matching by day only.
+
+**To confirm:** the owner's name and approval date; photos in the drawer; whether the stored status should follow progress for the dashboard and notifications.
 
 ---
 ## How to add a decision

@@ -145,6 +145,20 @@ describe('client_targets_v1 and coach.client_targets (CW-ADR-046)', () => {
   })
 
   describe('T5 the plan version', () => {
+    it('is raised once when a coach is renamed, for their own clients and for clients whose targets they set', async () => {
+      const id = await newClient(neha)
+      await q("insert into coach.member_profiles (user_id, display_name) values ($1, 'Head Coach') on conflict (user_id) do nothing", [head.userId])
+      await put('steps', 9000, '2026-12-01', head.userId, '2026-12-01T03:42:00Z', id) // the head coach set it; Neha is the coach
+      const before = counter(await version(id))
+      await q("update coach.member_profiles set display_name = 'Head Coach Two' where user_id = $1", [head.userId])
+      expect(counter(await version(id)) - before).toBe(1)
+      expect((await read(id)).targets.find((t) => t.kind === 'steps')?.setByName).toBe('Head Coach Two')
+      // Neha is the coach and set nothing here: still one raise, from the 0020 trigger
+      await q("update coach.member_profiles set display_name = 'Neha R' where user_id = $1", [neha.userId])
+      expect(counter(await version(id)) - before).toBe(2)
+      await q("update coach.member_profiles set display_name = 'Neha Rao' where user_id = $1", [neha.userId])
+    })
+
     it('is raised by a new value and a changed value, once per save, and not by an unchanged one', async () => {
       const id = await newClient(neha)
       const before = counter(await version(id))

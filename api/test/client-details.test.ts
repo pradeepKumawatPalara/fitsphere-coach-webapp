@@ -114,14 +114,16 @@ describe('client details on an invitation', () => {
     expect(await stored(id)).toEqual({ goal: 'fat_loss', referredBy: 'Instagram', timeZone: 'Asia/Kolkata' })
   })
 
-  it('the dev-only simulated accept applies the suggested profile and targets to its fake client, as a real client app would', async () => {
+  it('the dev-only simulated accept applies the suggested profile to its fake client, and the targets become coach rows', async () => {
     const id = await created(FULL)
     const userId = (await h.post(`/v1/coach/client-invitations/${id}/simulate-accept`, {}, head.token)).json<{ client: { userId: string } }>().client.userId
     const profile = only(
       (await h.pglite.query<Record<string, unknown>>('select date_of_birth::text as dob, sex, height_mm, phone, address_line1, address_line2, city, state, pin_code from app.profiles where user_id = $1', [userId])).rows,
     )
     expect(profile).toEqual({ dob: '1992-04-18', sex: 'female', height_mm: 1650, phone: '+919876543210', address_line1: '12 Park Street', address_line2: 'Near the clock tower', city: 'Pune', state: 'Maharashtra', pin_code: '411001' })
-    const targets = Object.fromEntries((await h.pglite.query<{ kind: string; value: number }>('select kind, value from app.targets where user_id = $1', [userId])).rows.map((r) => [r.kind, r.value]))
+    // the stand-in writes no targets; they are the coach's rows, saved on acceptance (CW-ADR-046)
+    expect((await h.pglite.query('select 1 from app.targets where user_id = $1', [userId])).rows).toHaveLength(0)
+    const targets = Object.fromEntries((await h.pglite.query<{ kind: string; value: number }>('select kind, value from coach.client_targets where client_user_id = $1', [userId])).rows.map((r) => [r.kind, r.value]))
     expect(targets).toEqual({ calories: 1800, protein: 110, carbs: 200, fat: 60, fibre: 25, steps: 9000, weekly_workouts: 4, water: 3000, body_weight: 62500 })
   })
 

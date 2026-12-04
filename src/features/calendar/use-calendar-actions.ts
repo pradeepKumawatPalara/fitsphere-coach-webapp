@@ -28,6 +28,11 @@ import { addDays, dayDiff, dayName, type Day } from './calendar-weeks'
 // Delete waits a few seconds before it is sent, so "Undo" is a real undo and brings back the exercises.
 
 export const UNDO_MS = 6000
+/**
+ * How long a deleted item can be brought back before the server is asked to delete it. It is 6 s (UNDO_MS) for
+ * everyone; it is an object only so a test can make it long enough that a slow runner cannot let it run out.
+ */
+export const undoWindow = { ms: UNDO_MS }
 const BIG = 1_000_000 // a moved entry goes to the end of its new day until the next reload gives its real position
 const MAX_IDS = 50 // the API copies at most this many items in one call
 
@@ -210,9 +215,9 @@ export function useCalendarActionsState(clientId: string, results: ResultsContro
             void refresh(qc, clientId)
           },
         )
-      }, UNDO_MS)
+      }, undoWindow.ms)
       toast(message, {
-        duration: UNDO_MS,
+        duration: undoWindow.ms,
         action: {
           label: 'Undo',
           onClick: () => {

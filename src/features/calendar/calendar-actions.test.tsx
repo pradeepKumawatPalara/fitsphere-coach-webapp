@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
+import { toast } from 'sonner'
 
 import { createFakeAuth } from '@/test/fake-auth'
 import { CLIENT_ID, serveClient } from '@/test/client-fixtures'
@@ -8,6 +9,7 @@ import { headCoach, mockMe, renderApp } from '@/test/render-app'
 import { server } from '@/test/server'
 import type { CalendarActivity, ClientCalendar } from '@/lib/api'
 import { activity, ITEMS_URL, serveCalendarApi, toItems } from '@/test/calendar-fixtures'
+import { UNDO_MS, undoWindow } from './use-calendar-actions'
 
 // Task D06.3: add, edit, move, copy, delete and publish on the client calendar, over the calendar API (CW-ADR-037).
 const ENTRIES_URL = ITEMS_URL
@@ -53,8 +55,15 @@ describe('calendar actions', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-11-27T05:00:00Z'))
+    // The Undo window is a real timer: at its normal 6 s a slow runner (CI) could let it run out between the click on
+    // Delete and the click on Undo, and the server would be asked to delete. Minutes make that impossible; Undo
+    // clears the timer, so a test never waits for it.
+    undoWindow.ms = 10 * 60_000
   })
   afterEach(() => {
+    undoWindow.ms = UNDO_MS
+    // the toasts live in a module, not in the rendered page: clear them so the next test starts with none
+    toast.dismiss()
     vi.useRealTimers()
   })
 

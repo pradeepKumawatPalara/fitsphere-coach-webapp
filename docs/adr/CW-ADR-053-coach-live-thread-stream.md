@@ -6,7 +6,7 @@
 | **Log entry** | CW-D-53 in `docs/DECISIONS.md` |
 | **Date** | 4 Dec 2026 |
 | **Owner / approver** | Business owner *(name and approval date to be filled in)*. Option A chosen in chat on 4 Dec 2026. |
-| **Scope** | How the coach web app learns of a new client message while a thread or the client list is open. Not built yet; this records the choice before the code. |
+| **Scope** | How the coach web app learns of a new client message while a thread or the client list is open. API side built (migration 0032, `api/src/routes/calendar-thread-events.ts`); the web app side is not. |
 | **Risk tier** | High (carries client messages to a browser; long-lived connections on Cloud Run) |
 
 ## Context
@@ -30,10 +30,12 @@ Scores are a proposal. The owner chose A on 4 Dec 2026 although B scores higher 
 
 ## Decision
 
-1. One endpoint, `GET /v1/coach/clients/:clientId/thread-events` (server-sent events), opened by the coach web app while a client's calendar or a workout drawer is open, closed when it is not. The API checks the same access as the other client routes (own client, or the head coach) when the connection opens and sends only that client's events.
-2. The database announces each client-visible change; the API listens (Postgres `LISTEN`/`NOTIFY` from the trigger functions of migration 0031, a later migration) and forwards `message_added`, `message_removed` and `reactions_changed` with the same shapes as the phone gets. Private notes are forwarded to coaches only.
-3. The stream is a convenience, never the source of truth: on every (re)connect and when an event's version skips ahead, the web app fetches the thread after the last message id it holds. A stream that cannot be kept open falls back to polling with the same call.
-4. The connection stays within Cloud Run's request time limit by reconnecting before it (heartbeat and a clean close); the web app reconnects at once.
+1. One endpoint, `GET /v1/coach/clients/:clientId/thread-events` (server-sent events), opened by the coach web app while a client's calendar or a workout drawer is open, closed when it is not. The API checks the same access as the other client routes (own client, or the head coach) when the connection opens (an ordinary JSON 404 if the caller may not reach the client) and **again on every read**, so a coach who loses the client is closed within a second (`closed`).
+2. **The stream carries a hint, not the message.** The event is `changed` with a counter; the web app then fetches the thread through the existing conversation route and TanStack Query (architecture rule 4: server state stays in the query cache). No message text travels on the stream.
+3. **No `LISTEN`.** The coach API reaches the database through the Supabase transaction pooler (CW-ADR-024), which does not support `LISTEN`/`NOTIFY`. Instead, once a second per open stream, the API reads one row, `coach.client_thread_seq` (migration 0032): a per-client counter that rises on any comment (a private note too, which the phone's counter ignores), deletion or reaction, kept by triggers.
+4. **Authentication by header.** The browser's `EventSource` cannot send the Authorization header and a token in the address would end up in logs, so the web app reads the stream with `fetch` and its normal header.
+5. **Limits.** At most 5 streams per person at once (`RATE_LIMITED` after that); a stream ends itself after 4 minutes with `reconnect` (Cloud Run closes a request after its time limit) and the web app reconnects at once; a heartbeat line every 15 seconds keeps proxies open.
+6. The stream is a convenience, never the source of truth: on every (re)connect and on every `changed`, the web app fetches the thread; a stream that cannot be kept open falls back to polling the same call.
 
 ## Why
 
@@ -46,9 +48,10 @@ It keeps rule 1 and gives the instant feel the owner asked for. The catch-up cal
 
 ## Consequences
 
-- A new API endpoint, a database notification in a later migration, and reconnect logic in the web app.
+- Migration 0032 (one table, two functions, two triggers), one API endpoint, and a fetch-stream hook with reconnect in the web app.
+- Cost of the design: about one small indexed read per second per open stream. At ten open tabs that is ten reads a second. If it grows, a session-mode connection with `LISTEN` replaces the read without changing the endpoint.
 - Cloud Run settings (request timeout, minimum instances, concurrency) must allow long-lived requests; to be checked with the host setup before release.
-- A test that a coach of another client receives nothing, and that a private note never reaches the phone's channel.
+- Tests (`api/test/calendar-thread-events.test.ts`): another coach's client gives the same 404 as an unknown one; a private note and a deletion raise `changed`; no text appears on the stream; access lost closes it; the per-person limit.
 
 ## Related decisions
 
@@ -56,5 +59,5 @@ CW-ADR-052 (the thread), CW-ADR-043 (the phone's channel), CW-ADR-022 (auth).
 
 ## Open points
 
-- Cloud Run time limit, instances and cost with many open tabs.
+- Cloud Run request timeout, minimum instances and cost with many open tabs (the 4-minute end assumes the default 5-minute limit).
 - Whether the client list and the dashboard also open a stream (for unread dots), or poll the cheap count.

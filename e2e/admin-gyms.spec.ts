@@ -7,7 +7,7 @@ import { adminTest as test, expect } from './support/test'
 test.describe('the admin Gyms page', () => {
   test('the admin lands on Gyms and sees no coach pages', async ({ page }) => {
     await page.goto('/dashboard')
-    await expect(page.getByRole('heading', { name: 'Gyms', level: 1 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /^Good (morning|afternoon|evening)/, level: 1 })).toBeVisible()
     const nav = page.getByRole('complementary', { name: 'Sidebar' }).getByRole('navigation', { name: 'Main' })
     await expect(nav.getByRole('link', { name: /^Gyms/ })).toBeVisible()
     await expect(nav.getByRole('link', { name: /Clients|Programs|Coaches/ })).toHaveCount(0)

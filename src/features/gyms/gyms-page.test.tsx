@@ -67,8 +67,16 @@ const signedIn = () => createFakeAuth({ accessToken: 'token', email: 'admin@fits
 
 type Call = { method: string; url: string; body: unknown }
 
-function mockAdmin({ gyms = [iron, pulse, empty], all = counts, detail = ironDetail }: { gyms?: AdminGym[]; all?: AdminGymCounts; detail?: AdminGymDetail } = {}) {
-  mockMe(admin)
+// The page heading is the Dashboard-style greeting ("Good afternoon, Appbay"), so tests find it by its start.
+const GREETING = /^Good (morning|afternoon|evening)/
+
+function mockAdmin({
+  gyms = [iron, pulse, empty],
+  all = counts,
+  detail = ironDetail,
+  displayName = null,
+}: { gyms?: AdminGym[]; all?: AdminGymCounts; detail?: AdminGymDetail; displayName?: string | null } = {}) {
+  mockMe(admin, { settings: { displayName } })
   const calls: Call[] = []
   const record = async (request: Request) => {
     calls.push({ method: request.method, url: request.url, body: request.method === 'GET' ? null : await request.json() })
@@ -115,7 +123,7 @@ function mockAdmin({ gyms = [iron, pulse, empty], all = counts, detail = ironDet
 async function openGyms(path = '/gyms', options?: Parameters<typeof mockAdmin>[0]) {
   const calls = mockAdmin(options)
   const view = renderApp(path, signedIn())
-  await screen.findByRole('heading', { name: 'Gyms', level: 1 })
+  await screen.findByRole('heading', { name: GREETING, level: 1 })
   return { calls, ...view }
 }
 
@@ -123,7 +131,7 @@ describe('who sees the Gyms page', () => {
   it('sends the FitSphere admin from the coach app to Gyms, with only Gyms in the menu', async () => {
     mockAdmin()
     renderApp('/dashboard', signedIn())
-    expect(await screen.findByRole('heading', { name: 'Gyms', level: 1 })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: GREETING, level: 1 })).toBeInTheDocument()
     const nav = screen.getAllByRole('navigation', { name: 'Main' })[0]
     if (!nav) throw new Error('no main menu')
     expect(within(nav).getByRole('link', { name: /^Gyms/ })).toBeInTheDocument()
@@ -134,14 +142,30 @@ describe('who sees the Gyms page', () => {
   it('sends the admin from the welcome page to Gyms', async () => {
     mockAdmin()
     renderApp('/welcome', signedIn())
-    expect(await screen.findByRole('heading', { name: 'Gyms', level: 1 })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: GREETING, level: 1 })).toBeInTheDocument()
   })
 
   it('sends a head coach who opens /gyms back to their dashboard', async () => {
     mockMe(headCoach)
     renderApp('/gyms', createFakeAuth({ accessToken: 'token', email: 'head@example.test' }))
     expect(await screen.findByRole('heading', { name: 'Needs attention' })).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: 'Gyms', level: 1 })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Onboard gym' })).not.toBeInTheDocument()
+  })
+})
+
+describe('the page header', () => {
+  it('shows the date, the greeting with the admin first name, and the gym counts', async () => {
+    mockAdmin({ displayName: 'Appbay Technology' })
+    renderApp('/gyms', signedIn())
+    const heading = await screen.findByRole('heading', { level: 1, name: /, Appbay$/ })
+    expect(heading.textContent).toMatch(/^Good (morning|afternoon|evening), Appbay$/)
+    expect(screen.getByText(/^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday) · \d{1,2} [A-Z][a-z]{2,3}$/)).toBeInTheDocument()
+    expect(await screen.findByText(/gyms · \d+ active · \d+ waiting for a head coach/)).toBeInTheDocument()
+  })
+
+  it('greets without a name when the admin has not saved one', async () => {
+    await openGyms()
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(/^Good (morning|afternoon|evening)$/)
   })
 })
 

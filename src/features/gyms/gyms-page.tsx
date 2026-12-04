@@ -4,6 +4,8 @@ import { toast } from 'sonner'
 
 import { EmptyState, ErrorState, LoadingState } from '@/components/page-states'
 import { UserAvatar } from '@/components/user-avatar'
+import { useSettings } from '@/features/app/queries'
+import { dateLineFor, firstName, greetingFor } from '@/features/dashboard/greeting'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -55,7 +57,6 @@ const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('en-
 const daysAgo = (iso: string) => Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000))
 const sentText = (iso: string) => (daysAgo(iso) === 0 ? 'sent today' : `sent ${daysAgo(iso)} ${daysAgo(iso) === 1 ? 'day' : 'days'} ago`)
 const place = (g: { area: string | null; city: string | null }) => [g.area, g.city].filter(Boolean).join(', ')
-const firstName = (name: string) => name.split(/\s+/)[0] ?? name
 
 function headLine(g: AdminGym): { name: string; line: string; muted: boolean } {
   if (g.headCoach) return { name: g.headCoach.name ?? g.headCoach.email, line: g.headCoach.email, muted: false }
@@ -574,6 +575,8 @@ export function GymsPage({
   onFilters: (next: GymFilters) => void
   onSelect: (gymId: string | undefined) => void
 }) {
+  // The admin shell already loads the settings; this reads the same cached answer for the greeting's name and time zone.
+  const settings = useSettings()
   const [limit, setLimit] = useState(PAGE)
   const list = useAdminGyms(filters, limit)
   // The tiles always count every gym, whatever the filters.
@@ -609,7 +612,7 @@ export function GymsPage({
           name,
           email: invitation.email,
           link: result.inviteLink,
-          note: `The old link no longer works. ${invitation.role === 'head_coach' ? `${gymName} shows "Invite pending" until ${firstName(name)} accepts.` : ''}`.trim(),
+          note: `The old link no longer works. ${invitation.role === 'head_coach' ? `${gymName} shows "Invite pending" until ${firstName(name) ?? name} accepts.` : ''}`.trim(),
         })
       }
     } catch (error) {
@@ -691,11 +694,18 @@ export function GymsPage({
       </>
     )
 
+  // Same header as the coach Dashboard: date line, then greeting and the admin's first name.
+  const now = new Date()
+  const timeZone = settings.data?.timeZone
+  const adminName = firstName(settings.data?.displayName)
+  const greeting = greetingFor(now, timeZone)
+
   return (
     <div className={cn('flex flex-col gap-5', split && 'md:min-h-[calc(100dvh-4rem)]')}>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="mt-1 mb-1.5 text-4xl font-extrabold tracking-tight">Gyms</h1>
+          <p className="text-[0.6875rem] font-extrabold tracking-[0.075rem] text-muted-foreground uppercase">{dateLineFor(now, timeZone)}</p>
+          <h1 className="mt-1 mb-1.5 text-4xl font-extrabold tracking-tight">{adminName ? `${greeting}, ${adminName}` : greeting}</h1>
           <p className="text-[0.9375rem] text-muted-foreground">
             {counts ? `${counts.all} ${counts.all === 1 ? 'gym' : 'gyms'} · ${counts.active} active · ${waiting} waiting for a head coach` : 'Every gym on FitSphere'}
           </p>

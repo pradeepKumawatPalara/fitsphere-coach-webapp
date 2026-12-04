@@ -18,9 +18,9 @@ function Ring({ percent, label, className }: { percent: number; label: string; c
   // r=23 -> circumference 144.5; the dash length is the share of the ring that is filled.
   const dash = Math.round((percent / 100) * 144.5)
   return (
-    <div className="flex flex-col items-center gap-1 text-xs font-bold text-brand-panel-muted">
-      <span className="relative size-16">
-        <svg width="64" height="64" viewBox="0 0 58 58" aria-hidden="true">
+    <div className="flex flex-col items-center gap-3 text-xs font-bold leading-none text-brand-panel-muted">
+      <span className="relative block size-16 flex-none">
+        <svg width="64" height="64" viewBox="0 0 58 58" aria-hidden="true" className="block">
           <circle cx="29" cy="29" r="23" fill="none" strokeWidth="7" className="stroke-brand-panel-line" />
           <circle
             cx="29"

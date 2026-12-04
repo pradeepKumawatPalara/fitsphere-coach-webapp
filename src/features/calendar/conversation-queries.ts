@@ -7,6 +7,7 @@ import {
   type Conversation,
   type ConversationComment,
   type ConversationReaction,
+  type ExerciseReactions,
   type ReactionKind,
 } from '@/lib/api'
 
@@ -43,7 +44,7 @@ export function useConversationActions(clientId: string, id: string) {
   const refreshCalendar = () => qc.invalidateQueries({ queryKey: ['calendar', clientId] })
 
   const send = useMutation({
-    mutationFn: (input: { body: string; visibility: 'client' | 'private' }) =>
+    mutationFn: (input: { body: string; visibility: 'client' | 'private'; exerciseId?: string }) =>
       api.post<{ comment: ConversationComment }>(`${base}/comments`, input),
     onSuccess: async () => {
       await Promise.all([refreshThread(), refreshCalendar()])
@@ -61,11 +62,14 @@ export function useConversationActions(clientId: string, id: string) {
   })
 
   const react = useMutation({
-    mutationFn: (reaction: ReactionKind) =>
-      api.post<{ reactions: ConversationReaction[] }>(`${base}/reactions`, { reaction }),
+    // no exerciseId = the whole workout; with one = that exercise (under the client's comment)
+    mutationFn: (input: { reaction: ReactionKind; exerciseId?: string }) =>
+      api.post<{ reactions: ConversationReaction[]; exerciseReactions: ExerciseReactions[] }>(`${base}/reactions`, input),
     onSuccess: (data) => {
-      // the answer is all six reactions, so the screen takes them as they are
-      qc.setQueryData<Conversation>(keyOf(clientId, id), (old) => (old ? { ...old, reactions: data.reactions } : old))
+      // the answer is every reaction on the workout, so the screen takes them as they are
+      qc.setQueryData<Conversation>(keyOf(clientId, id), (old) =>
+        old ? { ...old, reactions: data.reactions, exerciseReactions: data.exerciseReactions } : old,
+      )
     },
     onError: (error) => toast.error(failure(error)),
   })

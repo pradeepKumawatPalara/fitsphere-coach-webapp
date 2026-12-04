@@ -1,10 +1,8 @@
 import type { ClientCardData } from './client-types'
 
 // The columns of the CSV export (CW-ADR-034, CW-D-12). The API builds "export all" with the same names and words,
-// so the two files agree. The dialog lists every column of the Export CSV design, but a column can be ticked only
-// when the system holds the data and the client's privacy rule allows it. The others are in UNAVAILABLE_COLUMNS,
-// shown switched off and never exported blank: the client's own profile stays private until Q-059 is decided,
-// and the rest are not stored or defined yet.
+// so the two files agree. Only columns the system holds are listed: ones it does not store (emergency contact,
+// T-shirt size, workouts completed, lifestyle Rx's completed, last consultation) are not offered at all.
 
 export const EXPORT_COLUMNS = [
   { key: 'clientId', label: 'Client ID' },
@@ -24,24 +22,26 @@ export const EXPORT_COLUMNS = [
   { key: 'nutrition', label: 'Nutrition % (30 days)' },
 ] as const
 
-/** `why`: 'private' = the client's profile (open question Q-059); 'missing' = no data or no rule yet. */
-export const UNAVAILABLE_COLUMNS = [
-  { label: 'Client Email', why: 'private' },
-  { label: 'Height', why: 'private' },
-  { label: 'Weight', why: 'private' },
-  { label: 'Sex', why: 'private' },
-  { label: 'Birthday', why: 'private' },
-  { label: 'Phone Number', why: 'private' },
-  { label: 'Location', why: 'private' },
-  { label: 'Emergency Contact', why: 'missing' },
-  { label: 'T-Shirt Size', why: 'missing' },
-  { label: 'Address', why: 'private' },
-  { label: 'Workouts Completed', why: 'missing' },
-  { label: 'Lifestyle Rx’s Completed', why: 'missing' },
-  { label: 'Last Consultation', why: 'missing' },
+/**
+ * A client's own details. The browser holds none of them (the client list never carries them), so a file with any of
+ * these columns is always built by the API, for active clients only (Q-059 answered, FitSphere D-184).
+ */
+export const PRIVATE_COLUMNS = [
+  { key: 'clientEmail', label: 'Client Email' },
+  { key: 'height', label: 'Height' },
+  { key: 'weight', label: 'Weight' },
+  { key: 'sex', label: 'Sex' },
+  { key: 'birthday', label: 'Birthday' },
+  { key: 'phone', label: 'Phone Number' },
+  { key: 'location', label: 'Location' },
+  { key: 'address', label: 'Address' },
 ] as const
 
-/** The order of the Export CSV design (two columns, read across), then the older columns. */
+export type PrivateKey = (typeof PRIVATE_COLUMNS)[number]['key']
+export const ALL_COLUMNS = [...EXPORT_COLUMNS, ...PRIVATE_COLUMNS]
+export type ColumnKey = ExportKey | PrivateKey
+
+/** The order in the dialog (three columns, read across). Every column appears once. */
 export const DIALOG_ORDER = [
   'Client ID',
   'Client Name',
@@ -51,30 +51,30 @@ export const DIALOG_ORDER = [
   'Status',
   'Start Date',
   'Archive Date',
+  'Timezone',
   'Height',
   'Weight',
   'Sex',
   'Birthday',
   'Phone Number',
-  'Timezone',
   'Location',
-  'Emergency Contact',
-  'T-Shirt Size',
-  'Referred By',
   'Address',
-  'Workouts Completed',
-  'Lifestyle Rx’s Completed',
+  'Referred By',
   'Highest Streak',
   'Tags',
-  'Last Consultation',
   'Goal',
   'Streak (days)',
   'Training % (30 days)',
   'Nutrition % (30 days)',
 ] as const
 
+export function isPrivateKey(key: ColumnKey): key is PrivateKey {
+  return PRIVATE_COLUMNS.some((c) => c.key === key)
+}
+
 export type ExportKey = (typeof EXPORT_COLUMNS)[number]['key']
-export const DEFAULT_EXPORT_KEYS: ExportKey[] = EXPORT_COLUMNS.map((c) => c.key)
+/** Ticked when the dialog opens; a client's own details are ticked by the coach. */
+export const DEFAULT_EXPORT_KEYS: ColumnKey[] = EXPORT_COLUMNS.map((c) => c.key)
 
 const BOM = String.fromCharCode(0xfeff)
 

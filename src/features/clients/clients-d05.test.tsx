@@ -225,38 +225,41 @@ describe('Export', () => {
     return { sent, user, dialog }
   }
 
-  it('lists every column of the design, ticked, with the private and missing ones switched off, and passes axe', async () => {
+  it('lists every stored column, none switched off, the details unticked, and passes axe', async () => {
     const { dialog } = await open()
     const boxes = within(dialog).getAllByRole('checkbox')
-    const enabled = boxes.filter((c) => !(c as HTMLInputElement).disabled).map((c) => c.closest('label')?.textContent)
-    expect(enabled).toEqual([
-      'Deselect all',
-      'Client ID',
-      'Client Name',
-      'Coach',
-      'Coach Email',
-      'Status',
-      'Start Date',
-      'Archive Date',
-      'Timezone',
-      'Referred By',
-      'Highest Streak',
-      'Tags',
-      'Goal',
-      'Streak (days)',
-      'Training % (30 days)',
-      'Nutrition % (30 days)',
-    ])
-    expect(boxes.filter((c) => (c as HTMLInputElement).checked)).toHaveLength(16)
-    const off = boxes.filter((c) => (c as HTMLInputElement).disabled)
-    expect(off).toHaveLength(13)
-    for (const label of ['Client Email', 'Phone Number', 'Birthday', 'Height', 'Weight', 'Sex', 'Address', 'Location', 'Emergency Contact', 'T-Shirt Size', 'Workouts Completed', 'Last Consultation'])
-      expect(within(dialog).getByRole('checkbox', { name: new RegExp(`^${label}`) })).toBeDisabled()
+    expect(boxes.filter((c) => (c as HTMLInputElement).disabled)).toHaveLength(0)
+    expect(boxes).toHaveLength(24) // select all + 23 columns
+    const ticked = boxes.filter((c) => (c as HTMLInputElement).checked).map((c) => c.closest('label')?.textContent)
+    expect(ticked).not.toContain('Client Email')
+    expect(ticked).toContain('Client Name')
+    for (const label of ['Client Email', 'Phone Number', 'Birthday', 'Height', 'Weight', 'Sex', 'Address', 'Location'])
+      expect(within(dialog).getByRole('checkbox', { name: label })).not.toBeChecked()
+    for (const gone of ['Emergency Contact', 'T-Shirt Size', 'Workouts Completed', 'Last Consultation'])
+      expect(within(dialog).queryByRole('checkbox', { name: new RegExp(gone) })).toBeNull()
     expect(await axe(dialog)).toHaveNoViolations()
+  })
+
+  it("builds the file on the server, for the clients on screen, when a client's own detail is ticked", async () => {
+    const { user, dialog } = await open()
+    let asked: URL | null = null
+    server.use(
+      http.get(`${API}/v1/coach/clients/export`, ({ request }) => {
+        asked = new URL(request.url)
+        return new HttpResponse('"Client Name","Phone Number"\r\n"Aisha Khan","+919999999999"\r\n', { headers: { 'content-type': 'text/csv' } })
+      }),
+    )
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Phone Number' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Export' }))
+    await waitFor(() => expect(downloaded).toHaveLength(1))
+    const url = asked as unknown as URL
+    expect(url.searchParams.get('fields')).toContain('phone')
+    expect(url.searchParams.get('ids')?.split(',')).toHaveLength(2)
   })
 
   it('records the export first, then downloads the clients on screen with the columns picked', async () => {
     const { sent, user, dialog } = await open()
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Select all' }))
     await user.click(within(dialog).getByRole('checkbox', { name: 'Deselect all' }))
     for (const name of ['Client Name', 'Coach', 'Status', 'Tags', 'Goal']) await user.click(within(dialog).getByRole('checkbox', { name }))
     await user.click(within(dialog).getByRole('button', { name: 'Export' }))
@@ -312,6 +315,7 @@ describe('Export', () => {
 
   it('needs at least one column', async () => {
     const { user, dialog } = await open()
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Select all' }))
     await user.click(within(dialog).getByRole('checkbox', { name: 'Deselect all' }))
     expect(within(dialog).getByRole('button', { name: 'Export' })).toBeDisabled()
   })

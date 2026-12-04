@@ -38,6 +38,7 @@ import { registerCalendarRoutes } from './routes/calendar.ts'
 import { registerCalendarPhotoRoutes } from './routes/calendar-photos.ts'
 import { registerCalendarResultsRoutes } from './routes/calendar-results.ts'
 import { registerCalendarConversationRoutes } from './routes/calendar-conversation.ts'
+import { registerCalendarThreadEventRoutes } from './routes/calendar-thread-events.ts'
 import { registerExerciseHistoryRoutes } from './routes/exercise-history.ts'
 import { registerClientPlanRoutes } from './routes/client-plans.ts'
 import { registerProgramBuilderRoutes } from './routes/program-builder.ts'
@@ -64,7 +65,15 @@ declare module 'fastify' {
 export type Deps = {
   auth: Auth
   db: Db
-  config: { corsOrigin: string; clientApiUrl: string; logLevel?: string; clientInviteUrl?: string; allowSimulatedAccept?: boolean }
+  config: {
+    corsOrigin: string
+    clientApiUrl: string
+    logLevel?: string
+    clientInviteUrl?: string
+    allowSimulatedAccept?: boolean
+    /** The coach web app's live thread stream (CW-ADR-053). Only tests set it, to run fast; the server uses the defaults. */
+    threadStream?: { pollMs?: number; heartbeatMs?: number; maxMs?: number; maxPerUser?: number }
+  }
   fetch?: typeof fetch
   /** Sends invitation emails. Without it the head coach is given the link to share. */
   email?: EmailSender | null
@@ -187,6 +196,7 @@ export async function buildApp(deps: Deps): Promise<FastifyInstance> {
   registerCalendarResultsRoutes(app, deps)
   registerCalendarPhotoRoutes(app, deps)
   registerCalendarConversationRoutes(app, deps)
+  registerCalendarThreadEventRoutes(app, deps)
   registerExerciseHistoryRoutes(app, deps)
   registerClientPlanRoutes(app, deps)
   registerProgramBuilderRoutes(app, deps)

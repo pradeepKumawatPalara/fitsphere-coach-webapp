@@ -24,8 +24,9 @@ describe('client page', () => {
     expect(within(header).getByText(/Neha Kapoor · Fat loss · client since 2 Mar 2026/)).toBeInTheDocument()
     expect(within(header).getByText('Streak 4 · best 20')).toBeInTheDocument()
     expect(within(header).getByText('VIP')).toBeInTheDocument()
-    // no chat in the MVP, and nothing that belongs to the client app
-    expect(within(header).queryByRole('button', { name: /message/i })).not.toBeInTheDocument()
+    // chat is not in the MVP: Message is only a button for now, and says so when pressed
+    await userEvent.setup().click(within(header).getByRole('button', { name: 'Message' }))
+    expect(await screen.findByText('Messages are coming soon.')).toBeInTheDocument()
 
     const tabs = screen.getByRole('navigation', { name: 'Client sections' })
     // only Calendar and Profile and settings for now (owner, 2 Dec 2026); the other eight come back as they are built
@@ -35,6 +36,17 @@ describe('client page', () => {
         .map((l) => l.textContent),
     ).toEqual(['Calendar', 'Profile and settings'])
     expect(within(tabs).getByRole('link', { name: 'Calendar' })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('has an Assign program button in the header that opens the same dialog as Program in the calendar', async () => {
+    mockMe(headCoach)
+    serveClient()
+    renderApp(at('calendar'), auth())
+    const header = await screen.findByRole('region', { name: 'Client' })
+    await userEvent.setup().click(within(header).getByRole('button', { name: 'Assign program' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Assign program' })
+    expect(within(dialog).getByText(/on Aisha Khan's calendar/)).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Assign' })).toBeDisabled()
   })
 
   it('a hidden section still says it is coming soon when opened from a direct link', async () => {

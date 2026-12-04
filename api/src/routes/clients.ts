@@ -121,7 +121,7 @@ export function toItem(r: Row, loaded: Loaded | undefined) {
 const CHUNK = 100
 
 /** What the list needs to rank and filter many clients, loaded in chunks so one query never carries a whole gym. */
-async function lightInChunks(q: Queryable, ids: string[], now: Date): Promise<Map<string, Light>> {
+export async function lightInChunks(q: Queryable, ids: string[], now: Date): Promise<Map<string, Light>> {
   const out = new Map<string, Light>()
   for (let i = 0; i < ids.length; i += CHUNK) for (const [k, v] of await loadLight(q, ids.slice(i, i + CHUNK), now)) out.set(k, v)
   return out

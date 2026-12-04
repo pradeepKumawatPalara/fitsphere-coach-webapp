@@ -1,6 +1,7 @@
 import { MoreHorizontal } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
+import { UserAvatar } from '@/components/user-avatar'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -9,12 +10,15 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import type { ProgramCard as Program } from '@/lib/api'
+import { toneFor } from '@/lib/avatar-tone'
 import { cn } from '@/lib/utils'
 import { LEVEL_LABEL, activeLabel, lengthLabel, rhythmLabel, tintFor } from './program-labels'
 
 // A program card from board "04 · Programs": a tinted top with the type, length and rhythm, then the name,
 // description, level, active clients and owner. The action at the bottom is Edit (can edit) or View (a head
-// coach's program seen by a coach). The "⋯" menu is not on the board. No templates or copies (owner, 2 Dec 2026).
+// coach's program seen by a coach). No templates or copies (owner, 2 Dec 2026). Styled as board "04 · Programs ·
+// DARK" (D08.3, 3 Dec 2026): 24px corners, six top tints (Live always purple), a light STANDARD tag and a purple
+// LIVE tag, the level as a grey pill, and each owner in their own avatar colour.
 
 export type ProgramActions = {
   open: (p: Program) => void
@@ -22,21 +26,22 @@ export type ProgramActions = {
   archive: (p: Program) => void
 }
 
-const chip = 'inline-flex h-6 items-center rounded-lg px-2 text-xs font-extrabold'
+const tag = 'inline-flex h-6 items-center rounded-full px-[0.5625rem] text-xs font-extrabold'
 
 export function ProgramCardView({ program: p, actions }: { program: Program; actions: ProgramActions }) {
   const primary = p.canEdit ? 'Edit' : 'View'
   return (
-    <article className="flex min-w-0 flex-col overflow-hidden rounded-[1.375rem] border border-border bg-card">
-      <div className={cn('flex min-h-[8.5rem] flex-col gap-1 p-4 text-foreground', tintFor(p.id))}>
+    <article className="flex min-w-0 flex-col overflow-hidden rounded-[1.5rem] border border-border bg-card">
+      <div className={cn('flex min-h-[7.375rem] flex-col gap-1.5 px-[1.125rem] py-4 text-foreground', tintFor(p))}>
         <div className="flex items-center justify-between">
-          <span className={cn(chip, 'bg-card/70 tracking-wide')}>
+          {/* the board: a purple LIVE tag; a light STANDARD tag with dark letters in both themes */}
+          <span className={cn(tag, p.type === 'live' ? 'bg-av-purple text-av-purple-ink' : 'bg-white/60 text-primary-foreground')}>
             {p.type === 'live' ? 'LIVE' : 'STANDARD'}
           </span>
           <ProgramMenu program={p} actions={actions} />
         </div>
         <p className="mt-auto text-[2.5rem] leading-10 font-extrabold tracking-tight">{lengthLabel(p)}</p>
-        <p className="text-xs font-extrabold text-foreground/75">{rhythmLabel(p)}</p>
+        <p className="text-xs font-extrabold text-muted-foreground">{rhythmLabel(p)}</p>
       </div>
       <div className="flex flex-1 flex-col gap-2.5 px-[1.125rem] pt-3.5 pb-4">
         <button
@@ -47,10 +52,10 @@ export function ProgramCardView({ program: p, actions }: { program: Program; act
           {p.name}
         </button>
         {p.description ? (
-          <p className="line-clamp-2 text-sm leading-[1.1875rem] text-muted-foreground">{p.description}</p>
+          <p className="line-clamp-2 text-[0.8125rem] leading-[1.1875rem] text-muted-foreground">{p.description}</p>
         ) : null}
         <div className="flex flex-wrap gap-1.5">
-          <span className={cn(chip, 'bg-field font-bold')}>{LEVEL_LABEL[p.level]}</span>
+          <span className={cn(tag, 'bg-field text-muted-foreground')}>{LEVEL_LABEL[p.level]}</span>
         </div>
         <div className="mt-auto flex items-center gap-2 border-t border-border pt-2.5">
           {p.clientInitials.length > 0 ? (
@@ -67,11 +72,13 @@ export function ProgramCardView({ program: p, actions }: { program: Program; act
           ) : null}
           <span className="flex-1 text-xs text-muted-foreground">{activeLabel(p.activeClients)}</span>
           {p.owner ? (
-            <span
-              title={p.owner.name ?? undefined}
-              className="flex size-[1.625rem] items-center justify-center rounded-full bg-av-orange text-[0.5625rem] font-extrabold text-av-orange-ink"
-            >
-              <span aria-hidden="true">{p.owner.initials}</span>
+            // each coach keeps their own avatar colour, as on the board (Rahul orange, Neha green, Arjun blue)
+            <span title={p.owner.name ?? undefined} className="flex">
+              <UserAvatar
+                name={p.owner.name ?? p.owner.initials}
+                tone={toneFor(p.owner.userId ?? p.owner.initials)}
+                className="size-[1.625rem] [&_[data-slot=avatar-fallback]]:text-[0.5625rem]"
+              />
               <span className="sr-only">By {p.owner.name ?? 'unknown'}</span>
             </span>
           ) : null}

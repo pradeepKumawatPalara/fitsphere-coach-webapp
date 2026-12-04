@@ -37,7 +37,7 @@ const LOGGED: WorkoutResults = {
     exercises: [{ name: 'Bench press', note: null, sets: [{ reps: 8, weightGrams: 60000, seconds: null }] }],
   },
 }
-const EMPTY: Conversation = { comments: [], reactions: [] }
+const EMPTY: Conversation = { comments: [], reactions: [], exerciseReactions: [] }
 
 const BENCH = {
   day: '2026-11-23',

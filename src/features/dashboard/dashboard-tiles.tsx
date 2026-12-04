@@ -1,59 +1,38 @@
-import { ChartColumn, MessageCircle, TriangleAlert, Users } from 'lucide-react'
+import { CalendarClock, ClipboardX, Scale, TriangleAlert } from 'lucide-react'
 
 import { StatTile } from '@/components/stat-tile'
-import { useClientOverview, useDashboardAlerts, useSummary } from '@/features/app/queries'
-import type { CoachMember } from '@/lib/api'
-import { ALERT_KEYS, ALERT_SHORT } from './alerts'
-import { NEEDS_PAGE_SIZE } from './needs'
+import { useDashboardAlerts } from '@/features/app/queries'
+import type { AlertKey } from '@/lib/api'
+import { NEEDS_PAGE_SIZE, type DateRange } from './needs'
 
 const note = 'text-xs font-bold text-muted-foreground'
-const pct = (n: number | null | undefined) => (n === null || n === undefined ? '—' : `${n}%`)
+
+/** One card per alert rule: the number is always clients, so every card reads the same way. */
+const CARDS: ReadonlyArray<{ key: AlertKey; label: string; note: (when: string) => string; tone: string; dot: string; icon: typeof Scale }> = [
+  { key: 'missed_workouts_in_row', label: 'Missed workouts', note: (w) => `clients missed workouts in a row ${w}`, tone: 'bg-tile-blue', dot: 'bg-dot-blue', icon: TriangleAlert },
+  { key: 'training_due', label: 'Workouts not logged', note: (w) => `clients have workouts not logged ${w}`, tone: 'bg-tile-green', dot: 'bg-metric-touchpoints', icon: ClipboardX },
+  { key: 'no_weigh_in', label: 'No weigh-in', note: (w) => `clients haven't weighed in ${w}`, tone: 'bg-tile-purple', dot: 'bg-metric-checkins', icon: Scale },
+  { key: 'plan_ends_soon', label: 'Plans ending', note: (w) => `clients with a plan ending ${w}`, tone: 'bg-tile-blue', dot: 'bg-dot-blue', icon: CalendarClock },
+]
 
 /**
- * The four tiles of the design, over the clients the "Showing" switcher picks (every client the person can see
- * when it shows all coaches). The search box narrows the lists below, not these.
+ * The four tiles, over the clients the "Showing" switcher picks (every client the person can see when it shows
+ * all coaches) and the dates picked in the header. The numbers are the Needs-attention counts
+ * (CW-ADR-039), so they always match the list underneath.
  */
-export function DashboardTiles({ coaches, people }: { coaches: string[]; people: CoachMember[] }) {
-  const overview = useClientOverview(coaches)
-  const summary = useSummary()
+export function DashboardTiles({ coaches, range, when }: { coaches: string[]; range: DateRange; when: string }) {
   // Same query as the unfiltered, unsearched Needs-attention list, so it is fetched once.
-  const alerts = useDashboardAlerts({ search: '', coaches, alerts: [], sort: 'urgent' }, NEEDS_PAGE_SIZE)
-
-  const o = overview.data
+  const alerts = useDashboardAlerts({ search: '', coaches, alerts: [], sort: 'urgent', range }, NEEDS_PAGE_SIZE)
   const a = alerts.data?.pages[0]
-  const needParts = a ? ALERT_KEYS.flatMap((k) => (a.counts[k] > 0 ? [`${a.counts[k]} ${ALERT_SHORT[k]}`] : [])) : []
-  const tp = o?.touchpoints
-  const tpShare = tp && tp.of > 0 ? Math.round((100 * tp.met) / tp.of) : 0
-  // one coach shown: their own client count from the team list; everyone: the menu's count
-  const one = coaches.length === 1 ? people.find((p) => p.userId === coaches[0]) : undefined
-  const clients = one ? one.clientCount : summary.data?.clients
 
   return (
     // four tiles in one row at every width (spec D09.3 5.6); on narrow screens their words wrap
     <section aria-label="Today at a glance" className="grid grid-cols-4 gap-3.5 [&>*]:min-w-0">
-      <StatTile
-        tone="border-[1.5px] border-action bg-action text-action-foreground"
-        dot="bg-primary text-primary-foreground"
-        icon={TriangleAlert}
-        label="Need you today"
-        value={a ? String(a.all) : '—'}
-      >
-        <p className="text-xs font-bold opacity-80">{needParts.length > 0 ? needParts.join(' · ') : 'Nobody is waiting on you'}</p>
-      </StatTile>
-      <StatTile tone="bg-tile-blue" dot="bg-dot-blue" icon={ChartColumn} label="Client compliance" value={pct(o?.compliance.both)}>
-        <p className={note}>
-          Training {pct(o?.compliance.training)} · Nutrition {pct(o?.compliance.nutrition)} · 30 days
-        </p>
-      </StatTile>
-      <StatTile tone="bg-tile-green" dot="bg-metric-touchpoints" icon={MessageCircle} label="Touchpoints this week" value={tp ? String(tp.met) : '—'}>
-        <div aria-hidden="true" className="h-2 overflow-hidden rounded bg-track">
-          <i className="block h-2 rounded bg-metric-touchpoints" style={{ width: `${tpShare}%` }} />
-        </div>
-        <p className={note}>{tp ? `of ${tp.of} clients met their weekly goal` : 'this week'}</p>
-      </StatTile>
-      <StatTile tone="bg-tile-purple" dot="bg-metric-checkins" icon={Users} label="Clients" value={clients === undefined ? '—' : String(clients)}>
-        <p className={note}>Active clients</p>
-      </StatTile>
+      {CARDS.map((c) => (
+        <StatTile key={c.key} tone={c.tone} dot={c.dot} icon={c.icon} label={c.label} value={a ? String(a.counts[c.key]) : '—'}>
+          <p className={note}>{c.note(when)}</p>
+        </StatTile>
+      ))}
     </section>
   )
 }

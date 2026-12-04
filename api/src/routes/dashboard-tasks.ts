@@ -2,12 +2,16 @@ import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import type { Deps } from '../app.ts'
 import { programEnding, programEndingText } from '../compliance/program-ending.ts'
-import { toDay } from '../compliance/dates.ts'
+import { addDays, toDay } from '../compliance/dates.ts'
+import { dayStartInstant, periodRange, type PeriodRange } from '../compliance/period.ts'
 import type { Queryable } from '../db.ts'
 import { ApiError } from '../errors.ts'
+import type { AlertKey } from '../compliance/alerts.ts'
 import { accessibleClient } from './client-access.ts'
+import { rangeAlertClients } from './dashboard.ts'
+import { rangeFields, rangeOf } from './date-range.ts'
 
-// The Dashboard's "Today's to-do" (task D09.3, spec docs/specs/D09.3-dashboard-tasks-feed-touchpoints.md sections
+// The Dashboard's "This week's to-do" (task D09.3, spec docs/specs/D09.3-dashboard-tasks-feed-touchpoints.md sections
 // 5.1, 5.2 and 7.1; decision CW-ADR-044).
 //
 // Manual tasks belong to the person who added them: nobody else sees or changes them, the head coach included, and
@@ -17,6 +21,10 @@ import { accessibleClient } from './client-access.ts'
 // has one, "Program ending soon" (compliance/program-ending.ts), keyed `program_ending:<training id>`. Marking one
 // done stores, for that person only, a hidden row in coach.coach_tasks with `automatic = true`, the key as its text
 // and status 'done' (no new column: decided 2 Dec 2026). Manual-task queries always skip those rows.
+//
+// The To do list holds this week's work (Dashboard owner, 4 Dec 2026): tasks due by the last day of the gym's
+// current week, overdue ones included so nothing open is lost, and tasks with no due date. A task due after this
+// week appears when its week comes. Done keeps its own last-7-days window.
 //
 //   GET    /v1/coach/dashboard/tasks?status=todo|done&coaches=   the caller's tasks of that status, and both counts
 //   POST   /v1/coach/dashboard/tasks                             add a manual task (also how Undo puts one back)
@@ -33,7 +41,7 @@ const idSchema = z.uuid()
 const text = z.string().trim().min(1).max(300)
 const dueDate = z.iso.date().nullable()
 const clientId = z.uuid().nullable()
-const autoKey = z.string().regex(/^program_ending:[0-9a-f-]{36}$/)
+const autoKey = z.string().regex(/^(program_ending:[0-9a-f-]{36}|follow_up:[a-z_]+:\d{4}-\d{2}-\d{2}:\d{4}-\d{2}-\d{2})$/)
 
 const commaList = z
   .string()
@@ -46,6 +54,8 @@ const listSchema = z.object({
   coaches: commaList.pipe(z.array(z.uuid()).max(50)).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(20),
   offset: z.coerce.number().int().min(0).default(0),
+  /** The Dashboard's date range (CW-ADR-054), both days or neither (then: this week). */
+  ...rangeFields,
 })
 const addSchema = z.strictObject({ text, dueDate: dueDate.optional(), clientId: clientId.optional(), done: z.boolean().optional() })
 const editSchema = z
@@ -118,10 +128,11 @@ async function checkClient(q: Queryable, id: string, onlyMine: string | null) {
 
 type AutoTask = {
   id: string
-  kind: 'program_ending'
+  kind: 'program_ending' | 'follow_up'
   text: string
   dueDate: string
-  client: { userId: string; name: string | null }
+  /** The client of a program-ending task; null for a follow-up task, which covers a group of clients. */
+  client: { userId: string; name: string | null } | null
   formerClient: false
   status: 'todo' | 'done'
   doneAt: string | null
@@ -196,6 +207,41 @@ async function programEndingTasks(q: Queryable, onlyMine: string | null, coaches
   })
 }
 
+/**
+ * The follow-up tasks (Dashboard owner, 4 Dec 2026, CW-ADR-054): one per card with clients in it over the chosen
+ * dates, "Follow up: 7 clients missed workouts in a row", due on the range's last day, keyed
+ * `follow_up:<rule>:<first day>:<last day>`.
+ * They are worked out from the same counts as the cards, so they leave the list when nobody is left. "Plans
+ * ending" has no follow-up task: "Program ending soon" already gives one task per client.
+ */
+const FOLLOW_UP: ReadonlyArray<{ key: AlertKey; text: (n: number) => string }> = [
+  { key: 'missed_workouts_in_row', text: (n) => `${n} ${n === 1 ? 'client' : 'clients'} missed workouts in a row` },
+  { key: 'training_due', text: (n) => `${n} ${n === 1 ? 'client has' : 'clients have'} workouts not logged` },
+  { key: 'no_weigh_in', text: (n) => `${n} ${n === 1 ? 'client has' : 'clients have'} not weighed in` },
+]
+
+async function followUpTasks(
+  q: Queryable,
+  o: { onlyMine: string | null; coaches: string[] | null; accountId: string; now: Date; range: PeriodRange },
+): Promise<Array<Omit<AutoTask, 'status' | 'doneAt'>>> {
+  const clients = await rangeAlertClients(q, o)
+  return FOLLOW_UP.flatMap((w) => {
+    const n = clients.get(w.key)?.length ?? 0
+    if (n === 0) return []
+    return [
+      {
+        id: `follow_up:${w.key}:${o.range.start}:${o.range.end}`,
+        kind: 'follow_up' as const,
+        text: `Follow up: ${w.text(n)}`,
+        dueDate: o.range.end,
+        client: null,
+        formerClient: false as const,
+        createdAt: o.now.toISOString(),
+      },
+    ]
+  })
+}
+
 /** The caller's hidden "marked done" rows of automatic tasks: key to the time it was marked. */
 async function autoDone(q: Queryable, ownerId: string): Promise<Map<string, Date>> {
   const rows = (
@@ -216,22 +262,39 @@ export function registerDashboardTaskRoutes(app: FastifyInstance, deps: Deps) {
     const query = listSchema.safeParse(request.query)
     if (!query.success) throw new ApiError('VALIDATION_FAILED')
     const { status, coaches, limit, offset } = query.data
+    const asked = rangeOf(query.data)
     const onlyMine = membership.role === 'head_coach' ? null : account.id
     const now = clock()
-    const since = new Date(now.getTime() - DONE_WINDOW_DAYS * 86_400_000)
 
     const result = await deps.db.run(async (tx) => {
-      // automatic tasks: those that apply now, split by whether this person marked them done (in the last 7 days)
-      const autos = await programEndingTasks(tx, onlyMine, coaches && coaches.length > 0 ? coaches : null, now)
+      const gym = (
+        await tx.query<{ zone: string | null; week_reset_day: number }>(
+          `select g.timezone as zone, coalesce(s.week_reset_day, 1)::int as week_reset_day
+             from coach.gyms g left join coach.gym_settings s on s.gym_id = g.id where g.id = coach.current_gym_id()`,
+        )
+      ).rows[0]
+      const zone = gym?.zone ?? DEFAULT_ZONE
+      // the chosen dates, or this week when none are given
+      const range = asked ?? periodRange('week', toDay(now, zone), gym?.week_reset_day ?? 1)
+      const weekEnd = range.end
+      // Done: what was done inside the range; with no range asked, in the last 7 days
+      const doneFrom = asked ? dayStartInstant(asked.start, zone) : new Date(now.getTime() - DONE_WINDOW_DAYS * 86_400_000)
+      const doneTo = asked ? dayStartInstant(addDays(asked.end, 1), zone) : new Date('2200-01-01T00:00:00Z')
+      // automatic tasks: those that apply now, split by whether this person marked them done in that window
+      const scope = coaches && coaches.length > 0 ? coaches : null
+      const autos = [
+        ...(await programEndingTasks(tx, onlyMine, scope, now)),
+        ...(await followUpTasks(tx, { onlyMine, coaches: scope, accountId: account.id, now, range })),
+      ]
       const marked = await autoDone(tx, account.id)
       const autoTodo: AutoTask[] = autos
-        .filter((a) => !marked.has(a.id))
+        .filter((a) => !marked.has(a.id) && a.dueDate <= weekEnd)
         .sort((a, b) => (a.dueDate < b.dueDate ? -1 : a.dueDate > b.dueDate ? 1 : 0))
         .map((a) => ({ ...a, status: 'todo', doneAt: null }))
       const autoDoneList: AutoTask[] = autos
         .flatMap((a) => {
           const at = marked.get(a.id)
-          return at && at >= since ? [{ ...a, status: 'done' as const, doneAt: new Date(at).toISOString() }] : []
+          return at && at >= doneFrom && at < doneTo ? [{ ...a, status: 'done' as const, doneAt: new Date(at).toISOString() }] : []
         })
         .sort((a, b) => ((a.doneAt ?? '') < (b.doneAt ?? '') ? 1 : -1))
       const autoList = status === 'todo' ? autoTodo : autoDoneList
@@ -240,25 +303,26 @@ export function registerDashboardTaskRoutes(app: FastifyInstance, deps: Deps) {
       // every row it has loaded, so the manual offset is the asked offset less the automatic ones.
       const manualOffset = Math.max(0, offset - autoList.length)
       // To do: overdue first, then by due date, then those with no due date; ties newest first (spec 5.1).
-      // Done: done in the last 7 days, newest first. TASK_SELECT reads $2 (onlyMine).
+      // Done: done in the window, newest first. TASK_SELECT reads $2 (onlyMine).
       const rows =
         status === 'todo'
           ? await tx.query<TaskRow>(
               `${TASK_SELECT} where t.coach_user_id = $1 and t.automatic = false and t.status = 'todo'
+                 and (t.due_date is null or t.due_date <= $5::date)
                order by t.due_date asc nulls last, t.created_at desc, t.id limit $3 offset $4`,
-              [account.id, onlyMine, limit, manualOffset],
+              [account.id, onlyMine, limit, manualOffset, weekEnd],
             )
           : await tx.query<TaskRow>(
-              `${TASK_SELECT} where t.coach_user_id = $1 and t.automatic = false and t.status = 'done' and t.done_at >= $3
+              `${TASK_SELECT} where t.coach_user_id = $1 and t.automatic = false and t.status = 'done' and t.done_at >= $3 and t.done_at < $6
                order by t.done_at desc, t.id limit $4 offset $5`,
-              [account.id, onlyMine, since, limit, manualOffset],
+              [account.id, onlyMine, doneFrom, limit, manualOffset, doneTo],
             )
       const manual = (
         await tx.query<{ todo: number; done: number }>(
-          `select (count(*) filter (where status = 'todo'))::int as todo,
-                  (count(*) filter (where status = 'done' and done_at >= $2))::int as done
+          `select (count(*) filter (where status = 'todo' and (due_date is null or due_date <= $3::date)))::int as todo,
+                  (count(*) filter (where status = 'done' and done_at >= $2 and done_at < $4))::int as done
              from coach.coach_tasks where coach_user_id = $1 and automatic = false`,
-          [account.id, since],
+          [account.id, doneFrom, weekEnd, doneTo],
         )
       ).rows[0] ?? { todo: 0, done: 0 }
       const counts = { todo: manual.todo + autoTodo.length, done: manual.done + autoDoneList.length }
@@ -362,7 +426,14 @@ export function registerDashboardTaskRoutes(app: FastifyInstance, deps: Deps) {
       }
       if (keys.length > 0) {
         // an automatic task can be marked done only while it applies to a client the caller can see now
-        const applies = new Map((await programEndingTasks(tx, onlyMine, null, now)).map((a) => [a.id, a]))
+        // a follow-up key carries its own dates; each distinct range is worked out once
+        const ranges = new Map<string, PeriodRange>()
+        for (const key of keys) {
+          const m = /^follow_up:[a-z_]+:(\d{4}-\d{2}-\d{2}):(\d{4}-\d{2}-\d{2})$/.exec(key)
+          if (m) ranges.set(`${m[1]}:${m[2]}`, rangeOf({ from: m[1], to: m[2] }) ?? { start: String(m[1]), end: String(m[2]) })
+        }
+        const followUps = await Promise.all([...ranges.values()].map((range) => followUpTasks(tx, { onlyMine, coaches: null, accountId: account.id, now, range })))
+        const applies = new Map([...(await programEndingTasks(tx, onlyMine, null, now)), ...followUps.flat()].map((a) => [a.id, a]))
         const marked = await autoDone(tx, account.id)
         for (const key of keys) {
           if (done) {
@@ -372,7 +443,7 @@ export function registerDashboardTaskRoutes(app: FastifyInstance, deps: Deps) {
             await tx.query(
               `insert into coach.coach_tasks (gym_id, coach_user_id, client_user_id, text, status, done_at, automatic)
                values ($1, $2, $3, $4, 'done', now(), true)`,
-              [membership.gymId, account.id, task.client.userId, key],
+              [membership.gymId, account.id, task.client?.userId ?? null, key],
             )
           } else {
             const removed = await tx.query("delete from coach.coach_tasks where coach_user_id = $1 and automatic = true and text = $2 returning id", [account.id, key])

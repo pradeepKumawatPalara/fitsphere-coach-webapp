@@ -2,8 +2,9 @@ import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-q
 
 import { useApi } from '@/features/auth/auth-context'
 import type { DashboardTask, DashboardTaskPage } from '@/lib/api'
+import type { DateRange } from './needs'
 
-// Server state of "Today's to-do" (D09.3, spec section 7.1). Every change refetches both lists, so the
+// Server state of "This week's to-do" (D09.3, spec section 7.1). Every change refetches both lists, so the
 // To do and Done counts always match what the API holds.
 
 export type TaskStatus = 'todo' | 'done'
@@ -15,15 +16,20 @@ export const TASK_PAGE_SIZE = 20
 const TASKS = ['dashboard', 'tasks'] as const
 const URL_BASE = '/v1/coach/dashboard/tasks'
 
-/** The person's tasks; `coaches` (the "Showing" switcher) narrows only the automatic ones. */
-export function useTasks(status: TaskStatus, coaches: string[] = []) {
+/**
+ * The person's tasks over the Dashboard's dates; `coaches` (the "Showing" switcher) narrows only the automatic ones.
+ * To do: open tasks due by the last day; Done: what was done inside the dates.
+ */
+export function useTasks(status: TaskStatus, coaches: string[], range: DateRange) {
   const api = useApi()
   return useInfiniteQuery({
-    queryKey: [...TASKS, status, coaches],
+    queryKey: [...TASKS, status, coaches, range.from, range.to],
     initialPageParam: 0,
     queryFn: ({ pageParam }) => {
       const qs = new URLSearchParams({ status, limit: String(TASK_PAGE_SIZE), offset: String(pageParam) })
       if (coaches.length > 0) qs.set('coaches', coaches.join(','))
+      qs.set('from', range.from)
+      qs.set('to', range.to)
       return api.get<DashboardTaskPage>(`${URL_BASE}?${qs.toString()}`)
     },
     getNextPageParam: (last, all) => {

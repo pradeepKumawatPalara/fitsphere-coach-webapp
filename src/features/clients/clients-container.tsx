@@ -85,7 +85,7 @@ export function ClientsContainer({
     .map((c) => ({ id: c.userId, label: c.userId === me.data?.user.id ? `${coachName(c)} (me)` : coachName(c), count: c.clientCount }))
   const tagOptions = (tags.data?.tags ?? []).map((t) => ({ id: t.id, label: t.name }))
   const from = moving ? people.find((c) => c.userId === moving.coachUserId) : undefined
-  const asCoachClient = (c: ClientCardData): CoachClient => ({ userId: c.id, name: c.name, goal: c.goal, since: '' })
+  const asCoachClient = (c: ClientCardData): CoachClient => ({ userId: c.id, name: c.name, goal: c.goal, since: '', training30: null, nutrition30: null })
 
   async function doResend(client: ClientCardData) {
     try {

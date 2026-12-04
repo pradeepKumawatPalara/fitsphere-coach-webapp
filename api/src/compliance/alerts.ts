@@ -1,5 +1,6 @@
 import { addDays, dayDiff, percent, type Day } from './dates.ts'
 import { nutritionCounts, PROTEIN_MIN_PERCENT, targetFor, type NutritionDay, type Target } from './nutrition.ts'
+import type { PeriodRange } from './period.ts'
 import { effectiveStatus, type Activity } from './status.ts'
 import { trainingCounts } from './training.ts'
 
@@ -84,6 +85,13 @@ export type AlertFacts = {
   planEnd: Day | null
   /** True when another plan starts after `planEnd`. */
   nextPlan: boolean
+  /**
+   * The Dashboard's date range (CW-ADR-054). When set, every rule is judged inside this range instead of its
+   * usual window: the workouts, days and weigh-ins before `start` are left out, and a plan counts when its last
+   * day falls inside the range. `asOf` is then the day after the range ends for a range in the past (so its
+   * last day counts), and `workouts` and `nutritionDays` must reach back to `start`.
+   */
+  period?: PeriodRange
 }
 
 /**
@@ -94,9 +102,9 @@ export type AlertFacts = {
 export type Alert = { key: AlertKey; value: number | null; day: Day | null }
 
 /** How many of the latest past workouts in a row are missed or unmarked. Today is not looked at. */
-function missedInRow(workouts: readonly Activity[], asOf: Day): number {
+function missedInRow(workouts: readonly Activity[], asOf: Day, from: Day | null): number {
   const past = workouts
-    .filter((a) => a.type === 'workout' && a.day < asOf)
+    .filter((a) => a.type === 'workout' && a.day < asOf && (from === null || a.day >= from))
     .sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : (b.position ?? 0) - (a.position ?? 0)))
   let run = 0
   for (const a of past) {
@@ -107,10 +115,10 @@ function missedInRow(workouts: readonly Activity[], asOf: Day): number {
 }
 
 /** Full days in a row, ending yesterday, with no meal logged; never before the client joined. */
-function daysWithoutFood(logs: readonly NutritionDay[], asOf: Day, joinedOn: Day): number {
+function daysWithoutFood(logs: readonly NutritionDay[], asOf: Day, joinedOn: Day, maxRun = LOOKBACK_DAYS): number {
   const logged = new Set(logs.filter((l) => l.meals > 0).map((l) => l.day))
   let run = 0
-  for (let day = addDays(asOf, -1); day >= joinedOn && run < LOOKBACK_DAYS; day = addDays(day, -1)) {
+  for (let day = addDays(asOf, -1); day >= joinedOn && run < maxRun; day = addDays(day, -1)) {
     if (logged.has(day)) break
     run += 1
   }
@@ -118,10 +126,10 @@ function daysWithoutFood(logs: readonly NutritionDay[], asOf: Day, joinedOn: Day
 }
 
 /** Of the last 7 full days, the days with a meal logged and protein under 85 % of the target that day. */
-function proteinShortDays(logs: readonly NutritionDay[], targets: readonly Target[], asOf: Day, joinedOn: Day): number {
+function proteinShortDays(logs: readonly NutritionDay[], targets: readonly Target[], asOf: Day, joinedOn: Day, window = ALERT_WINDOW_DAYS): number {
   const byDay = new Map(logs.map((l) => [l.day, l]))
   let short = 0
-  for (let i = 1; i <= ALERT_WINDOW_DAYS; i += 1) {
+  for (let i = 1; i <= window; i += 1) {
     const day = addDays(asOf, -i)
     if (day < joinedOn) break
     const log = byDay.get(day)
@@ -138,22 +146,28 @@ export function alertsOf(f: AlertFacts, settings: AlertSettings): Alert[] {
   const out: Alert[] = []
   const on = (key: AlertKey) => settings[key].enabled
   const limit = (key: AlertKey) => settings[key].threshold
+  // In a Dashboard period the rules look at that period only (CW-ADR-054); `days` is the full days of it before today.
+  const p = f.period
+  const days = p ? Math.max(0, dayDiff(f.asOf, p.start)) : 0
+  const windowDays = p ? days + 1 : ALERT_WINDOW_DAYS
+  const first = p ? (p.start > f.joinedOn ? p.start : f.joinedOn) : f.joinedOn
 
   if (f.trainingOn) {
-    const run = missedInRow(f.workouts, f.asOf)
+    const run = missedInRow(f.workouts, f.asOf, p?.start ?? null)
     if (on('missed_workouts_in_row') && run >= limit('missed_workouts_in_row')) out.push({ key: 'missed_workouts_in_row', value: run, day: null })
-    if (on('training_due') && f.dueCount >= limit('training_due')) out.push({ key: 'training_due', value: f.dueCount, day: null })
+    const due = p ? f.workouts.filter((a) => a.type === 'workout' && a.day >= p.start && effectiveStatus(a, f.asOf) === 'due').length : f.dueCount
+    if (on('training_due') && due >= limit('training_due')) out.push({ key: 'training_due', value: due, day: null })
   }
 
   let noFood = false
   if (f.nutritionOn && on('no_food_logged')) {
-    const run = daysWithoutFood(f.nutritionDays, f.asOf, f.joinedOn)
+    const run = daysWithoutFood(f.nutritionDays, f.asOf, first, p ? days : LOOKBACK_DAYS)
     noFood = run >= limit('no_food_logged')
     if (noFood) out.push({ key: 'no_food_logged', value: run, day: null })
   }
 
   if (f.trainingOn && on('training_under_50')) {
-    const c = trainingCounts(f.workouts, f.asOf, ALERT_WINDOW_DAYS, f.joinedOn, f.firstWorkout)
+    const c = trainingCounts(f.workouts, f.asOf, windowDays, f.joinedOn, f.firstWorkout)
     const pct = c && c.counted >= MIN_COUNTED ? percent(c.done, c.counted) : null
     if (pct !== null && pct < limit('training_under_50')) out.push({ key: 'training_under_50', value: pct, day: null })
   }
@@ -161,26 +175,31 @@ export function alertsOf(f: AlertFacts, settings: AlertSettings): Alert[] {
   // Decided 1 Dec 2026 (CW-ADR-039, C2): when "No food logged" fires, the low nutrition % is the same problem
   // told twice, so only "No food logged" is shown. (The protein rule already skips days with nothing logged.)
   if (f.nutritionOn && on('nutrition_under_50') && !noFood) {
-    const c = nutritionCounts(f.nutritionDays, f.targets, f.asOf, ALERT_WINDOW_DAYS, f.joinedOn)
+    const c = nutritionCounts(f.nutritionDays, f.targets, f.asOf, windowDays, f.joinedOn)
     const pct = c.counted >= MIN_COUNTED ? percent(c.onTrack, c.counted) : null
     if (pct !== null && pct < limit('nutrition_under_50')) out.push({ key: 'nutrition_under_50', value: pct, day: null })
   }
 
   if (f.nutritionOn && on('protein_under_target')) {
-    const days = proteinShortDays(f.nutritionDays, f.targets, f.asOf, f.joinedOn)
-    if (days >= limit('protein_under_target')) out.push({ key: 'protein_under_target', value: days, day: null })
+    // a period shorter than the rule's 7 days asks for the same share of its days, never more days than it has
+    const short = proteinShortDays(f.nutritionDays, f.targets, f.asOf, f.joinedOn, p ? days : ALERT_WINDOW_DAYS)
+    const needed = p ? Math.min(limit('protein_under_target'), days) : limit('protein_under_target')
+    if (p ? days > 0 && short >= Math.max(needed, 1) : short >= needed) out.push({ key: 'protein_under_target', value: short, day: null })
   }
 
   // Weight is not a coaching service of its own, so this rule follows only its own switch. A client who
   // never weighed in is flagged once they have been with the gym for the threshold's number of days.
   if (on('no_weigh_in')) {
     const since = dayDiff(f.asOf, f.lastWeighIn ?? f.joinedOn)
-    if (since >= limit('no_weigh_in')) out.push({ key: 'no_weigh_in', value: f.lastWeighIn ? since : null, day: null })
+    // in a period: no weigh-in inside it (a single day is too short to expect one, so Today never flags this)
+    const flagged = p ? days > 0 && (f.lastWeighIn === null || f.lastWeighIn < p.start) && since >= Math.min(limit('no_weigh_in'), days) : since >= limit('no_weigh_in')
+    if (flagged) out.push({ key: 'no_weigh_in', value: f.lastWeighIn ? since : null, day: null })
   }
 
   if (on('plan_ends_soon') && f.planEnd !== null && !f.nextPlan) {
     const left = dayDiff(f.planEnd, f.asOf)
-    if (left >= 0 && left <= limit('plan_ends_soon')) out.push({ key: 'plan_ends_soon', value: left, day: f.planEnd })
+    // in a range: the plan's last day falls inside it (it may already be over when the range is in the past)
+    if (p ? f.planEnd >= p.start && f.planEnd <= p.end : left >= 0 && left <= limit('plan_ends_soon')) out.push({ key: 'plan_ends_soon', value: left, day: f.planEnd })
   }
 
   return out

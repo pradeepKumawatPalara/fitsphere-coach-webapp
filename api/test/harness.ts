@@ -29,7 +29,7 @@ export function only<T>(rows: T[]): T {
 
 export type Harness = Awaited<ReturnType<typeof createHarness>>
 
-export async function createHarness(options: { email?: EmailSender | null; storage?: ObjectStorage | null; clientInviteUrl?: string; allowSimulatedAccept?: boolean; installDevSql?: boolean; now?: Date; logStream?: NodeJS.WritableStream } = {}) {
+export async function createHarness(options: { email?: EmailSender | null; storage?: ObjectStorage | null; clientInviteUrl?: string; allowSimulatedAccept?: boolean; threadStream?: { pollMs?: number; heartbeatMs?: number; maxMs?: number; maxPerUser?: number }; installDevSql?: boolean; now?: Date; logStream?: NodeJS.WritableStream } = {}) {
   const pglite = new PGlite({ extensions: { btree_gist } })
   await pglite.exec(await readFile(join(root, 'test', 'app-stub.sql'), 'utf8'))
   for (const file of (await readdir(join(root, 'migrations'))).filter((f) => /^\d{4}_.+\.sql$/.test(f)).sort()) {
@@ -71,7 +71,7 @@ export async function createHarness(options: { email?: EmailSender | null; stora
   const app: FastifyInstance = await buildApp({
     auth: createAuth({ supabaseUrl: SUPABASE_URL, keySet: createLocalJWKSet({ keys: [publicJwk] }) }),
     db,
-    config: { corsOrigin: WEB_ORIGIN, clientApiUrl: 'https://client-api.test', logLevel: options.logStream ? 'info' : 'silent', ...(options.clientInviteUrl ? { clientInviteUrl: options.clientInviteUrl } : {}), ...(options.allowSimulatedAccept ? { allowSimulatedAccept: true } : {}) },
+    config: { corsOrigin: WEB_ORIGIN, clientApiUrl: 'https://client-api.test', logLevel: options.logStream ? 'info' : 'silent', ...(options.clientInviteUrl ? { clientInviteUrl: options.clientInviteUrl } : {}), ...(options.allowSimulatedAccept ? { allowSimulatedAccept: true } : {}), ...(options.threadStream ? { threadStream: options.threadStream } : {}) },
     ...(options.now ? { now: () => options.now as Date } : {}),
     ...(options.logStream ? { logStream: options.logStream } : {}),
     email: options.email ?? null,

@@ -4,6 +4,8 @@ import type { Role } from '../accounts.ts'
 import type { Deps } from '../app.ts'
 import type { Queryable } from '../db.ts'
 import { ApiError } from '../errors.ts'
+import { overviewOf, type TileFacts } from '../compliance/needs.ts'
+import { lightInChunks } from './clients.ts'
 
 const uuid = z.uuid()
 const paramsSchema = z.strictObject({ userId: uuid })
@@ -50,6 +52,43 @@ async function reassign(q: Queryable, gymId: string, actorId: string, clientUser
 
 export function registerCoachRoutes(app: FastifyInstance, deps: Deps) {
   const head: { config: { access: 'member'; roles: Role[] } } = { config: { access: 'member', roles: ['head_coach'] } }
+  const clock = () => (deps.now ?? (() => new Date()))()
+
+  // The Coaches page numbers (CQ-30, option 1): a coach's Training and Nutrition are the plain average of their
+  // active clients' 30-day figures, counting only clients that have one (a client with nothing to measure is left
+  // out, never counted as 0). The same rule the Clients tiles use (overviewOf). Touchpoints and check-ins are not
+  // part of this. `compliance` is the same average over every active client of the gym (the number the Dashboard shows).
+  app.get('/v1/coach/coaches/overview', head, async (request, reply) => {
+    const membership = request.membership
+    if (!membership) throw new Error('membership missing')
+    const now = clock()
+    const result = await deps.db.run(async (tx) => {
+      const links = (
+        await tx.query<{ coach_user_id: string | null; client_user_id: string }>(
+          `select l.coach_user_id, c.client_user_id from coach.gym_clients c
+             left join coach.client_links l on l.client_user_id = c.client_user_id and l.status = 'active'
+            where c.status = 'active'`,
+        )
+      ).rows
+      const light = await lightInChunks(tx, [...new Set(links.map((l) => l.client_user_id))], now)
+      const byCoach = new Map<string, TileFacts[]>()
+      const everyone: TileFacts[] = []
+      for (const l of links) {
+        const tile = light.get(l.client_user_id)?.tile
+        if (!tile) continue
+        everyone.push(tile)
+        if (l.coach_user_id) byCoach.set(l.coach_user_id, [...(byCoach.get(l.coach_user_id) ?? []), tile])
+      }
+      const coaches: Record<string, { clients: number; training: number | null; nutrition: number | null }> = {}
+      for (const [coachId, tiles] of byCoach) {
+        const o = overviewOf(tiles)
+        coaches[coachId] = { clients: tiles.length, training: o.compliance.training, nutrition: o.compliance.nutrition }
+      }
+      return { coaches, compliance: overviewOf(everyone).compliance }
+    }, membership.gymId)
+    void reply.header('cache-control', 'private, no-store')
+    return result
+  })
 
   // The clients one coach looks after (head coach only), searchable by name.
   app.get('/v1/coach/coaches/:userId/clients', head, async (request) => {
@@ -74,9 +113,18 @@ export function registerCoachRoutes(app: FastifyInstance, deps: Deps) {
          order by lower(coalesce(n.name, '')), l.client_user_id limit $3 offset $4`,
         [params.data.userId, like, limit, offset],
       )
+      // Each client's own 30-day figures (null = nothing to measure yet, not 0).
+      const light = await lightInChunks(tx, rows.rows.map((r) => r.client_user_id), clock())
       return {
         total: total.rows[0]?.n ?? 0,
-        clients: rows.rows.map((r) => ({ userId: r.client_user_id, name: r.name, goal: r.goal, since: r.started_at })),
+        clients: rows.rows.map((r) => ({
+          userId: r.client_user_id,
+          name: r.name,
+          goal: r.goal,
+          since: r.started_at,
+          training30: light.get(r.client_user_id)?.tile.training30 ?? null,
+          nutrition30: light.get(r.client_user_id)?.tile.nutrition30 ?? null,
+        })),
       }
     }, membership.gymId)
   })

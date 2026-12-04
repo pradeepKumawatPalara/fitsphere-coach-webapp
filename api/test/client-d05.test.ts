@@ -117,11 +117,11 @@ describe('clients: tags, archive, export, detail and notes', () => {
       expect(res.body).not.toContain('Rohan')
     })
 
-    it('never offers a client contact or health column, and refuses an unknown column', async () => {
+    it("offers a client's own details as columns and still refuses an unknown column", async () => {
       // One request only: "export all" is limited to 5 a minute and a later test counts them.
-      expect((await h.get('/v1/coach/clients/export?fields=name,email', head.token)).statusCode).toBe(400)
-      for (const banned of ['email', 'clientEmail', 'phone', 'birthday', 'height', 'weight', 'sex', 'address', 'location'])
-        expect(EXPORT_FIELDS as readonly string[]).not.toContain(banned)
+      expect((await h.get('/v1/coach/clients/export?fields=name,nickname', head.token)).statusCode).toBe(400)
+      for (const field of ['clientEmail', 'phone', 'birthday', 'height', 'weight', 'sex', 'address', 'location'])
+        expect(EXPORT_FIELDS as readonly string[]).toContain(field)
     })
 
     it('writes the id, coach email, archive date, timezone, referred by and highest streak', () => {
@@ -180,7 +180,7 @@ describe('clients: tags, archive, export, detail and notes', () => {
       expect(ok.statusCode).toBe(204)
       expect(await audits('client.export')).toBe(before + 1)
       expect((await h.post('/v1/coach/clients/export-audit', { scope: 'all', rowCount: 2, fields: ['name'] }, neha.token)).statusCode).toBe(400)
-      expect((await h.post('/v1/coach/clients/export-audit', { scope: 'page', rowCount: 2, fields: ['email'] }, neha.token)).statusCode).toBe(400)
+      expect((await h.post('/v1/coach/clients/export-audit', { scope: 'page', rowCount: 2, fields: ['nickname'] }, neha.token)).statusCode).toBe(400)
     })
   })
 

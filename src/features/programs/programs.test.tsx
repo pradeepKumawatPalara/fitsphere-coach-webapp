@@ -144,9 +144,35 @@ describe('Programs page', () => {
     expect(within(wod).getByText('DAILY')).toBeInTheDocument()
     expect(within(wod).getByText('Calendar dates')).toBeInTheDocument()
     expect(within(wod).getByText('All levels')).toBeInTheDocument()
-    expect(screen.getByText('Build once, give to many clients. 2 by Iron Gym.')).toBeInTheDocument()
+    expect(screen.getByText('Build once, give to many clients. 2 by Iron Gym. Ready-made by FitSphere: coming soon.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^All/ })).toHaveTextContent('All2')
     expect(await axe(container)).toHaveNoViolations()
+  })
+
+  it('styles the cards as board "04 · Programs · DARK": purple LIVE tag and top, grey level pill', async () => {
+    openPage()
+    const wod = (await screen.findByRole('button', { name: 'Iron Gym WOD' })).closest('article')
+    if (!wod) throw new Error('no card')
+    expect(within(wod).getByText('LIVE')).toHaveClass('bg-av-purple')
+    expect(wod.firstElementChild).toHaveClass('bg-tile-purple')
+    expect(within(wod).getByText('All levels')).toHaveClass('rounded-full', 'bg-field', 'text-muted-foreground')
+    const hyper = screen.getByRole('button', { name: 'Hypertrophy Block A' }).closest('article')
+    if (!hyper) throw new Error('no card')
+    expect(within(hyper).getByText('STANDARD')).toHaveClass('bg-white/60')
+    expect(hyper.firstElementChild).not.toHaveClass('bg-tile-purple')
+  })
+
+  it('shows "Show FitSphere templates" ticked but doing nothing yet, with a coming-soon tip (templates not in the MVP)', async () => {
+    const { user } = openPage()
+    const templates = await screen.findByRole('checkbox', { name: /Show FitSphere templates/ })
+    expect(templates).toBeChecked()
+    expect(templates).toHaveAttribute('aria-disabled', 'true')
+    await user.hover(templates)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('FitSphere templates are coming soon')
+    // a click changes nothing
+    await user.click(templates)
+    expect(templates).toBeChecked()
+    expect(screen.getByText(/FitSphere templates \(coming soon\) will open as a copy you can edit/)).toBeInTheDocument()
   })
 
   it('AC-PRG-05: search, type and level go to the API and into the URL', async () => {

@@ -24,6 +24,8 @@ import { useClient } from '@/features/clients/client-queries'
 import { durationText, prescriptionText, weightIn } from '@/features/workouts/prescription'
 import type {
   CalendarActivity,
+  ConversationReaction,
+  ReactionKind,
   CalendarItem,
   CalendarTraining,
   WorkoutContent,
@@ -36,7 +38,9 @@ import { dayDiff, mondayOf } from './calendar-weeks'
 import { EntryDayDialog } from './entry-menu'
 import { ExerciseHistoryDialog } from './exercise-history-dialog'
 import { loggedSetText, pairExercises, type LoggedExercise } from './workout-results'
-import { WorkoutConversation } from './workout-conversation'
+import { useConversation, useConversationActions } from './conversation-queries'
+import { REACTIONS } from './reaction-kinds'
+import { ReactionBar, WorkoutConversation } from './workout-conversation'
 
 // The read-only workout drawer (task D07.1, board "02c · Clicking a workout opens a side drawer over the calendar"):
 // header (close, date and client, previous and next workout, title, status, Edit, Copy, Move, Delete), then the
@@ -168,7 +172,7 @@ function MarkPill({ mark }: { mark: 'complete' | 'skipped' }) {
   )
 }
 
-type PhoneMark = { mark: 'complete' | 'skipped' | null; comment: string | null; photoIds?: string[] }
+type PhoneMark = { id?: string; mark: 'complete' | 'skipped' | null; comment: string | null; photoIds?: string[] }
 
 /** One photo the client attached: a small thumbnail that opens the full photo in a new tab. The link is asked for when it is shown and lasts about five minutes. */
 function PhotoThumb({ itemId, mediaId, label }: { itemId: string; mediaId: string; label: string }) {
@@ -200,6 +204,33 @@ function PhotoThumb({ itemId, mediaId, label }: { itemId: string; mediaId: strin
   )
 }
 
+/** The reactions already given to one exercise, as small chips under the client's comment: "❤ 1 · Neha". */
+function ReactionChips({ reactions }: { reactions: ConversationReaction[] }) {
+  const given = reactions.filter((r) => r.count > 0)
+  if (given.length === 0) return null
+  return (
+    <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0" aria-label="Reactions">
+      {given.map((r) => {
+        const meta = REACTIONS.find((x) => x.kind === r.reaction)
+        if (!meta) return null
+        const who = [...(r.fromClient ? ['the client'] : []), ...r.names].join(', ')
+        return (
+          <li
+            key={r.reaction}
+            className="inline-flex h-[1.625rem] items-center gap-1 rounded-full border border-border px-2 text-xs font-extrabold"
+          >
+            <meta.Icon className="size-[0.8125rem]" aria-hidden="true" />
+            <span className="sr-only">{meta.label}, </span>
+            {r.count}
+            {who ? <span className="sr-only"> from {who}</span> : null}
+            {r.names.length > 0 ? <span aria-hidden="true">· {r.names.join(', ')}</span> : null}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
 function ExerciseBlock({
   exercise,
   next,
@@ -210,6 +241,9 @@ function ExerciseBlock({
   unit,
   clientName,
   onHistory,
+  reactions,
+  reactBusy,
+  onReact,
 }: {
   exercise: WorkoutExercise
   next: WorkoutExercise | undefined
@@ -222,8 +256,15 @@ function ExerciseBlock({
   unit: 'kg' | 'lb'
   clientName: string
   onHistory: (name: string) => void
+  /** The six reactions on this exercise (undefined = none yet). */
+  reactions: ConversationReaction[] | undefined
+  reactBusy: boolean
+  onReact: (exerciseId: string, kind: ReactionKind) => void
 }) {
   const planned = exercise.sets.length
+  const hasComment = Boolean(logged?.note || phone?.comment || (phone?.photoIds && phone.photoIds.length > 0))
+  // The coach reacts to what the client left (comment or photo); the reaction hangs on the exercise's own id.
+  const reactId = hasComment ? phone?.id : undefined
   const done = logged ? logged.sets.length : 0
   const plan = prescriptionText(exercise.sets, {
     unit,
@@ -231,7 +272,7 @@ function ExerciseBlock({
     logType: exercise.exercise.logType,
   })
   return (
-    <li className="flex flex-col gap-2.5 border-t border-border py-3.5">
+    <li className="group relative flex flex-col gap-2.5 border-t border-border py-3.5">
       <div className="flex items-center gap-2.5">
         <Letter label={exercise.label} />
         <div className="min-w-0 flex-1">
@@ -290,6 +331,19 @@ function ExerciseBlock({
           ))}
         </ul>
       ) : null}
+      {reactions ? <ReactionChips reactions={reactions} /> : null}
+      {reactId ? (
+        // As on the board: the bar floats at the right edge of the exercise and shows on hover or keyboard focus; on a
+        // touch screen, where there is no hover, it is always shown.
+        <div className="absolute top-[-1.125rem] right-0 z-10 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
+          <ReactionBar
+            reactions={reactions ?? []}
+            busy={reactBusy}
+            groupLabel={`React to ${exercise.exercise.name}`}
+            onReact={(kind) => onReact(reactId, kind)}
+          />
+        </div>
+      ) : null}
       {exercise.supersetWithNext && next ? (
         <div role="img" aria-label="Superset with next" className="-mb-1 flex justify-center text-muted-foreground">
           <Link2 className="size-3.5" aria-hidden="true" />
@@ -300,6 +354,7 @@ function ExerciseBlock({
 }
 
 function Body({
+  clientId,
   itemId,
   plan,
   results,
@@ -307,6 +362,7 @@ function Body({
   clientName,
   onHistory,
 }: {
+  clientId: string
   itemId: string
   plan: WorkoutContent
   results: WorkoutResults
@@ -314,6 +370,9 @@ function Body({
   clientName: string
   onHistory: (name: string) => void
 }) {
+  const thread = useConversation(clientId, itemId)
+  const { react } = useConversationActions(clientId, itemId)
+  const byExercise = new Map(thread.data?.exerciseReactions.map((e) => [e.exerciseId, e.reactions]))
   const logged = results.logged
   const progress = results.progress ?? null
   // The phone's marks belong to the published exercises; the plan's letter (A1, B…) lines them up.
@@ -353,6 +412,12 @@ function Body({
               unit={unit}
               clientName={clientName}
               onHistory={onHistory}
+              reactions={(() => {
+                const id = marks.get(`${p.plan.label}|${p.plan.exercise.name.trim().toLowerCase()}`)?.id
+                return id ? byExercise.get(id) : undefined
+              })()}
+              reactBusy={react.isPending}
+              onReact={(exerciseId, reaction) => react.mutate({ reaction, exerciseId })}
             />
           ))}
         </ul>
@@ -588,6 +653,7 @@ export function WorkoutResultsDrawer({
           ) : item.data && results.data ? (
             item.data.content.kind === 'workout' ? (
               <Body
+                clientId={clientId}
                 itemId={item.data.id}
                 plan={item.data.content}
                 results={results.data}

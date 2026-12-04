@@ -170,6 +170,35 @@ describe('compliance on the Clients list', () => {
     expect((await h.get('/v1/coach/clients/overview')).statusCode).toBe(401)
   })
 
+  it("averages each coach's clients' 30-day figures for the Coaches page (CQ-30, option 1), and gives each client's own", async () => {
+    const res = await h.get('/v1/coach/coaches/overview', head.token)
+    expect(res.statusCode).toBe(200)
+    // Neha: training (50 + 100) / 2 = 75 (Kabir has none and is left out, not counted as 0); nutrition (0 + 30 + 0) / 3 = 10.
+    // Arjun: Meera has no plan, so no training figure; nutrition 0. The archived client is not counted.
+    // The gym figure is the Dashboard's, over every active client, the one with no coach included: both 26.
+    expect(res.json()).toEqual({
+      coaches: {
+        [neha.userId]: { clients: 3, training: 75, nutrition: 10 },
+        [arjun.userId]: { clients: 1, training: null, nutrition: 0 },
+      },
+      compliance: { both: 26, training: 75, nutrition: 6 },
+    })
+    expect(res.headers['cache-control']).toBe('private, no-store')
+    const mine = await h.get(`/v1/coach/coaches/${neha.userId}/clients?limit=50`, head.token)
+    const byName = Object.fromEntries(mine.json<{ clients: Array<{ name: string; training30: number | null; nutrition30: number | null }> }>().clients.map((c) => [c.name, [c.training30, c.nutrition30]]))
+    expect(byName).toEqual({ 'Aisha Khan': [50, 0], 'Rohan Das': [100, 30], 'Kabir Shah': [null, 0] })
+  })
+
+  it('keeps the Coaches page numbers to the head coach and to the gym', async () => {
+    expect((await h.get('/v1/coach/coaches/overview', neha.token)).statusCode).toBe(403)
+    expect((await h.get('/v1/coach/coaches/overview')).statusCode).toBe(401)
+    // the other gym sees only its own coach and its one client (no plan, no meals): none of Neha's or Arjun's numbers
+    expect((await h.get('/v1/coach/coaches/overview', otherHead.token)).json()).toEqual({
+      coaches: { [otherHead.userId]: { clients: 1, training: null, nutrition: 0 } },
+      compliance: { both: 0, training: null, nutrition: 0 },
+    })
+  })
+
   it('has null for compliance when nobody has a figure, and never lets a browser keep it', async () => {
     const empty = await overview(otherHead.token)
     expect(empty.compliance.training).toBeNull()

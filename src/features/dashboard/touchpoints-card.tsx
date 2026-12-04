@@ -5,41 +5,43 @@ import { ErrorState, LoadingState } from '@/components/page-states'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { UserAvatar } from '@/components/user-avatar'
-import { useClients } from '@/features/app/queries'
+import { useTouchpointClients } from '@/features/app/queries'
 import { toneFor } from '@/lib/avatar-tone'
 import { AutoLoadMore } from './auto-load-more'
 import { lastContactText } from './last-contact'
-import { TOUCHPOINT_PAGE_SIZE, isActiveClient, type DashboardScope } from './needs'
+import { TOUCHPOINT_PAGE_SIZE, type DashboardScope } from './needs'
 import { TouchpointSettingsDialog } from './touchpoint-settings-dialog'
 import { useGymSettings } from './use-gym-settings'
 
-/** "Goal: 3 a week per client", or "No weekly goal" for 0. */
-const goalLine = (goal: number) => (goal === 0 ? 'No weekly goal' : `Goal: ${goal} a week per client`)
+/**
+ * "Goal: 3 a week per client", or "No weekly goal" for 0. Over other dates than this week the goal grows with the weeks they
+ * span, so the line says how many that asks of each client: "Goal: 1 a week per client · 5 in these dates".
+ */
+const goalLine = (goal: number, required: number | undefined, weeks: boolean, when: string) =>
+  goal === 0 ? 'No weekly goal' : `Goal: ${goal} a week per client${weeks && required !== undefined ? ` · ${required} ${when}` : ''}`
 
 /**
  * "Touchpoints for this week": the clients nobody has commented on, reacted to or planned for this week. Under the
  * heading, the gym's weekly goal; the head coach changes it from the settings button (D09.3 slice S2). Each row says
  * when any coach last touched that client ("Last contact 9 days ago"), from the Clients list's `lastContactAt`.
  */
-export function TouchpointsCard({ scope, isHead, timeZone }: { scope: DashboardScope; isHead: boolean; timeZone: string }) {
+export function TouchpointsCard({ scope, isHead, timeZone, when }: { scope: DashboardScope; isHead: boolean; timeZone: string; when: string }) {
   const now = new Date()
-  const list = useClients(
-    { search: scope.search, status: 'active', coaches: scope.coaches, tags: [], needs: ['no_touchpoint'], sort: 'urgent' },
-    TOUCHPOINT_PAGE_SIZE,
-  )
+  const list = useTouchpointClients(scope.coaches, scope.range, TOUCHPOINT_PAGE_SIZE)
   const settings = useGymSettings()
   const [editing, setEditing] = useState(false)
   const scroller = useRef<HTMLDivElement>(null)
-  const rows = (list.data?.pages ?? []).flatMap((p) => p.clients).filter(isActiveClient)
+  const rows = (list.data?.pages ?? []).flatMap((p) => p.clients)
   const total = list.data?.pages[0]?.total
+  const required = list.data?.pages[0]?.required
 
   return (
-    <section aria-labelledby="touchpoints-heading" className="rounded-[1.375rem] border border-border bg-card p-5">
+    <section aria-labelledby="touchpoints-heading" className="flex flex-col rounded-[1.375rem] border border-border bg-card p-5">
       <div className="flex flex-wrap items-center gap-2.5">
         {/* Renamed from "No touchpoint yet this week" (Dashboard owner, 3 Dec 2026): one title, with the number of
             clients still to reach; the line below says what the list means. */}
         <h2 id="touchpoints-heading" className="flex-1 text-lg font-extrabold">
-          Touchpoints for this week{total ? ` · ${total}` : ''}
+          Touchpoints {when === 'this week' ? 'for this week' : when}{total ? ` · ${total}` : ''}
         </h2>
         {isHead && settings.data ? (
           <Button variant="ghost" size="icon-sm" className="rounded-xl text-muted-foreground" aria-label="Touchpoint settings" onClick={() => setEditing(true)}>
@@ -47,9 +49,9 @@ export function TouchpointsCard({ scope, isHead, timeZone }: { scope: DashboardS
           </Button>
         ) : null}
       </div>
-      {settings.data ? <p className="mt-1 text-[0.8125rem] font-bold">{goalLine(settings.data.touchpointWeeklyGoal)}</p> : null}
+      {settings.data ? <p className="mt-1 text-[0.8125rem] font-bold">{goalLine(settings.data.touchpointWeeklyGoal, required, when !== 'this week', when)}</p> : null}
       <p className="mt-1 mb-1.5 text-[0.8125rem] text-muted-foreground">
-        {rows.length > 0 ? 'These clients still need a touchpoint this week. ' : ''}A comment, a reaction or a change to their calendar counts.
+        {rows.length > 0 ? `These clients still need a touchpoint ${when}. ` : ''}A comment, a reaction or a change to their calendar counts.
       </p>
       {settings.data ? <TouchpointSettingsDialog open={editing} settings={settings.data} onClose={() => setEditing(false)} /> : null}
 
@@ -63,11 +65,11 @@ export function TouchpointsCard({ scope, isHead, timeZone }: { scope: DashboardS
           </Button>
         </div>
       ) : rows.length === 0 ? (
-        <p className="py-2 text-sm font-bold">Every client has had a touchpoint this week.</p>
+        <p className="py-2 text-sm font-bold">Every client has had a touchpoint {when}.</p>
       ) : (
         // with clients: about five rows tall on every screen, scrolling inside and loading more at the bottom (5.6)
-        <div ref={scroller} className="h-[17.5rem] overflow-y-auto pr-1">
-        <ul aria-label="Clients without a touchpoint this week">
+        <div ref={scroller} className="min-h-0 max-h-[17.5rem] flex-1 overflow-y-auto pr-1">
+        <ul aria-label={`Clients without a touchpoint ${when}`}>
           {/* Each row as the design (Main2): avatar, name, "Last contact N days ago", Message. No "Open calendar"
               and no "N of M this week" (Dashboard owner, 3 Dec 2026). */}
           {rows.map((client) => {

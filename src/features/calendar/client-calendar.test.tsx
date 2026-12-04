@@ -219,6 +219,23 @@ describe('client calendar', () => {
     expect(await screen.findByRole('region', { name: 'Week of 14 – 20 Dec' })).toBeInTheDocument()
   })
 
+  it('opens the calendar over the whole window, and Exit full screen or Escape brings it back', async () => {
+    serveCalendar()
+    openCalendar()
+    const user = userEvent.setup()
+    const calendar = await screen.findByRole('region', { name: 'Training calendar, scroll for earlier and upcoming weeks' })
+    const root = calendar.closest('.fixed')
+    expect(root).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Open calendar in full screen' }))
+    expect(calendar.closest('.fixed')).not.toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Exit full screen' }))
+    expect(calendar.closest('.fixed')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Open calendar in full screen' }))
+    await user.keyboard('{Escape}')
+    expect(calendar.closest('.fixed')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Open calendar in full screen' })).toBeInTheDocument()
+  })
+
   it('has no accessibility violations', async () => {
     serveCalendar()
     const { container } = openCalendar()

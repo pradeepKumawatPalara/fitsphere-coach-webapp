@@ -1,8 +1,9 @@
-import { ChevronLeft, ChevronRight, Download, ListChecks, Loader2, Search } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Download, ListChecks, Loader2, Maximize2, Minimize2, Search } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { ErrorState } from '@/components/page-states'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useSettings } from '@/features/app/queries'
 import { useClient } from '@/features/clients/client-queries'
@@ -87,6 +88,17 @@ export function ClientCalendar({
   // board 02c: the search icon of the toolbar opens the history search with an empty box (task D07.4)
   const [searchingHistory, setSearchingHistory] = useState(false)
   const [exporting, setExporting] = useState(false)
+  // "Open calendar in full screen": the calendar covers the whole window (a page overlay, not the browser's own full screen,
+  // so the drawers and dialogs, which open on top of the page, still show). Escape leaves it.
+  const [fullScreen, setFullScreen] = useState(false)
+  useEffect(() => {
+    if (!fullScreen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented) setFullScreen(false)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [fullScreen])
   const settings = useSettings()
   const client = useClient(clientId)
 
@@ -178,7 +190,7 @@ export function ClientCalendar({
     <CalendarActionsContext.Provider value={actions}>
       <HabitsContext.Provider value={habits}>
         <PlansContext.Provider value={plans}>
-          <div className="flex flex-col gap-4">
+          <div className={cn('flex flex-col gap-4', fullScreen && 'fixed inset-0 z-40 overflow-hidden bg-background p-5')}>
             <div className="flex flex-wrap items-center gap-2.5">
               <div className="flex items-center gap-1.5">
                 <Button
@@ -213,6 +225,16 @@ export function ClientCalendar({
                 <Button
                   variant="outline"
                   size="icon"
+                  aria-label={fullScreen ? 'Exit full screen' : 'Open calendar in full screen'}
+                  aria-pressed={fullScreen}
+                  title={fullScreen ? 'Exit full screen (Esc)' : 'Open calendar in full screen'}
+                  onClick={() => setFullScreen((on) => !on)}
+                >
+                  {fullScreen ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="icon"
                   aria-label="Search exercise history"
                   onClick={() => setSearchingHistory(true)}
                 >
@@ -238,7 +260,7 @@ export function ClientCalendar({
               </div>
             </div>
 
-            <div className="relative">
+            <div className={cn('relative', fullScreen && 'min-h-0 flex-1')}>
               {cal.older === 'loading' ? <Toast className="top-14">Loading earlier weeks…</Toast> : null}
               {cal.newer === 'loading' ? <Toast className="bottom-4">Loading upcoming weeks…</Toast> : null}
               <div
@@ -247,7 +269,7 @@ export function ClientCalendar({
                 tabIndex={0}
                 aria-label="Training calendar, scroll for earlier and upcoming weeks"
                 role="region"
-                className="relative h-[44rem] overflow-auto overscroll-contain rounded-[1.375rem] border border-border bg-card focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                className={cn('relative h-[44rem] overflow-auto overscroll-contain rounded-[1.375rem] border border-border bg-card focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none', fullScreen && 'h-full')}
               >
                 <div className="relative min-w-[65rem] px-3.5 pb-4">
                   <div

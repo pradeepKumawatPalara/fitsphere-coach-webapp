@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { ApiRequestError } from '@/lib/api'
 import { useExportAll, useRecordExport } from './client-queries'
 import type { ClientCardData } from './client-types'
-import { DEFAULT_EXPORT_KEYS, DIALOG_ORDER, EXPORT_COLUMNS, UNAVAILABLE_COLUMNS, downloadText, toCsv, type ExportKey } from './export-csv'
+import { ALL_COLUMNS, DEFAULT_EXPORT_KEYS, DIALOG_ORDER, downloadText, isPrivateKey, toCsv, type ColumnKey, type ExportKey } from './export-csv'
 
 // "Export" on the Clients page (CW-ADR-034, CW-D-12). The coach picks the columns, then either the clients on
 // screen (built in the browser) or every client that matches the filters (built by the API). Both leave an audit
@@ -42,25 +42,32 @@ export function ExportDialog({
 function Body({ shown, total, query, onClose }: { shown: ClientCardData[]; total: number; query: string; onClose: () => void }) {
   const record = useRecordExport()
   const exportAll = useExportAll()
-  const [keys, setKeys] = useState<ExportKey[]>(DEFAULT_EXPORT_KEYS)
+  const [keys, setKeys] = useState<ColumnKey[]>(DEFAULT_EXPORT_KEYS)
   const [scope, setScope] = useState<Scope>('page')
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
 
-  const allSelected = keys.length === EXPORT_COLUMNS.length
-  const ordered = EXPORT_COLUMNS.map((c) => c.key).filter((k) => keys.includes(k))
+  const allSelected = keys.length === ALL_COLUMNS.length
+  const ordered = DIALOG_ORDER.flatMap((label) => {
+    const column = ALL_COLUMNS.find((c) => c.label === label)
+    return column && keys.includes(column.key) ? [column.key] : []
+  })
+  // A client's own details are held only by the API, so a file with one of them is built there, never in the browser.
+  const wantsPrivate = ordered.some(isPrivateKey)
   const nothing = scope === 'page' ? shown.length === 0 : total === 0
 
   async function run() {
     setFailure(null)
     setBusy(true)
     try {
-      if (scope === 'page') {
-        await record.mutateAsync({ scope: 'page', rowCount: shown.length, fields: ordered })
-        downloadText('clients.csv', toCsv(shown, ordered))
+      if (scope === 'page' && !wantsPrivate) {
+        const browserKeys = ordered.filter((k): k is ExportKey => !isPrivateKey(k))
+        await record.mutateAsync({ scope: 'page', rowCount: shown.length, fields: browserKeys })
+        downloadText('clients.csv', toCsv(shown, browserKeys))
       } else {
         const qs = new URLSearchParams(query)
         qs.set('fields', ordered.join(','))
+        if (scope === 'page') qs.set('ids', shown.map((c) => c.id).join(','))
         downloadText('clients.csv', await exportAll.mutateAsync(qs.toString()))
       }
       toast.success('Export downloaded')
@@ -91,13 +98,14 @@ function Body({ shown, total, query, onClose }: { shown: ClientCardData[]; total
 
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium">Which clients</legend>
+        <div className="grid grid-cols-2 gap-3">
         {(
           [
             ['page', `Clients on screen (${shown.length})`, 'Only the clients loaded in the list right now.'],
             ['all', `All clients that match the filters (${total})`, 'Built by the server from your current search and filters.'],
           ] as const
         ).map(([value, label, hint]) => (
-          <label key={value} className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-border p-3 has-[:checked]:border-primary has-[:checked]:bg-secondary has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50">
+          <label key={value} className="flex min-w-0 cursor-pointer items-start gap-2.5 rounded-xl border border-border p-3 has-[:checked]:border-primary has-[:checked]:bg-secondary has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50">
             <input type="radio" name="export-scope" className="mt-1" checked={scope === value} onChange={() => setScope(value)} />
             <span>
               <span className="block text-sm font-bold">{label}</span>
@@ -105,6 +113,7 @@ function Body({ shown, total, query, onClose }: { shown: ClientCardData[]; total
             </span>
           </label>
         ))}
+        </div>
       </fieldset>
 
       <fieldset className="space-y-2">
@@ -113,38 +122,27 @@ function Body({ shown, total, query, onClose }: { shown: ClientCardData[]; total
           <input
             type="checkbox"
             checked={allSelected}
-            onChange={() => setKeys(allSelected ? [] : EXPORT_COLUMNS.map((c) => c.key))}
+            onChange={() => setKeys(allSelected ? [] : ALL_COLUMNS.map((c) => c.key))}
           />
           {allSelected ? 'Deselect all' : 'Select all'}
         </label>
-        <div className="grid grid-cols-2 gap-x-6 gap-y-2.5 border-t border-border pt-3">
+        <div className="grid grid-cols-3 gap-x-6 gap-y-2.5 border-t border-border pt-3">
           {DIALOG_ORDER.map((label) => {
-            const column = EXPORT_COLUMNS.find((c) => c.label === label)
-            if (column) {
-              return (
-                <label key={label} className="flex cursor-pointer items-center gap-2 text-sm font-semibold has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50">
-                  <input
-                    type="checkbox"
-                    checked={keys.includes(column.key)}
-                    onChange={() => setKeys((current) => (current.includes(column.key) ? current.filter((k) => k !== column.key) : [...current, column.key]))}
-                  />
-                  {label}
-                </label>
-              )
-            }
-            const why = UNAVAILABLE_COLUMNS.find((c) => c.label === label)?.why
+            const column = ALL_COLUMNS.find((c) => c.label === label)
+            if (!column) return null
             return (
-              <label key={label} className="flex cursor-not-allowed items-center gap-2 text-sm font-semibold text-muted-foreground">
-                <input type="checkbox" disabled checked={false} />
-                <span>
-                  {label}
-                  <span className="block text-xs font-normal">{why === 'private' ? 'Private until the client allows it' : 'Not available yet'}</span>
-                </span>
+              <label key={label} className="flex cursor-pointer items-center gap-2 text-sm font-semibold has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50">
+                <input
+                  type="checkbox"
+                  checked={keys.includes(column.key)}
+                  onChange={() => setKeys((current) => (current.includes(column.key) ? current.filter((k) => k !== column.key) : [...current, column.key]))}
+                />
+                {label}
               </label>
             )
           })}
         </div>
-        <p className="text-xs text-muted-foreground">A client&rsquo;s own profile (email, phone, birthday, health) stays private, so those columns are switched off for now.</p>
+        <p className="text-xs text-muted-foreground">Height, weight, sex, birthday, phone, location, address and email come from active clients only; for an invited or archived client they stay empty.</p>
       </fieldset>
 
       <DialogFooter>

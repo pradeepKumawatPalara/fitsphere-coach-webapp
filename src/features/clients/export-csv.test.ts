@@ -1,5 +1,5 @@
 import type { ClientCardData } from './client-types'
-import { csvCell, DIALOG_ORDER, EXPORT_COLUMNS, toCsv, UNAVAILABLE_COLUMNS } from './export-csv'
+import { ALL_COLUMNS, csvCell, DEFAULT_EXPORT_KEYS, DIALOG_ORDER, EXPORT_COLUMNS, isPrivateKey, PRIVATE_COLUMNS, toCsv } from './export-csv'
 
 const client = (over: Partial<ClientCardData>): ClientCardData => ({
   id: 'c1',
@@ -52,17 +52,17 @@ describe('toCsv', () => {
     expect(toCsv([client({ coachUserId: null, coach: 'No coach yet', goal: 'No goal set' })], ['coach', 'goal']).slice(1)).toBe('"Coach","Goal"\r\n"",""\r\n')
   })
 
-  it('exports no client contact or health column: those stay switched off in the dialog', () => {
-    const exported = EXPORT_COLUMNS.map((c) => c.label.toLowerCase()).join(' ')
-    expect(exported).not.toMatch(/client email|phone|birth|height|weight|sex|address|location/)
-    const off = UNAVAILABLE_COLUMNS.map((c) => c.label)
-    for (const label of ['Client Email', 'Phone Number', 'Birthday', 'Height', 'Weight', 'Sex', 'Address', 'Location']) expect(off).toContain(label)
+  it("offers a client's own details as columns the browser never builds", () => {
+    const labels = PRIVATE_COLUMNS.map((c) => c.label)
+    for (const label of ['Client Email', 'Phone Number', 'Birthday', 'Height', 'Weight', 'Sex', 'Address', 'Location']) expect(labels).toContain(label)
+    expect(EXPORT_COLUMNS.map((c) => c.label)).not.toContain('Client Email')
+    expect(DEFAULT_EXPORT_KEYS.some(isPrivateKey)).toBe(false)
   })
 
-  it('shows every column of the design exactly once, either ticked or switched off', () => {
-    const all = [...EXPORT_COLUMNS.map((c) => c.label), ...UNAVAILABLE_COLUMNS.map((c) => c.label)]
+  it('offers no column the system does not store, and shows every column once', () => {
+    const all = ALL_COLUMNS.map((c) => c.label)
+    for (const gone of ['Emergency Contact', 'T-Shirt Size', 'Workouts Completed', 'Last Consultation']) expect(DIALOG_ORDER as readonly string[]).not.toContain(gone)
     expect([...DIALOG_ORDER].sort()).toEqual([...all].sort())
-    expect(DIALOG_ORDER.slice(0, 24)).toHaveLength(24)
   })
 
   it('writes the id, coach email, archive date, timezone, referred by and highest streak', () => {

@@ -73,6 +73,8 @@ const comment = (over: Partial<ConversationComment> & { id: string }): Conversat
   visibility: 'client',
   createdAt: '2026-11-27T12:10:00.000Z',
   editedAt: null,
+  exerciseId: null,
+  exerciseName: null,
   author: { userId: 'coach-1', name: 'Neha Kapoor', fromClient: false },
   mine: false,
   ...over,

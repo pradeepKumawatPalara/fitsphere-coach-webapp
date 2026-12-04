@@ -41,9 +41,10 @@ export function mockMe(reply: Me | { error: string; status: number }, extras: Ex
 export const headCoach: Me = {
   user: { id: 'u1', email: 'head@example.test', onboardedAt: null },
   team: { id: 'g1', name: 'Iron Gym', role: 'head_coach' },
+  admin: false,
 }
 export const coach: Me = { ...headCoach, user: { id: 'u2', email: 'coach@example.test', onboardedAt: null }, team: { id: 'g1', name: 'Iron Gym', role: 'coach' } }
-export const noTeam: Me = { user: { id: 'u3', email: 'new@example.test', onboardedAt: null }, team: null }
+export const noTeam: Me = { user: { id: 'u3', email: 'new@example.test', onboardedAt: null }, team: null, admin: false }
 
 /** Renders the whole app at a path, with a fake sign-in service and a fresh query cache. */
 export function renderApp(path: string, auth: AuthService) {

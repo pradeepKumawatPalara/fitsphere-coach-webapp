@@ -43,10 +43,13 @@ import { registerClientPlanRoutes } from './routes/client-plans.ts'
 import { registerProgramBuilderRoutes } from './routes/program-builder.ts'
 import { registerProgramAssignRoutes } from './routes/program-assign.ts'
 import { registerTeamRoutes } from './routes/team.ts'
+import { registerAdminGymRoutes } from './routes/admin-gyms.ts'
 
 // How far a request must get before the handler runs. A route that says nothing gets 'member'
-// (fail closed): only routes that opt in are open.
-export type Access = 'public' | 'signedIn' | 'account' | 'member'
+// (fail closed): only routes that opt in are open. 'admin' is the FitSphere platform admin
+// (CW-ADR-052): an account with an active admin grant, never a gym member. A platform admin is
+// refused on every 'member' route, so they never see a gym's clients or plans.
+export type Access = 'public' | 'signedIn' | 'account' | 'member' | 'admin'
 
 declare module 'fastify' {
   interface FastifyContextConfig {
@@ -120,6 +123,12 @@ export async function buildApp(deps: Deps): Promise<FastifyInstance> {
     request.account = account
     if (access === 'account') return
 
+    if (access === 'admin') {
+      if (!account.isAdmin) throw new ApiError('FORBIDDEN')
+      return
+    }
+    if (account.isAdmin) throw new ApiError('FORBIDDEN')
+
     const memberships = await findMemberships(deps.db, account.id)
     const membership = memberships.find((m) => m.status === 'active')
     if (!membership) throw new ApiError('NO_TEAM')
@@ -159,6 +168,7 @@ export async function buildApp(deps: Deps): Promise<FastifyInstance> {
   registerMeRoutes(app, deps)
   registerAccountRoutes(app, deps)
   registerTeamRoutes(app, deps)
+  registerAdminGymRoutes(app, deps)
   registerCoachRoutes(app, deps)
   const listClients = registerClientRoutes(app, deps)
   registerClientExportRoutes(app, deps, listClients)

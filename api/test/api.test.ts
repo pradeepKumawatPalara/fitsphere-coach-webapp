@@ -45,12 +45,13 @@ function pgliteDb(): Db {
     query: async <R>(sql: string, params?: unknown[]) => ({ rows: (await pglite.query(sql, params)).rows as R[] }),
   }
   return {
-    run<T>(work: (q: Queryable) => Promise<T>, gymId?: string): Promise<T> {
+    run<T>(work: (q: Queryable) => Promise<T>, gymId?: string, userId?: string): Promise<T> {
       const job = queue.then(async () => {
         await pglite.exec('begin')
         try {
           await pglite.exec('set local role coach_api')
           if (gymId) await pglite.query("select set_config('coach.gym_id', $1, true)", [gymId])
+          if (userId) await pglite.query("select set_config('coach.user_id', $1, true)", [userId])
           const result = await work(queryable)
           await pglite.exec('commit')
           return result
@@ -82,6 +83,33 @@ async function seedUser(subject: string, email: string) {
 }
 
 const count = async (sql: string, params: unknown[]) => only((await pglite.query<{ n: number }>(sql, params)).rows).n
+
+let adminToken: string | undefined
+/** The FitSphere platform admin (CW-ADR-052), made on first use. */
+async function asAdmin() {
+  if (!adminToken) {
+    await seedUser('s-platform-admin', 'admin@fitsphere.test')
+    await pglite.query("insert into coach.platform_admins (email) values ('admin@fitsphere.test')")
+    adminToken = await tokenFor('s-platform-admin')
+  }
+  return adminToken
+}
+
+/** The only way a gym is made now: the admin onboards it and invites the head coach, who accepts. */
+async function onboardAndJoin(subject: string, email: string, gymName: string) {
+  const admin = await asAdmin()
+  const onboarded = await post(
+    '/v1/coach/admin/gyms',
+    {
+      requestKey: crypto.randomUUID(),
+      gym: { name: gymName, phone: '+91 98200 11223', area: 'Baner', city: 'Pune', state: 'Maharashtra', pinCode: '411045' },
+      headCoach: { firstName: 'Head', lastName: 'Coach', email },
+    },
+    admin,
+  )
+  const link = onboarded.json<{ inviteLink: string }>().inviteLink
+  return post('/v1/coach/invitations/accept', { token: new URL(link).searchParams.get('token') ?? '' }, await tokenFor(subject))
+}
 
 const get = (url: string, token?: string) => app.inject({ method: 'GET', url, headers: token ? { authorization: `Bearer ${token}` } : {} })
 const post = (url: string, payload: object, token?: string) =>
@@ -169,35 +197,44 @@ describe('account and team', () => {
     expect(errorCode(team)).toBe('NO_TEAM')
   })
 
-  it('creates a team, makes the person head coach, and sets up the defaults', async () => {
-    const userId = await seedUser('s-founder', 'founder@example.test')
+  it('no longer lets anyone create their own team (CW-ADR-052)', async () => {
+    await seedUser('s-founder', 'founder@example.test')
+    const res = await post('/v1/coach/team', { name: 'Iron Gym' }, await tokenFor('s-founder'))
+    expect(res.statusCode).toBe(403)
+    expect(errorCode(res)).toBe('TEAM_CREATION_DISABLED')
+    expect(await count('select count(*)::int n from coach.gyms', [])).toBe(0)
+  })
+
+  it('makes the invited person head coach of the gym the admin onboarded, with the defaults', async () => {
+    const userId = only((await pglite.query<{ id: string }>("select id from app.users where auth_subject = 's-founder'")).rows).id
     const token = await tokenFor('s-founder')
-    const created = await post('/v1/coach/team', { name: '  Iron Gym  ' }, token)
-    expect(created.statusCode).toBe(201)
-    const team = teamOf(created)
+    const joined = await onboardAndJoin('s-founder', 'founder@example.test', '  Iron Gym  ')
+    expect(joined.statusCode).toBe(200)
+    const team = teamOf(joined)
     if (!team) throw new Error('expected a team')
     expect(team).toMatchObject({ name: 'Iron Gym', role: 'head_coach' })
 
     const member = await pglite.query<{ role: string }>('select role from coach.gym_members where gym_id = $1 and user_id = $2', [team.id, userId])
     expect(member.rows).toEqual([{ role: 'head_coach' }])
     expect(await count('select count(*)::int n from coach.alert_settings where gym_id = $1', [team.id])).toBe(10)
-    expect(await count("select count(*)::int n from coach.audit_log where gym_id = $1 and action = 'team.create'", [team.id])).toBe(1)
+    expect(await count("select count(*)::int n from coach.audit_log where gym_id = $1 and action = 'admin.gym.create'", [team.id])).toBe(1)
 
     expect(teamOf(await get('/v1/coach/me', token))).toMatchObject({ id: team.id, name: 'Iron Gym', role: 'head_coach' })
   })
 
   it('refuses a second team for the same person', async () => {
-    const res = await post('/v1/coach/team', { name: 'Second Gym' }, await tokenFor('s-founder'))
+    const admin = await asAdmin()
+    const res = await post(
+      '/v1/coach/admin/gyms',
+      {
+        requestKey: crypto.randomUUID(),
+        gym: { name: 'Second Gym', phone: '+91 98200 11223', area: 'Baner', city: 'Pune', state: 'Maharashtra', pinCode: '411045' },
+        headCoach: { firstName: 'Head', lastName: 'Coach', email: 'founder@example.test' },
+      },
+      admin,
+    )
     expect(res.statusCode).toBe(409)
-    expect(errorCode(res)).toBe('ALREADY_IN_TEAM')
-  })
-
-  it('rejects a missing, oversized or unexpected team field', async () => {
-    await seedUser('s-bad-name', 'badname@example.test')
-    const token = await tokenFor('s-bad-name')
-    expect((await post('/v1/coach/team', {}, token)).statusCode).toBe(400)
-    expect((await post('/v1/coach/team', { name: 'x'.repeat(81) }, token)).statusCode).toBe(400)
-    expect((await post('/v1/coach/team', { name: 'ok', extra: 1 }, token)).statusCode).toBe(400)
+    expect(errorCode(res)).toBe('MEMBER_OF_ANOTHER_GYM')
   })
 })
 
@@ -220,7 +257,7 @@ describe('role guards', () => {
   it('never shows one gym another gym\'s people', async () => {
     await seedUser('s-other-head', 'otherhead@example.test')
     const other = await tokenFor('s-other-head')
-    await post('/v1/coach/team', { name: 'Other Gym' }, other)
+    await onboardAndJoin('s-other-head', 'otherhead@example.test', 'Other Gym')
     expect(coachesOf(await get('/v1/coach/coaches', other))).toHaveLength(1)
   })
 

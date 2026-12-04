@@ -81,6 +81,7 @@ describe('the link in the invitation email', () => {
     expect(screen.queryByRole('radio', { name: /^Coach/ })).not.toBeInTheDocument()
     expect(screen.queryByLabelText('Gym or business name')).not.toBeInTheDocument()
     expect(screen.getByText(/You are joining Iron Gym as a coach/)).toBeInTheDocument()
+    expect(screen.getByText(/with the email your head coach invited/)).toBeInTheDocument()
     expect(readInviteToken()).toBe(TOKEN)
   })
 
@@ -105,16 +106,29 @@ describe('the link in the invitation email', () => {
     expect(screen.queryByLabelText('Work email')).not.toBeInTheDocument()
   })
 
-  it('still shows the normal sign-up form, with the role choice, when there is no invitation', async () => {
+  it('says FitSphere invited a head coach when the invitation is for the head coach (CW-ADR-052)', async () => {
+    server.use(
+      http.get(`${API}/v1/coach/invitations/preview`, () =>
+        HttpResponse.json({ gymName: 'Iron Gym', invitedName: 'Priya Nair', email: 'priya@example.test', role: 'head_coach' }),
+      ),
+    )
+    renderApp(`/accept-invite?token=${TOKEN}`, createFakeAuth())
+    expect(await screen.findByRole('heading', { name: 'Join Iron Gym' })).toBeInTheDocument()
+    expect(screen.getByText(/You are joining Iron Gym as the head coach\. Create your account with the email FitSphere invited/)).toBeInTheDocument()
+  })
+
+  it('shows the plain sign-up form, with no role choice, when there is no invitation', async () => {
     renderApp('/signup', createFakeAuth())
     expect(await screen.findByRole('heading', { name: 'Create your account' })).toBeInTheDocument()
-    expect(screen.getByRole('radio', { name: /Head coach/ })).toBeInTheDocument()
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument()
   })
 
   it.each([
     ['INVITE_INVALID', 400, 'This invitation is not valid.'],
     ['INVITE_EXPIRED', 410, 'This invitation has expired. Ask your head coach to send a new one.'],
-    ['ALREADY_IN_TEAM', 409, 'You already belong to a team'],
+    ['ALREADY_IN_TEAM', 409, 'You already belong to a gym'],
+    ['MEMBER_OF_ANOTHER_GYM', 409, 'You already belong to a gym'],
+    ['HEAD_COACH_TAKEN', 409, 'This gym already has a head coach.'],
   ])('explains %s', async (code, status, message) => {
     mockAcceptance({ code, status })
     renderApp(`/accept-invite?token=${TOKEN}`, signedIn())
@@ -146,12 +160,13 @@ describe('the welcome page for a new person', () => {
     expect(accepted).toEqual([{ token: TOKEN }])
   })
 
-  it('falls back to naming a team, with the reason, when the remembered link no longer works', async () => {
+  it('falls back to waiting for an invitation, with the reason, when the remembered link no longer works', async () => {
     rememberInviteToken(TOKEN)
     mockAcceptance({ code: 'INVITE_EXPIRED', status: 410 })
     renderApp('/welcome', signedIn())
     expect(await screen.findByRole('alert')).toHaveTextContent('This invitation has expired')
-    expect(screen.getByLabelText('Team name')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Waiting for an invitation' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('Team name')).not.toBeInTheDocument()
     expect(readInviteToken()).toBeNull()
   })
 
@@ -163,14 +178,15 @@ describe('the welcome page for a new person', () => {
       ),
     )
     renderApp('/welcome', signedIn())
-    expect(await screen.findByRole('heading', { name: 'Join a team' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Join your gym' })).toBeInTheDocument()
+    expect(screen.getByText('Invited you to join as a coach')).toBeInTheDocument()
     const user = userEvent.setup()
     await user.click(await screen.findByRole('button', { name: 'Join Iron Gym' }))
     expect(await screen.findByRole('heading', { name: 'Needs attention' })).toBeInTheDocument()
     expect(accepted).toEqual([{ invitationId: 'inv-1' }])
   })
 
-  it('shows why joining failed, and still lets the person start their own team', async () => {
+  it('shows why joining failed, and does not offer to start a team instead', async () => {
     mockAcceptance({ code: 'ALREADY_IN_TEAM', status: 409 })
     server.use(
       http.get(`${API}/v1/coach/invitations/mine`, () =>
@@ -179,13 +195,13 @@ describe('the welcome page for a new person', () => {
     )
     renderApp('/welcome', signedIn())
     await userEvent.setup().click(await screen.findByRole('button', { name: 'Join Iron Gym' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('You already belong to a team')
-    await waitFor(() => expect(screen.getByLabelText('Team name')).toBeInTheDocument())
+    expect(await screen.findByRole('alert')).toHaveTextContent('You already belong to a gym')
+    expect(screen.queryByLabelText('Team name')).not.toBeInTheDocument()
   })
 
-  it('names a team when there is no invitation', async () => {
+  it('waits for an invitation when there is none', async () => {
     mockAcceptance('ok')
     renderApp('/welcome', signedIn())
-    expect(await screen.findByRole('heading', { name: 'Name your team' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Waiting for an invitation' })).toBeInTheDocument()
   })
 })

@@ -38,7 +38,11 @@ try {
     const checksum = createHash('sha256').update(sql).digest('hex')
     const was = applied.get(file)
     if (was) {
-      if (was !== checksum) throw new Error(`${file} was changed after it was applied. Add a new migration instead.`)
+      // A file applied from a Windows checkout has CRLF line endings, so its stored checksum differs from the
+      // LF file in the repo although the SQL is the same (0021 and 0028 were). Only a real edit is refused.
+      const lf = sql.replace(/\r\n/g, '\n')
+      const sameText = [lf, lf.replace(/\n/g, '\r\n')].some((text) => createHash('sha256').update(text).digest('hex') === was)
+      if (!sameText) throw new Error(`${file} was changed after it was applied. Add a new migration instead.`)
       console.log(`applied  ${file}`)
       continue
     }

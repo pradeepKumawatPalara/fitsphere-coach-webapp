@@ -23,28 +23,16 @@ export const signUpSchema = z.object({
 export type SignUpValues = z.infer<typeof signUpSchema>
 
 // The create-account tab of the sign-in design. Only email, password and the two confirmations are
-// sent to the account service today (the backend is unchanged); the role, name and gym name are
-// checked here the way the design shows them and are not saved yet. There is no invite code: a coach
-// joins with the link in the invitation email, and the API checks the email matches the invitation.
-export const signUpFormSchema = z
-  .object({
-    role: z.enum(['head', 'coach']),
-    fullName: z.string().trim().min(1, 'Enter your name.').max(80, 'Use at most 80 characters.'),
-    email: emailSchema,
-    gymName: z.string().trim().max(80, 'Use at most 80 characters.'),
-    password: passwordSchema,
-    ageConfirmed: z.literal(true, { error: 'Confirm that you are 18 or older.' }),
-    termsAccepted: z.literal(true, { error: 'Accept the terms to continue.' }),
-  })
-  .superRefine((values, ctx) => {
-    if (values.role === 'head' && values.gymName.length === 0) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['gymName'],
-        message: 'Enter your gym or business name. Your coaches will see it.',
-      })
-    }
-  })
+// sent to the account service; the name is checked here as the design shows it. There is no role choice
+// and no gym name: the FitSphere admin sets up gyms and invites head coaches, and head coaches invite
+// coaches (CW-ADR-052). Each person joins with their invitation link; the API checks the email matches.
+export const signUpFormSchema = z.object({
+  fullName: z.string().trim().min(1, 'Enter your name.').max(80, 'Use at most 80 characters.'),
+  email: emailSchema,
+  password: passwordSchema,
+  ageConfirmed: z.literal(true, { error: 'Confirm that you are 18 or older.' }),
+  termsAccepted: z.literal(true, { error: 'Accept the terms to continue.' }),
+})
 export type SignUpFormValues = z.infer<typeof signUpFormSchema>
 
 export const loginSchema = z.object({

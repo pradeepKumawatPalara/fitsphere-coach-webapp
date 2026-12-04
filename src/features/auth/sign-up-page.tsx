@@ -6,7 +6,7 @@ import { useForm, useWatch } from 'react-hook-form'
 import { CheckField, PasswordField, TextField } from '@/components/form-field'
 import { LoadingState } from '@/components/page-states'
 import { Button } from '@/components/ui/button'
-import { INVITE_MESSAGES, readInviteToken, rememberInviteToken } from '@/features/invitations/pending-invite'
+import { INVITE_MESSAGES, readInviteToken, rememberInviteToken, roleText } from '@/features/invitations/pending-invite'
 import { useInvitationPreview } from '@/features/invitations/use-invitation-preview'
 import { ApiRequestError, type InvitationPreview } from '@/lib/api'
 import { cn } from '@/lib/utils'
@@ -16,15 +16,10 @@ import { AuthFlowError } from './auth-service'
 import { rememberAgeConfirmed } from './pending-signup'
 import { signUpFormSchema, type SignUpFormValues } from './schemas'
 
-const ROLES = [
-  { value: 'head', title: 'Head coach', text: 'Set up my gym and invite coaches' },
-  { value: 'coach', title: 'Coach', text: 'I have an invite from my gym' },
-] as const
-
 // Create account. Opened from an invitation link (CW-ADR-031) it is "Join {gym}": the email and the role
-// come from the invitation, so the person cannot pick another email or choose to be a head coach. The
-// API still refuses to let any other email accept the invitation. Without an invitation it is the normal
-// form with the Head coach / Coach choice.
+// come from the invitation, so the person cannot pick another email. The API still refuses to let any other
+// email accept the invitation. Without an invitation it is the plain form: nobody sets up a gym here any more,
+// the FitSphere admin does (CW-ADR-052), so it reminds the person to use the email they were invited with.
 export function SignUpPage({ invite }: { invite?: string | undefined }) {
   // The link in the address, or the one the person opened earlier in this tab (before choosing Create account).
   const token = invite ?? readInviteToken() ?? undefined
@@ -68,11 +63,9 @@ function SignUpForm({ invitation, token }: { invitation?: InvitationPreview; tok
     formState: { errors, isSubmitting },
   } = useForm<SignUpFormValues>({
     resolver: zodResolver(signUpFormSchema),
-    defaultValues: invitation
-      ? { role: 'coach', gymName: '', email: invitation.email, fullName: invitation.invitedName ?? '' }
-      : { role: 'head', gymName: '' },
+    defaultValues: invitation ? { email: invitation.email, fullName: invitation.invitedName ?? '' } : {},
   })
-  const role = useWatch({ control, name: 'role' })
+  const invitedBy = invitation?.role === 'head_coach' ? 'FitSphere' : 'your head coach'
   const password = useWatch({ control, name: 'password' }) ?? ''
   const rules = [
     { label: '10+ characters', ok: password.length >= 10 },
@@ -85,10 +78,8 @@ function SignUpForm({ invitation, token }: { invitation?: InvitationPreview; tok
     // From an invitation the email is the invited one, whatever the field holds.
     const email = (invitation?.email ?? values.email).toLowerCase()
     try {
-      // Only the email and password go to the account service. The role, name and gym name are not
-      // saved yet (the backend is unchanged): the team is still named on the next screen after the
-      // email is confirmed. A coach joins through the invitation; the API lets only the account with
-      // the invited email accept it.
+      // Only the email and password go to the account service. The person joins their gym through the
+      // invitation; the API lets only the account with the invited email accept it.
       await service.signUp(email, values.password)
     } catch (error) {
       setFailure(
@@ -110,8 +101,8 @@ function SignUpForm({ invitation, token }: { invitation?: InvitationPreview; tok
       title={invitation ? `Join ${invitation.gymName}` : 'Create your account'}
       subtitle={
         invitation
-          ? `You are joining ${invitation.gymName} as a coach. Create your account with the email your head coach invited.`
-          : "Pick how you're joining FitSphere Coach."
+          ? `You are joining ${invitation.gymName} as ${roleText(invitation.role)}. Create your account with the email ${invitedBy} invited.`
+          : 'FitSphere coaches join with an invitation.'
       }
       footer={
         <>
@@ -125,27 +116,10 @@ function SignUpForm({ invitation, token }: { invitation?: InvitationPreview; tok
       <form onSubmit={(e) => void handleSubmit(onSubmit)(e)} noValidate className="flex flex-col gap-[18px]">
         <FormError>{failure}</FormError>
         {invitation ? null : (
-          <fieldset className="grid grid-cols-2 gap-2.5 max-md:grid-cols-1">
-            <legend className="sr-only">I am</legend>
-            {ROLES.map((option) => (
-              <label
-                key={option.value}
-                className={cn(
-                  'flex cursor-pointer flex-col gap-[3px] rounded-2xl border-[1.5px] border-border bg-background px-3.5 py-3 has-[:checked]:border-primary has-[:checked]:bg-secondary has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50',
-                )}
-              >
-                <input type="radio" value={option.value} className="sr-only" {...register('role')} />
-                <b className="text-sm">{option.title}</b>
-                <span className="text-xs leading-4 font-semibold text-muted-foreground">{option.text}</span>
-              </label>
-            ))}
-          </fieldset>
-        )}
-        {!invitation && role === 'coach' ? (
           <p className="rounded-2xl bg-field px-3.5 py-3 text-xs leading-4 font-semibold text-muted-foreground">
-            Use the email address your head coach sent the invitation to, then open the link in that email to join the gym.
+            Use the email address your invitation was sent to, then open the invitation link to join your gym. Gyms are set up by FitSphere.
           </p>
-        ) : null}
+        )}
         <TextField
           variant="auth"
           label="Full name"
@@ -161,19 +135,9 @@ function SignUpForm({ invitation, token }: { invitation?: InvitationPreview; tok
           autoComplete="email"
           placeholder="you@yourgym.com"
           error={errors.email?.message}
-          {...(invitation ? { readOnly: true, hint: 'This is the email your head coach invited. It cannot be changed.' } : {})}
+          {...(invitation ? { readOnly: true, hint: `This is the email ${invitedBy} invited. It cannot be changed.` } : {})}
           {...register('email')}
         />
-        {!invitation && role === 'head' ? (
-          <TextField
-            variant="auth"
-            label="Gym or business name"
-            autoComplete="organization"
-            placeholder="e.g. Iron Gym"
-            error={errors.gymName?.message}
-            {...register('gymName')}
-          />
-        ) : null}
         <PasswordField
           variant="auth"
           label="Password"
@@ -217,9 +181,7 @@ function SignUpForm({ invitation, token }: { invitation?: InvitationPreview; tok
             ? 'Creating account…'
             : invitation
               ? `Join ${invitation.gymName}`
-              : role === 'head'
-                ? 'Create account and set up gym'
-                : 'Join my gym'}
+              : 'Create account'}
         </Button>
       </form>
     </AuthLayout>

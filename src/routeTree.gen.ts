@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AdminRouteImport } from './routes/_admin'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as AcceptInviteRouteImport } from './routes/accept-invite'
 import { Route as CheckEmailRouteImport } from './routes/check-email'
@@ -20,6 +21,7 @@ import { Route as SetupRouteImport } from './routes/setup'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as VerifiedRouteImport } from './routes/verified'
 import { Route as WelcomeRouteImport } from './routes/welcome'
+import { Route as AdminGymsRouteImport } from './routes/_admin/gyms'
 import { Route as AppCoachesRouteImport } from './routes/_app/coaches'
 import { Route as AppDashboardRouteImport } from './routes/_app/dashboard'
 import { Route as AppDevWorkoutRouteImport } from './routes/_app/dev-workout'
@@ -41,6 +43,10 @@ import { Route as AppClientsClientIdProfileRouteImport } from './routes/_app/cli
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminRoute = AdminRouteImport.update({
+  id: '/_admin',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppRoute = AppRouteImport.update({
@@ -91,6 +97,11 @@ const WelcomeRoute = WelcomeRouteImport.update({
   id: '/welcome',
   path: '/welcome',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AdminGymsRoute = AdminGymsRouteImport.update({
+  id: '/gyms',
+  path: '/gyms',
+  getParentRoute: () => AdminRoute,
 } as any)
 const AppCoachesRoute = AppCoachesRouteImport.update({
   id: '/coaches',
@@ -191,6 +202,7 @@ export interface FileRoutesByFullPath {
   '/signup': typeof SignupRoute
   '/verified': typeof VerifiedRoute
   '/welcome': typeof WelcomeRoute
+  '/gyms': typeof AdminGymsRoute
   '/coaches': typeof AppCoachesRoute
   '/dashboard': typeof AppDashboardRoute
   '/dev-workout': typeof AppDevWorkoutRoute
@@ -220,6 +232,7 @@ export interface FileRoutesByTo {
   '/signup': typeof SignupRoute
   '/verified': typeof VerifiedRoute
   '/welcome': typeof WelcomeRoute
+  '/gyms': typeof AdminGymsRoute
   '/coaches': typeof AppCoachesRoute
   '/dashboard': typeof AppDashboardRoute
   '/dev-workout': typeof AppDevWorkoutRoute
@@ -240,6 +253,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/_admin': typeof AdminRouteWithChildren
   '/_app': typeof AppRouteWithChildren
   '/accept-invite': typeof AcceptInviteRoute
   '/check-email': typeof CheckEmailRoute
@@ -250,6 +264,7 @@ export interface FileRoutesById {
   '/signup': typeof SignupRoute
   '/verified': typeof VerifiedRoute
   '/welcome': typeof WelcomeRoute
+  '/_admin/gyms': typeof AdminGymsRoute
   '/_app/coaches': typeof AppCoachesRoute
   '/_app/dashboard': typeof AppDashboardRoute
   '/_app/dev-workout': typeof AppDevWorkoutRoute
@@ -281,6 +296,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/verified'
     | '/welcome'
+    | '/gyms'
     | '/coaches'
     | '/dashboard'
     | '/dev-workout'
@@ -310,6 +326,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/verified'
     | '/welcome'
+    | '/gyms'
     | '/coaches'
     | '/dashboard'
     | '/dev-workout'
@@ -329,6 +346,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/_admin'
     | '/_app'
     | '/accept-invite'
     | '/check-email'
@@ -339,6 +357,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/verified'
     | '/welcome'
+    | '/_admin/gyms'
     | '/_app/coaches'
     | '/_app/dashboard'
     | '/_app/dev-workout'
@@ -360,6 +379,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AdminRoute: typeof AdminRouteWithChildren
   AppRoute: typeof AppRouteWithChildren
   AcceptInviteRoute: typeof AcceptInviteRoute
   CheckEmailRoute: typeof CheckEmailRoute
@@ -380,6 +400,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_admin': {
+      id: '/_admin'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof AdminRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app': {
@@ -451,6 +478,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/welcome'
       preLoaderRoute: typeof WelcomeRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_admin/gyms': {
+      id: '/_admin/gyms'
+      path: '/gyms'
+      fullPath: '/gyms'
+      preLoaderRoute: typeof AdminGymsRouteImport
+      parentRoute: typeof AdminRoute
     }
     '/_app/coaches': {
       id: '/_app/coaches'
@@ -574,6 +608,16 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface AdminRouteChildren {
+  AdminGymsRoute: typeof AdminGymsRoute
+}
+
+const AdminRouteChildren: AdminRouteChildren = {
+  AdminGymsRoute: AdminGymsRoute,
+}
+
+const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
+
 interface AppClientsClientIdRouteChildren {
   AppClientsClientIdTabRoute: typeof AppClientsClientIdTabRoute
   AppClientsClientIdCalendarRoute: typeof AppClientsClientIdCalendarRoute
@@ -625,6 +669,7 @@ const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AdminRoute: AdminRouteWithChildren,
   AppRoute: AppRouteWithChildren,
   AcceptInviteRoute: AcceptInviteRoute,
   CheckEmailRoute: CheckEmailRoute,

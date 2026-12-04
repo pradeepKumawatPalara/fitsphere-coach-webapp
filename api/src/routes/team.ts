@@ -1,14 +1,10 @@
-import { randomUUID } from 'node:crypto'
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
-import { findMemberships } from '../accounts.ts'
 import type { Deps } from '../app.ts'
 import { ApiError } from '../errors.ts'
 
-const createTeamSchema = z.strictObject({ name: z.string().trim().min(1).max(80) })
-
-// The alert rules every new team starts with (thresholds from the design; the team edits them).
-const DEFAULT_ALERTS: Array<[rule: string, threshold: number | null]> = [
+// The alert rules every new gym starts with (thresholds from the design; the team edits them).
+export const DEFAULT_ALERTS: Array<[rule: string, threshold: number | null]> = [
   ['missed_workouts_in_row', 2],
   ['no_food_logged', 2],
   ['training_under_50', 50],
@@ -22,38 +18,11 @@ const DEFAULT_ALERTS: Array<[rule: string, threshold: number | null]> = [
 ]
 
 export function registerTeamRoutes(app: FastifyInstance, deps: Deps) {
-  // "Name your team": the signed-in person becomes the head coach of a new gym (D03.3).
-  app.post(
-    '/v1/coach/team',
-    { config: { access: 'account', rateLimit: { max: 10, timeWindow: '1 minute' } } },
-    async (request, reply) => {
-      const account = request.account
-      if (!account) throw new Error('account missing')
-      const parsed = createTeamSchema.safeParse(request.body)
-      if (!parsed.success) throw new ApiError('VALIDATION_FAILED')
-
-      const existing = await findMemberships(deps.db, account.id)
-      if (existing.length > 0) throw new ApiError('ALREADY_IN_TEAM')
-
-      // The new gym's id is chosen here and set as the gym for the transaction, so row level
-      // security lets the API create exactly this gym and its first rows, and no other.
-      const gymId = randomUUID()
-      await deps.db.run(async (q) => {
-        await q.query('insert into coach.gyms (id, name) values ($1, $2)', [gymId, parsed.data.name])
-        await q.query('insert into coach.gym_settings (gym_id) values ($1)', [gymId])
-        await q.query("insert into coach.gym_members (gym_id, user_id, role) values ($1, $2, 'head_coach')", [gymId, account.id])
-        for (const [rule, threshold] of DEFAULT_ALERTS) {
-          await q.query('insert into coach.alert_settings (gym_id, rule, threshold) values ($1, $2, $3)', [gymId, rule, threshold])
-        }
-        await q.query(
-          "insert into coach.audit_log (gym_id, actor_user_id, action, entity, entity_id) values ($1, $2, 'team.create', 'gym', $3)",
-          [gymId, account.id, gymId],
-        )
-      }, gymId)
-
-      return reply.status(201).send({ team: { id: gymId, name: parsed.data.name, role: 'head_coach' } })
-    },
-  )
+  // "Name your team" is gone (CW-ADR-052): the FitSphere admin onboards every gym and invites its head
+  // coach (routes/admin-gyms.ts). The route stays so an old open tab gets a clear answer, not a 404.
+  app.post('/v1/coach/team', { config: { access: 'account', rateLimit: { max: 10, timeWindow: '1 minute' } } }, () => {
+    throw new ApiError('TEAM_CREATION_DISABLED')
+  })
 
   app.get('/v1/coach/team', { config: { access: 'member' } }, (request) => {
     const membership = request.membership

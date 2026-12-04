@@ -67,6 +67,6 @@ export async function openAs(page: Page, options: FakeOptions = {}): Promise<Fak
   const api = new FakeApi(options)
   await api.attach(page)
   await stubSupabase(page)
-  await signInAs(page, options.role === 'coach' ? 'coach@example.test' : 'head@example.test')
+  await signInAs(page, options.admin ? 'admin@fitsphere.test' : options.role === 'coach' ? 'coach@example.test' : 'head@example.test')
   return api
 }

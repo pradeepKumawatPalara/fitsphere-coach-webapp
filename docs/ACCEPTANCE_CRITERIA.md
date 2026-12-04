@@ -95,6 +95,42 @@
 
 ---
 
+## F-12 Admin gym onboarding (CW-D-52)
+
+*Depends on CW-ADR-052 (Proposed). "Admin" here means the FitSphere platform admin (Appbay Technology), not a gym owner.*
+
+| ID | Criterion |
+|---|---|
+| AC-ADM-01 | **Given** the admin fills the required gym details and a head coach, **when** they choose **Save and invite**, **then** one gym is created with status "Invite pending", one head coach invitation exists, and a link to copy is shown (no email is sent). |
+| AC-ADM-02 | **Given** the admin fills the gym details only, **when** they choose **Save gym only**, **then** the gym is created with status "No head coach" and no invitation. |
+| AC-ADM-03 | **Given** a required field is missing (name, phone, area, city, PIN code, state) or a value is malformed (phone, 6-digit PIN, 15-character GSTIN, email), **when** the admin saves, **then** the field says what is wrong and nothing is saved; the API refuses the same input with `VALIDATION_FAILED`. |
+| AC-ADM-04 | **Given** the same onboarding request is sent twice (double click, retry), **when** the API receives the second, **then** still only one gym exists; a gym name already used elsewhere shows a warning but can be saved. |
+| AC-ADM-05 | **Given** a gym already has a pending head coach invitation, **when** the admin invites another head coach, **then** it is refused (`HEAD_COACH_ALREADY_INVITED`) until the first is cancelled or accepted. |
+| AC-ADM-06 | **Given** an email belongs to a member of any gym, or has a live head coach invitation for another gym, **when** the admin or a head coach invites it, **then** it is refused (`MEMBER_OF_ANOTHER_GYM`): one person belongs to one gym. |
+| AC-ADM-07 | **Given** an email belongs to a FitSphere admin, **when** anyone invites it, **then** it is refused (`INVITEE_IS_ADMIN`). |
+| AC-ADM-08 | **Given** a coach was removed from a gym, **when** another gym invites them, **then** the invitation is allowed and they can join the new gym. |
+| AC-ADM-09 | **Given** an invited head coach, **when** they accept with the invited email, **then** they join that gym as head coach, the gym becomes Active, and the toast says "as head coach". |
+| AC-ADM-10 | **Given** any gym, with or without a head coach, **when** the admin invites a coach, **then** the invitation is created for that gym with the coach role and a link to copy. |
+| AC-ADM-11 | **Given** an invitation link, **when** a different account opens it, **then** it gets the same answer as an invalid link and joins nothing. |
+| AC-ADM-12 | **Given** an expired invitation, **when** the admin looks at the gym, or the invitee opens the link, **then** it shows as expired and is refused; **Resend** makes a new link and the old one stops working. |
+| AC-ADM-13 | **Given** a pending invitation, **when** the admin cancels it, **then** the link stops working; a gym whose only head coach invite was cancelled shows "No head coach". |
+| AC-ADM-14 | **Given** a gym with a head coach and a coach, **when** the admin promotes the coach, **then** the coach becomes head coach; the old head coach becomes a coach and keeps their clients. |
+| AC-ADM-15 | **Given** a gym with a head coach, **when** the admin invites a replacement head coach, **then** the current head coach stays until the invitation is accepted, then becomes a coach and keeps their clients; the list shows "Replacement invited" meanwhile. |
+| AC-ADM-16 | **Given** a head coach, **when** they hand over the head coach role to one of their coaches themselves, **then** it works without the admin, as before. |
+| AC-ADM-17 | **Given** a signed-out caller, a person with no gym, a coach or a head coach, **when** they call any `/v1/coach/admin/*` route, **then** they get 401 or 403 and no data. |
+| AC-ADM-18 | **Given** the FitSphere admin, **when** they sign in or open any coach page, **then** they land on **Gyms**; the menu shows only Gyms and a profile menu (name, theme, log out); every gym route of the API answers 403. |
+| AC-ADM-19 | **Given** the admin views a gym, **when** the summary opens, **then** it shows coaches and client **counts** only, never client names or plans. |
+| AC-ADM-20 | **Given** an admin row added or revoked by an operator, **when** the person makes their next request, **then** admin access starts or stops then; more than one admin may exist; the admin email is never stored in the repo. |
+| AC-ADM-21 | **Given** a coach with active clients, or the head coach, **when** the admin tries to remove them, **then** it is refused (`COACH_HAS_CLIENTS`, `CANNOT_DEACTIVATE_HEAD`); a coach with 0 active clients can be removed. |
+| AC-ADM-22 | **Given** any admin change (onboard, edit, invite, resend, cancel, promote, remove), **when** it succeeds, **then** the gym's audit log records who, what and when, with field names only and no personal data. |
+| AC-ADM-23 | **Given** a new visitor, **when** they sign up or reach the welcome page without an invitation, **then** there is no role choice, no gym name and no way to create a team; they see "Waiting for an invitation"; `POST /v1/coach/team` answers `TEAM_CREATION_DISABLED`. |
+| AC-ADM-24 | **Given** the Gyms page, **when** the admin searches, filters by status or onboarded date, sorts, or shows more, **then** the tiles count every gym, the table shows the matching gyms 25 at a time, gyms made before this change are listed, and clicking a gym opens the split summary (filters hidden, Back to full gym list returns). |
+| AC-ADM-25 | **Given** the Gyms page and its dialogs, **when** they are used with the keyboard and checked with axe at 768 to 1440 px, **then** every action is reachable, labelled and has no WCAG 2.2 AA violation; the layout stays the same at every width. |
+
+**Tests:** `api/test/admin-gyms.test.ts`, `api/test/api.test.ts`, `api/test/invitations.test.ts`, `src/features/gyms/gyms-page.test.tsx`, `src/features/auth/auth-pages.test.tsx`, `src/features/invitations/accept-invite.test.tsx`, `e2e/admin-gyms.spec.ts`. Manual: `docs/MANUAL_TESTS_ADMIN.md`.
+
+---
+
 ## Still to write (each before its feature starts)
 
 F-05 Dashboard "Needs attention" (tag list and rules: open question 4) · F-06 Client profile, summary, autonomy toggle and audit trail (open question 8) · F-07 Client calendar and Lifestyle view (open questions 1, 6) · F-08 Workout builder and supersets (open question 5) · F-09 Programs and bulk assign · F-10 Coaches · F-11 Notifications.

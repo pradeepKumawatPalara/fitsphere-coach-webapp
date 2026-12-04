@@ -31,3 +31,16 @@ export const coachTest = base.extend<{ api: FakeApi }>({
     { auto: true },
   ],
 })
+
+/** The FitSphere admin (CW-ADR-052), with the stand-in API. */
+export const adminTest = base.extend<{ api: FakeApi }>({
+  // auto: the sign-in and the stand-in API are set up for every test, whether or not it names `api`
+  api: [
+    async ({ page }, provide) => {
+      const api = await openAs(page, { admin: true })
+      await provide(api)
+      expect(api.unhandled, 'calls the stand-in API had no answer for').toEqual([])
+    },
+    { auto: true },
+  ],
+})

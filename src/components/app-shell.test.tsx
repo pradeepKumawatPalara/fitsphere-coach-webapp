@@ -16,10 +16,10 @@ describe('guards', () => {
     expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument()
   })
 
-  it('sends a signed-in person with no team to name one', async () => {
+  it('sends a signed-in person with no team to wait for an invitation', async () => {
     mockMe(noTeam)
     renderApp('/dashboard', signedIn())
-    expect(await screen.findByRole('heading', { name: 'Name your team' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Waiting for an invitation' })).toBeInTheDocument()
   })
 
   it('sends a signed-in person with no account to account setup', async () => {

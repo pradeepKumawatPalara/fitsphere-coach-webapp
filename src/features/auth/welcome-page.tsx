@@ -1,25 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
-import { zodResolver } from '@hookform/resolvers/zod'
-import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 
-import { TextField } from '@/components/form-field'
 import { Button } from '@/components/ui/button'
 import { useAcceptInvitation, useMyInvitations } from '@/features/app/queries'
-import { INVITE_MESSAGES, forgetInviteToken, readInviteToken } from '@/features/invitations/pending-invite'
+import { INVITE_MESSAGES, forgetInviteToken, joinedText, readInviteToken, roleText } from '@/features/invitations/pending-invite'
 import { ApiRequestError } from '@/lib/api'
 import { AuthLayout, FormError } from './auth-layout'
-import { meQueryKey, useApi } from './auth-context'
-import { teamSchema, type TeamValues } from './schemas'
+import { useAuth } from './auth-context'
 
-// A new person either joins a team they were invited to, or names their own team and becomes its
-// head coach.
+// A new person joins the gym they were invited to. Nobody creates a gym here any more: the FitSphere admin
+// onboards each gym and invites its head coach, and head coaches invite their coaches (CW-ADR-052).
 export function WelcomePage() {
-  const api = useApi()
-  const queryClient = useQueryClient()
   const navigate = useNavigate()
+  const { signOut } = useAuth()
   const accept = useAcceptInvitation()
   const mine = useMyInvitations()
   const [failure, setFailure] = useState<string | null>(null)
@@ -27,14 +21,9 @@ export function WelcomePage() {
   const [joining, setJoining] = useState(() => readInviteToken() !== null)
   // The remembered link works once; React runs effects twice in development.
   const started = useRef(false)
-  const {
-    register,
-    handleSubmit,
-    formState: { errors, isSubmitting },
-  } = useForm<TeamValues>({ resolver: zodResolver(teamSchema) })
 
-  async function joined(name: string) {
-    toast.success(`You joined ${name}`)
+  async function joined(team: { name: string; role: string }) {
+    toast.success(joinedText(team))
     await navigate({ to: '/dashboard' })
   }
 
@@ -47,7 +36,7 @@ export function WelcomePage() {
       try {
         const result = await accept.mutateAsync({ token })
         forgetInviteToken()
-        toast.success(`You joined ${result.team.name}`)
+        toast.success(joinedText(result.team))
         await navigate({ to: '/dashboard' })
       } catch (error) {
         forgetInviteToken()
@@ -58,37 +47,27 @@ export function WelcomePage() {
   }, [accept, navigate])
 
   async function acceptInApp(id: string) {
+    setFailure(null)
     try {
       const result = await accept.mutateAsync({ invitationId: id })
-      await joined(result.team.name)
+      await joined(result.team)
     } catch (error) {
       setFailure(
         error instanceof ApiRequestError
-          ? (INVITE_MESSAGES[error.code] ?? 'We could not join that team. Try again.')
-          : 'We could not join that team. Try again.',
+          ? (INVITE_MESSAGES[error.code] ?? 'We could not join that gym. Try again.')
+          : 'We could not join that gym. Try again.',
       )
     }
   }
 
-  async function onSubmit(values: TeamValues) {
-    setFailure(null)
-    try {
-      await api.post('/v1/coach/team', { name: values.name })
-    } catch (error) {
-      setFailure(
-        error instanceof ApiRequestError && error.code === 'ALREADY_IN_TEAM'
-          ? 'You already belong to a team.'
-          : 'We could not create your team. Try again.',
-      )
-      return
-    }
-    await queryClient.invalidateQueries({ queryKey: meQueryKey })
-    await navigate({ to: '/dashboard' })
+  async function logOut() {
+    await signOut()
+    await navigate({ to: '/login' })
   }
 
   if (joining) {
     return (
-      <AuthLayout title="Joining your team" subtitle="One moment while we add you.">
+      <AuthLayout title="Joining your gym" subtitle="One moment while we add you.">
         <p role="status" className="text-sm text-muted-foreground">
           Opening your invitation…
         </p>
@@ -98,50 +77,55 @@ export function WelcomePage() {
 
   const invitations = mine.data?.invitations ?? []
 
+  if (mine.isPending) {
+    return (
+      <AuthLayout title="Welcome to FitSphere" subtitle="Looking for your invitations…">
+        <p role="status" className="text-sm text-muted-foreground">
+          Loading…
+        </p>
+      </AuthLayout>
+    )
+  }
+
+  if (invitations.length === 0) {
+    return (
+      <AuthLayout title="Waiting for an invitation" subtitle="Your account is ready, but you are not in a gym yet.">
+        <div className="space-y-4">
+          <FormError>{inviteNotice}</FormError>
+          {mine.isError ? <FormError>We could not check your invitations. Refresh the page to try again.</FormError> : null}
+          <p className="text-sm text-muted-foreground">
+            Head coaches get an invitation link from FitSphere when their gym is set up. Coaches get one from their head coach. Open the link
+            you were sent, or ask for a new one, and sign in with the email address it was sent to.
+          </p>
+          <Button variant="outline" className="w-full" onClick={() => void logOut()}>
+            Log out
+          </Button>
+        </div>
+      </AuthLayout>
+    )
+  }
+
   return (
-    <AuthLayout
-      title={invitations.length > 0 ? 'Join a team' : 'Name your team'}
-      subtitle={
-        invitations.length > 0
-          ? 'You have been invited. Join the team, or start your own below.'
-          : 'This is your gym or coaching business. You will be its head coach, and you can add coaches later.'
-      }
-    >
+    <AuthLayout title="Join your gym" subtitle="You have been invited. Join to get started.">
       <div className="space-y-5">
         <FormError>{inviteNotice}</FormError>
-        {invitations.length > 0 ? (
-          <ul className="space-y-2" aria-label="Your invitations">
-            {invitations.map((invitation) => (
-              <li key={invitation.id} className="flex items-center gap-3 rounded-xl bg-muted p-3">
-                <div className="flex-1">
-                  <p className="text-sm font-bold">{invitation.teamName}</p>
-                  <p className="text-xs text-muted-foreground">Invited you to coach</p>
-                </div>
-                <Button
-                  size="sm"
-                  onClick={() => void acceptInApp(invitation.id)}
-                  aria-label={`Join ${invitation.teamName}`}
-                >
-                  Join
-                </Button>
-              </li>
-            ))}
-          </ul>
-        ) : null}
-        <form onSubmit={(e) => void handleSubmit(onSubmit)(e)} noValidate className="space-y-4">
-          <FormError>{failure}</FormError>
-          {invitations.length > 0 ? <p className="text-sm font-bold">Or start your own team</p> : null}
-          <TextField
-            label="Team name"
-            autoComplete="organization"
-            placeholder="Iron Gym"
-            error={errors.name?.message}
-            {...register('name')}
-          />
-          <Button type="submit" className="w-full" disabled={isSubmitting}>
-            {isSubmitting ? 'Creating…' : 'Create team'}
-          </Button>
-        </form>
+        <FormError>{failure}</FormError>
+        <ul className="space-y-2" aria-label="Your invitations">
+          {invitations.map((invitation) => (
+            <li key={invitation.id} className="flex items-center gap-3 rounded-xl bg-muted p-3">
+              <div className="flex-1">
+                <p className="text-sm font-bold">{invitation.teamName}</p>
+                <p className="text-xs text-muted-foreground">Invited you to join as {roleText(invitation.role)}</p>
+              </div>
+              <Button size="sm" disabled={accept.isPending} onClick={() => void acceptInApp(invitation.id)} aria-label={`Join ${invitation.teamName}`}>
+                Join
+              </Button>
+            </li>
+          ))}
+        </ul>
+        <Button variant="ghost" className="w-full" onClick={() => void logOut()}>
+          Log out
+        </Button>
       </div>
     </AuthLayout>
   )

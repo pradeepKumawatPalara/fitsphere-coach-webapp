@@ -63,6 +63,7 @@ Related docs: `CLAUDE.md` (rules for Claude Code), `docs/FITSPHERE_COACH_WEBAPP.
 | [CW-D-49](adr/CW-ADR-049-notifications-on-client-activity.md) | Notifications (D07.3): database triggers write the bell's rows when a client finishes a workout or logs a meal; the assigned coach only; missed workout not yet | 🟡 Proposed | Dec 2026 |
 | [CW-D-50](adr/CW-ADR-050-one-coach-per-client.md) | One client has one coach (one active coach per client per gym); the head coach sees all clients but is not a second coach. Already enforced by the database; no co-coaching | 🟡 Proposed | Dec 2026 |
 | [CW-D-51](adr/CW-ADR-051-client-workout-progress-read.md) | A client's coach-workout progress is read from the client app's `app.coach_workout_progress` through a read-only `coach_read` view (migration 0029); a finished workout shows Done by the client app's rule; the results endpoint returns marks and comments; exercise ids stay the same when a coach re-publishes | 🟡 Proposed | Dec 2026 |
+| [CW-D-52](adr/CW-ADR-052-admin-gym-onboarding.md) | The FitSphere admin (Appbay Technology) onboards every gym and invites its head coach; a head coach comes only from an admin invitation; one gym per person; self-serve gym creation removed; the admin sees every gym with counts only (Gyms page, migration 0031) | 🟡 Proposed | Dec 2026 |
 
 ---
 
@@ -719,6 +720,20 @@ Google Cloud budget alerts are set up from day one.
 **Rejected:** copying completions into `app.workouts` with a `plan_activity_id`; matching by day only.
 
 **To confirm:** the owner's name and approval date; photos in the drawer; whether the stored status should follow progress for the dashboard and notifications.
+
+---
+## CW-D-52 · The FitSphere admin onboards gyms; head coaches come only from an admin invitation
+**Status:** 🟡 Proposed (see [CW-ADR-052](adr/CW-ADR-052-admin-gym-onboarding.md))
+
+**Context:** anyone could sign up, name a team and become its head coach. The business wants FitSphere (Appbay Technology) to decide which gyms exist and who runs each one. Wireframes (board "06 · Admin · Gyms") approved on 4 Dec 2026.
+
+**Proposal:** a platform admin table (`coach.platform_admins`, added by an operator with SQL) and an `admin` access level; admin-only routes under `/v1/coach/admin/gyms` (list with counts, filters and paging; gym summary; onboard with a request key; edit details; invite, resend, cancel; promote; remove a coach with no active clients); the admin is refused on every gym route. One pending head coach invitation per gym; one gym per person; accepting a head coach invitation demotes the current head coach, who keeps their clients. `POST /v1/coach/team` answers `TEAM_CREATION_DISABLED`; sign-up loses the role cards and gym name; `/welcome` only joins. Invitations are links to copy (no email, rule 10). Every admin action is audited without personal data.
+
+**Rejected:** the admin as a member of every gym; the admin reading Supabase directly; keeping self-serve gym creation.
+
+**Conflicts to approve:** "Admin" in CLAUDE.md and CW-D-20 means the gym owner; here it means the FitSphere admin and the gym owner is the head coach (proposed CLAUDE.md wording in the ADR). New API types are hand-written in `src/lib/api.ts`, like the existing ones, not generated.
+
+**To confirm:** the owner's name and approval date; admin second factor (CW-D-22); deleting or archiving a gym (not in scope).
 
 ---
 ## How to add a decision

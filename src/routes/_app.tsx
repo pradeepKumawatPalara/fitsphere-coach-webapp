@@ -10,6 +10,8 @@ export const Route = createFileRoute('/_app')({
   beforeLoad: async ({ context }) => {
     await requireSession(context)
     const me = await loadMe(context)
+    // The FitSphere admin has no team: their pages are under /gyms (CW-ADR-052).
+    if (me.admin) throw redirect({ to: '/gyms' })
     if (!me.team) throw redirect({ to: '/welcome' })
     return { me, team: me.team }
   },

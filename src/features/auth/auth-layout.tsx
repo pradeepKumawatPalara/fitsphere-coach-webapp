@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils'
 // email) uses this frame so they all look the same.
 
 const POINTS = [
-  'Head coaches set up the gym and invite their coaches.',
+  'FitSphere sets up your gym; head coaches invite their coaches.',
   'Coaches join with the invite and see only their own clients.',
   'You pay per client, not per coach.',
 ]

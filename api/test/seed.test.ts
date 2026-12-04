@@ -156,7 +156,9 @@ describe('removing the dummy data', () => {
     expect(await count("select count(*)::int n from coach.programs where id::text like '5eed0000-%'")).toBe(0)
     expect(await count('select count(*)::int n from coach.gym_clients where gym_id = $1', [head.gymId])).toBe(0)
     expect(await count('select count(*)::int n from coach.client_tags where gym_id = $1', [head.gymId])).toBe(0)
-    expect(await count('select count(*)::int n from coach.invitations where gym_id = $1', [head.gymId])).toBe(0)
+    // Only the head coach's own invitation from onboarding stays (CW-ADR-052): it is real, not dummy data.
+    expect(await count("select count(*)::int n from coach.invitations where gym_id = $1 and not (role = 'head_coach' and status = 'accepted')", [head.gymId])).toBe(0)
+    expect(await count("select count(*)::int n from coach.invitations where gym_id = $1 and role = 'head_coach' and status = 'accepted'", [head.gymId])).toBe(1)
     expect(await count("select count(*)::int n from app.workouts w join app.users u on u.id = w.user_id where u.email like '%@seed.fitsphere.test'")).toBe(0)
     // the real head coach and their team are untouched
     expect(await count('select count(*)::int n from coach.gym_members where gym_id = $1', [head.gymId])).toBe(1)

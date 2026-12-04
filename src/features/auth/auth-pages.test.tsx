@@ -18,10 +18,9 @@ describe('sign up', () => {
     const user = userEvent.setup()
     await user.type(await screen.findByLabelText('Work email'), 'coach@example.com')
     await user.type(screen.getByLabelText('Full name'), 'Rahul Mehra')
-    await user.type(screen.getByLabelText('Gym or business name'), 'Iron Gym')
     await user.type(screen.getByLabelText('Password'), 'longenough1')
     await user.click(screen.getByLabelText(/terms of use/i))
-    await user.click(screen.getByRole('button', { name: 'Create account and set up gym' }))
+    await user.click(screen.getByRole('button', { name: 'Create account' }))
     expect(await screen.findByText('Confirm that you are 18 or older.')).toBeInTheDocument()
     expect(auth.signUp).not.toHaveBeenCalled()
   })
@@ -32,11 +31,10 @@ describe('sign up', () => {
     const user = userEvent.setup()
     await user.type(await screen.findByLabelText('Work email'), 'coach@example.com')
     await user.type(screen.getByLabelText('Full name'), 'Rahul Mehra')
-    await user.type(screen.getByLabelText('Gym or business name'), 'Iron Gym')
     await user.type(screen.getByLabelText('Password'), 'short1')
     await user.click(screen.getByLabelText(/18 years old/i))
     await user.click(screen.getByLabelText(/terms of use/i))
-    await user.click(screen.getByRole('button', { name: 'Create account and set up gym' }))
+    await user.click(screen.getByRole('button', { name: 'Create account' }))
     expect(await screen.findByText('Use at least 10 characters.')).toBeInTheDocument()
     expect(auth.signUp).not.toHaveBeenCalled()
   })
@@ -47,11 +45,10 @@ describe('sign up', () => {
     const user = userEvent.setup()
     await user.type(await screen.findByLabelText('Work email'), 'Coach@Example.com')
     await user.type(screen.getByLabelText('Full name'), 'Rahul Mehra')
-    await user.type(screen.getByLabelText('Gym or business name'), 'Iron Gym')
     await user.type(screen.getByLabelText('Password'), 'longenough1')
     await user.click(screen.getByLabelText(/18 years old/i))
     await user.click(screen.getByLabelText(/terms of use/i))
-    await user.click(screen.getByRole('button', { name: 'Create account and set up gym' }))
+    await user.click(screen.getByRole('button', { name: 'Create account' }))
     expect(await heading('Check your email')).toBeInTheDocument()
     expect(auth.signUp).toHaveBeenCalledWith('coach@example.com', 'longenough1')
   })
@@ -90,35 +87,34 @@ describe('sign-in screen (design 00)', () => {
     expect(screen.getByRole('checkbox', { name: /Keep me signed in/ })).toBeDisabled()
   })
 
-  it('asks for a gym name as head coach, and as coach has no invite code but a note about the invitation link', async () => {
+  it('has no role choice and no gym name: it says to use the email the invitation was sent to (CW-ADR-052)', async () => {
     const auth = createFakeAuth()
     renderApp('/signup', auth)
     const user = userEvent.setup()
-    expect(await screen.findByLabelText('Gym or business name')).toBeInTheDocument()
-    await user.click(screen.getByRole('radio', { name: /^Coach/ }))
+    expect(await screen.findByLabelText('Full name')).toBeInTheDocument()
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument()
     expect(screen.queryByLabelText('Invite code')).not.toBeInTheDocument()
     expect(screen.queryByLabelText('Gym or business name')).not.toBeInTheDocument()
-    expect(screen.getByText(/Use the email address your head coach sent the invitation to/)).toBeInTheDocument()
+    expect(screen.getByText(/Use the email address your invitation was sent to/)).toBeInTheDocument()
     await user.type(screen.getByLabelText('Full name'), 'Rahul Mehra')
     await user.type(screen.getByLabelText('Work email'), 'coach@example.com')
     await user.type(screen.getByLabelText('Password'), 'longenough1')
     await user.click(screen.getByLabelText(/18 years old/i))
     await user.click(screen.getByLabelText(/terms of use/i))
-    await user.click(screen.getByRole('button', { name: 'Join my gym' }))
+    await user.click(screen.getByRole('button', { name: 'Create account' }))
     await waitFor(() => expect(auth.signUp).toHaveBeenCalledWith('coach@example.com', 'longenough1'))
   })
 
-  it('requires the gym name as head coach', async () => {
+  it("requires the person's name", async () => {
     const auth = createFakeAuth()
     renderApp('/signup', auth)
     const user = userEvent.setup()
-    await user.type(await screen.findByLabelText('Full name'), 'Rahul Mehra')
-    await user.type(screen.getByLabelText('Work email'), 'coach@example.com')
+    await user.type(await screen.findByLabelText('Work email'), 'coach@example.com')
     await user.type(screen.getByLabelText('Password'), 'longenough1')
     await user.click(screen.getByLabelText(/18 years old/i))
     await user.click(screen.getByLabelText(/terms of use/i))
-    await user.click(screen.getByRole('button', { name: 'Create account and set up gym' }))
-    expect(await screen.findByText(/Enter your gym or business name/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Create account' }))
+    expect(await screen.findByText('Enter your name.')).toBeInTheDocument()
     expect(auth.signUp).not.toHaveBeenCalled()
   })
 
@@ -155,7 +151,7 @@ describe('check your email', () => {
 })
 
 describe('confirmation link', () => {
-  it("creates the account with the person's own token, then asks them to name their team", async () => {
+  it("creates the account with the person's own token, then waits for an invitation", async () => {
     rememberAgeConfirmed()
     let seen: { authorization: string | null; body: unknown } | null = null
     server.use(
@@ -167,7 +163,7 @@ describe('confirmation link', () => {
     mockMe(noTeam)
     const auth = createFakeAuth()
     renderApp('/verified?code=one-time-code', auth)
-    expect(await heading('Name your team')).toBeInTheDocument()
+    expect(await heading('Waiting for an invitation')).toBeInTheDocument()
     expect(auth.completeLink).toHaveBeenCalledTimes(1)
     expect(auth.completeLink).toHaveBeenCalledWith('one-time-code')
     expect(seen).toEqual({
@@ -349,45 +345,44 @@ describe('forgot and reset password', () => {
   })
 })
 
-describe('name your team', () => {
-  it('creates the team and opens the dashboard as head coach', async () => {
-    let created = false
-    // the menu summary and settings the dashboard loads (a new team has no clients yet)
-    mockMe(noTeam)
-    server.use(
-      http.get(`${API}/v1/coach/me`, () => HttpResponse.json(created ? headCoach : noTeam)),
-      http.post(`${API}/v1/coach/team`, async ({ request }) => {
-        expect(await request.json()).toEqual({ name: 'Iron Gym' })
-        created = true
-        return HttpResponse.json(
-          { team: { id: 'g1', name: 'Iron Gym', role: 'head_coach' } },
-          { status: 201 },
-        )
-      }),
-    )
-    renderApp('/welcome', createFakeAuth({ accessToken: 't', email: 'head@example.test' }))
-    const user = userEvent.setup()
-    await user.type(await screen.findByLabelText('Team name'), '  Iron Gym ')
-    await user.click(screen.getByRole('button', { name: 'Create team' }))
-    expect(await screen.findByRole('heading', { name: "Let's set up Iron Gym" })).toBeInTheDocument()
-  })
-
-  it('keeps the team and the head coach role after a page refresh', async () => {
-    // The role lives on the server (coach.gym_members), read again through GET /v1/coach/me on every load.
+describe('welcome: nobody creates a gym here (CW-ADR-052)', () => {
+  it('waits for an invitation and offers no way to create a team', async () => {
     let created = false
     mockMe(noTeam)
     server.use(
-      http.get(`${API}/v1/coach/me`, () => HttpResponse.json(created ? headCoach : noTeam)),
       http.post(`${API}/v1/coach/team`, () => {
         created = true
-        return HttpResponse.json({ team: { id: 'g1', name: 'Iron Gym', role: 'head_coach' } }, { status: 201 })
+        return HttpResponse.json({ error: { code: 'TEAM_CREATION_DISABLED', message: 'x' } }, { status: 403 })
+      }),
+    )
+    renderApp('/welcome', createFakeAuth({ accessToken: 't', email: 'new@example.test' }))
+    expect(await heading('Waiting for an invitation')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Team name')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Create team' })).not.toBeInTheDocument()
+    expect(screen.getByText(/Head coaches get an invitation link from FitSphere/)).toBeInTheDocument()
+    expect(created).toBe(false)
+  })
+
+  it('joins as head coach from an invitation, and keeps the role after a page refresh', async () => {
+    // The role lives on the server (coach.gym_members), read again through GET /v1/coach/me on every load.
+    let joined = false
+    mockMe(noTeam)
+    server.use(
+      http.get(`${API}/v1/coach/me`, () => HttpResponse.json(joined ? headCoach : noTeam)),
+      http.get(`${API}/v1/coach/invitations/mine`, () =>
+        HttpResponse.json({ invitations: [{ id: 'i1', teamName: 'Iron Gym', role: 'head_coach', expiresAt: '2030-01-01T00:00:00Z' }] }),
+      ),
+      http.post(`${API}/v1/coach/invitations/accept`, async ({ request }) => {
+        expect(await request.json()).toEqual({ invitationId: 'i1' })
+        joined = true
+        return HttpResponse.json({ team: { id: 'g1', name: 'Iron Gym', role: 'head_coach' } })
       }),
     )
     const auth = createFakeAuth({ accessToken: 't', email: 'head@example.test' })
     const first = renderApp('/welcome', auth)
     const user = userEvent.setup()
-    await user.type(await screen.findByLabelText('Team name'), 'Iron Gym')
-    await user.click(screen.getByRole('button', { name: 'Create team' }))
+    expect(await screen.findByText('Invited you to join as the head coach')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Join Iron Gym' }))
     expect(await heading("Let's set up Iron Gym")).toBeInTheDocument()
     first.unmount()
 
@@ -398,12 +393,13 @@ describe('name your team', () => {
     expect(screen.getByRole('link', { name: /^Coaches/ })).toBeInTheDocument()
   })
 
-  it('requires a team name', async () => {
+  it('lets a person who is waiting log out', async () => {
     mockMe(noTeam)
-    renderApp('/welcome', createFakeAuth({ accessToken: 't', email: 'new@example.test' }))
+    const auth = createFakeAuth({ accessToken: 't', email: 'new@example.test' })
+    renderApp('/welcome', auth)
     const user = userEvent.setup()
-    await user.click(await screen.findByRole('button', { name: 'Create team' }))
-    expect(await screen.findByText('Enter a name for your team.')).toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: 'Log out' }))
+    await waitFor(() => expect(auth.signOut).toHaveBeenCalledTimes(1))
   })
 
   it('sends someone who already has a team to the dashboard', async () => {
@@ -456,7 +452,7 @@ describe('one more step (signed in, no FitSphere account yet)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Confirm your email address first')
   })
 
-  it('creates the account and moves on to naming a team', async () => {
+  it('creates the account and moves on to waiting for an invitation', async () => {
     let created = false
     server.use(
       http.get(`${API}/v1/coach/me`, () =>
@@ -472,6 +468,6 @@ describe('one more step (signed in, no FitSphere account yet)', () => {
     )
     openSetup()
     await submitSetup()
-    expect(await heading('Name your team')).toBeInTheDocument()
+    expect(await heading('Waiting for an invitation')).toBeInTheDocument()
   })
 })

@@ -2,8 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { findMemberships } from '../accounts.ts'
 import type { Deps } from '../app.ts'
-import type { Queryable } from '../db.ts'
-import { coachInvitationEmail } from '../email.ts'
+import { INVITE_COLUMNS as COLUMNS, assertInvitable, deliverInvite, inviteView as view, inviterNameOf as inviterName, type InviteRow } from '../coach-invites.ts'
 import { ApiError } from '../errors.ts'
 import { INVITE_TTL_DAYS, assertUnderDailyLimit, hashToken, isUniqueViolation, newToken } from '../invites.ts'
 
@@ -18,60 +17,8 @@ const acceptSchema = z.union([z.strictObject({ token: z.string().min(20).max(100
 
 const previewQuerySchema = z.strictObject({ token: z.string().min(20).max(100) })
 
-type InviteRow = {
-  id: string
-  email: string
-  invited_name: string | null
-  role: string
-  status: string
-  sent_at: Date
-  expires_at: Date
-  resend_count: number
-}
-
-const COLUMNS = 'id, email, invited_name, role, status, sent_at, expires_at, resend_count'
-
-function view(row: InviteRow) {
-  const expired = row.status === 'pending' && new Date(row.expires_at).getTime() <= Date.now()
-  return {
-    id: row.id,
-    email: row.email,
-    invitedName: row.invited_name,
-    role: row.role,
-    status: expired ? 'expired' : row.status,
-    sentAt: new Date(row.sent_at).toISOString(),
-    expiresAt: new Date(row.expires_at).toISOString(),
-    resendCount: row.resend_count,
-  }
-}
-
 export function registerInvitationRoutes(app: FastifyInstance, deps: Deps) {
-  const webUrl = deps.config.corsOrigin.split(',')[0]?.trim().replace(/\/+$/, '') ?? ''
-
-  /** Emails the link, or hands it back when no email service is set up or sending failed. */
-  async function deliver(input: { to: string; invitedName: string | null; gymName: string; inviterName: string | null; token: string }) {
-    const acceptUrl = `${webUrl}/accept-invite?token=${input.token}`
-    if (!deps.email) return { delivery: 'link' as const, inviteLink: acceptUrl }
-    try {
-      await deps.email.send(
-        coachInvitationEmail({
-          to: input.to,
-          invitedName: input.invitedName,
-          gymName: input.gymName,
-          inviterName: input.inviterName,
-          acceptUrl,
-          expiresInDays: INVITE_TTL_DAYS,
-        }),
-      )
-      return { delivery: 'email' as const }
-    } catch {
-      return { delivery: 'failed' as const, inviteLink: acceptUrl }
-    }
-  }
-
-  const inviterName = async (q: Queryable, userId: string) =>
-    (await q.query<{ display_name: string | null }>('select display_name from coach.member_profiles where user_id = $1', [userId])).rows[0]
-      ?.display_name ?? null
+  const deliver = (input: Parameters<typeof deliverInvite>[1]) => deliverInvite(deps, input)
 
   // Head coach: invite a coach by email. The person joins only when they accept.
   app.post(
@@ -89,8 +36,8 @@ export function registerInvitationRoutes(app: FastifyInstance, deps: Deps) {
       const created = await deps.db.run(
         async (q) => {
           await assertUnderDailyLimit(q, account.id)
-          const member = await q.query<{ exists: boolean }>('select coach.member_exists_by_email($1) as exists', [email])
-          if (member.rows[0]?.exists) throw new ApiError('ALREADY_MEMBER')
+          // One gym per person (CW-ADR-052): someone in this gym, in another gym, or a platform admin is refused here.
+          await assertInvitable(q, membership.gymId, email)
           // An invitation that ran out of time no longer blocks a new one for the same address.
           await q.query(
             "update coach.invitations set status = 'expired' where gym_id = $1 and kind = 'coach' and email = $2 and status = 'pending' and expires_at <= now()",
@@ -127,13 +74,14 @@ export function registerInvitationRoutes(app: FastifyInstance, deps: Deps) {
     },
   )
 
+  // The gym's coach invitations. Head coach invitations the FitSphere admin sent are not listed: only the admin manages those.
   app.get('/v1/coach/invitations', { config: { access: 'member', roles: ['head_coach'] } }, async (request) => {
     const membership = request.membership
     if (!membership) throw new Error('membership missing')
     const result = await deps.db.run(
       (q) =>
         q.query<InviteRow>(
-          `select ${COLUMNS} from coach.invitations where kind = 'coach' and status in ('pending', 'expired') order by sent_at desc`,
+          `select ${COLUMNS} from coach.invitations where kind = 'coach' and role = 'coach' and status in ('pending', 'expired') order by sent_at desc`,
         ),
       membership.gymId,
     )
@@ -153,7 +101,7 @@ export function registerInvitationRoutes(app: FastifyInstance, deps: Deps) {
 
       const done = await deps.db.run(
         async (q) => {
-          const found = (await q.query<InviteRow>(`select ${COLUMNS} from coach.invitations where id = $1 and kind = 'coach'`, [id.data])).rows[0]
+          const found = (await q.query<InviteRow>(`select ${COLUMNS} from coach.invitations where id = $1 and kind = 'coach' and role = 'coach'`, [id.data])).rows[0]
           if (!found) throw new ApiError('NOT_FOUND')
           if (found.status === 'accepted' || found.status === 'cancelled') throw new ApiError('INVITE_INVALID')
           await assertUnderDailyLimit(q, account.id)
@@ -193,7 +141,7 @@ export function registerInvitationRoutes(app: FastifyInstance, deps: Deps) {
       await deps.db.run(
         async (q) => {
           const result = await q.query(
-            "update coach.invitations set status = 'cancelled', cancelled_at = now() where id = $1 and kind = 'coach' and status = 'pending' returning id",
+            "update coach.invitations set status = 'cancelled', cancelled_at = now() where id = $1 and kind = 'coach' and role = 'coach' and status = 'pending' returning id",
             [id.data],
           )
           if (result.rows.length === 0) throw new ApiError('INVITE_INVALID')
@@ -213,6 +161,7 @@ export function registerInvitationRoutes(app: FastifyInstance, deps: Deps) {
   app.get('/v1/coach/invitations/mine', { config: { access: 'account' } }, async (request) => {
     const account = request.account
     if (!account) throw new Error('account missing')
+    if (account.isAdmin) return { invitations: [] }
     const result = await deps.db.run((q) =>
       q.query<{ id: string; gym_name: string; invited_name: string | null; role: string; expires_at: Date }>(
         'select id, gym_name, invited_name, role, expires_at from coach.invitations_for_email($1)',
@@ -250,16 +199,20 @@ export function registerInvitationRoutes(app: FastifyInstance, deps: Deps) {
 
   // Accept by the link in the email (token) or from the in-app list (id). Only the account with the
   // invited email can accept; any other account gets the same answer as an unknown invitation.
+  // The person joins with the role on the invitation (CW-ADR-052). A head coach invitation for a gym
+  // that already has a head coach makes the current one a coach first: they keep their clients.
   app.post(
     '/v1/coach/invitations/accept',
     { config: { access: 'account', rateLimit: { max: 20, timeWindow: '1 minute' } } },
     async (request) => {
       const account = request.account
       if (!account) throw new Error('account missing')
+      // A platform admin never joins a gym.
+      if (account.isAdmin) throw new ApiError('FORBIDDEN')
       const parsed = acceptSchema.safeParse(request.body)
       if (!parsed.success) throw new ApiError('VALIDATION_FAILED')
 
-      type Found = { id: string; gym_id: string; gym_name: string; email: string; invited_name: string | null; status: string; expires_at: Date }
+      type Found = { id: string; gym_id: string; gym_name: string; email: string; invited_name: string | null; role: string; status: string; expires_at: Date }
       const data = parsed.data
       const token = 'token' in data ? data.token : null
       const invitationId = 'invitationId' in data ? data.invitationId : null
@@ -267,12 +220,12 @@ export function registerInvitationRoutes(app: FastifyInstance, deps: Deps) {
       if (token) {
         found = (
           await deps.db.run((q) =>
-            q.query<Found>('select id, gym_id, gym_name, email, invited_name, status, expires_at from coach.invitation_by_token($1)', [hashToken(token)]),
+            q.query<Found>('select id, gym_id, gym_name, email, invited_name, role, status, expires_at from coach.invitation_by_token($1)', [hashToken(token)]),
           )
         ).rows[0]
       } else {
         const mine = await deps.db.run((q) =>
-          q.query<Found>("select id, gym_id, gym_name, email, invited_name, 'pending' as status, expires_at from coach.invitations_for_email($1)", [account.email]),
+          q.query<Found>("select id, gym_id, gym_name, email, invited_name, role, 'pending' as status, expires_at from coach.invitations_for_email($1)", [account.email]),
         )
         found = mine.rows.find((r) => r.id === invitationId)
       }
@@ -282,29 +235,53 @@ export function registerInvitationRoutes(app: FastifyInstance, deps: Deps) {
       if (new Date(found.expires_at).getTime() <= Date.now()) throw new ApiError('INVITE_EXPIRED')
       if ((await findMemberships(deps.db, account.id)).length > 0) throw new ApiError('ALREADY_IN_TEAM')
 
+      const role = found.role === 'head_coach' ? 'head_coach' : 'coach'
+      const invite = found
       await deps.db.run(
         async (q) => {
           const accepted = await q.query(
             "update coach.invitations set status = 'accepted', accepted_user_id = $2, accepted_at = now() where id = $1 and status = 'pending' and expires_at > now() returning id",
-            [found.id, account.id],
+            [invite.id, account.id],
           )
           if (accepted.rows.length === 0) throw new ApiError('INVITE_INVALID')
-          await q.query("insert into coach.gym_members (gym_id, user_id, role) values ($1, $2, 'coach')", [found.gym_id, account.id])
-          if (found.invited_name) {
+          if (role === 'head_coach') {
+            // The old head goes first: a gym may have only one head coach at any moment.
+            const demoted = await q.query<{ user_id: string }>(
+              "update coach.gym_members set role = 'coach' where role = 'head_coach' and status <> 'deactivated' returning user_id",
+            )
+            for (const d of demoted.rows) {
+              await q.query(
+                "insert into coach.audit_log (gym_id, actor_user_id, action, entity, entity_id, after) values ($1, $2, 'head_coach.replaced', 'coach', $3, $4::jsonb)",
+                [invite.gym_id, account.id, d.user_id, JSON.stringify({ to: account.id })],
+              )
+            }
+          }
+          try {
+            // A person the admin removed from this gym earlier comes back on the same row.
+            await q.query(
+              `insert into coach.gym_members (gym_id, user_id, role) values ($1, $2, $3)
+               on conflict (gym_id, user_id) do update set role = excluded.role, status = 'active', deactivated_at = null`,
+              [invite.gym_id, account.id, role],
+            )
+          } catch (error) {
+            if (isUniqueViolation(error)) throw new ApiError('HEAD_COACH_TAKEN')
+            throw error
+          }
+          if (invite.invited_name) {
             await q.query(
               'insert into coach.member_profiles (user_id, display_name) values ($1, $2) on conflict (user_id) do update set display_name = coalesce(coach.member_profiles.display_name, excluded.display_name)',
-              [account.id, found.invited_name],
+              [account.id, invite.invited_name],
             )
           }
           await q.query(
             "insert into coach.audit_log (gym_id, actor_user_id, action, entity, entity_id) values ($1, $2, 'invitation.accept', 'invitation', $3)",
-            [found.gym_id, account.id, found.id],
+            [invite.gym_id, account.id, invite.id],
           )
         },
-        found.gym_id,
+        invite.gym_id,
         account.id,
       )
-      return { team: { id: found.gym_id, name: found.gym_name, role: 'coach' } }
+      return { team: { id: invite.gym_id, name: invite.gym_name, role } }
     },
   )
 }

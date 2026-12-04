@@ -7,8 +7,74 @@ import { loadEnv } from '@/lib/env'
 export type TeamRole = 'head_coach' | 'coach'
 export type Me = {
   user: { id: string; email: string; onboardedAt: string | null }
+  /** The FitSphere platform admin (CW-ADR-052): no team, sees only the Gyms page. */
+  admin: boolean
   team: { id: string; name: string; role: TeamRole } | null
 }
+
+/** A gym's state on the admin's Gyms page. */
+export type GymStatus = 'active' | 'pending' | 'expired' | 'none'
+
+/** One row of the admin's Gyms list (GET /v1/coach/admin/gyms). Client numbers are counts only. */
+export type AdminGym = {
+  id: string
+  name: string
+  createdAt: string
+  status: GymStatus
+  area: string | null
+  city: string | null
+  coaches: number
+  clients: number
+  openInvites: number
+  headCoach: { userId: string; name: string | null; email: string } | null
+  /** The live head coach invitation; with a head coach it is a replacement waiting to be accepted. */
+  invite: { id: string; name: string | null; email: string; sentAt: string; expiresAt: string } | null
+}
+
+export type AdminGymCounts = {
+  all: number
+  active: number
+  pending: number
+  expired: number
+  none: number
+  coaches: number
+  clients: number
+  onboardedLast30Days: number
+}
+
+export type AdminGymList = { gyms: AdminGym[]; total: number; counts: AdminGymCounts }
+
+export type AdminGymDetail = {
+  gym: Omit<AdminGym, 'headCoach'> & {
+    timezone: string
+    phone: string | null
+    email: string | null
+    addressLine: string | null
+    state: string | null
+    pinCode: string | null
+    gstin: string | null
+    headCoach: { userId: string; name: string | null; email: string; phone: string | null; since: string | null; clients: number } | null
+  }
+  coaches: Array<{ userId: string; name: string | null; email: string; role: TeamRole; clients: number }>
+  invitations: Invitation[]
+}
+
+export type GymDetailsInput = {
+  name: string
+  phone: string
+  email?: string | undefined
+  addressLine?: string | undefined
+  area: string
+  city: string
+  state: string
+  pinCode: string
+  gstin?: string | undefined
+}
+
+export type PersonInput = { firstName: string; lastName: string; email: string; phone?: string | undefined }
+
+/** POST /v1/coach/admin/gyms. A replayed request (same requestKey) returns the gym only, with no link. */
+export type OnboardResult = { gym: { id: string; name: string }; replayed?: true; invitation?: Invitation; delivery?: 'link'; inviteLink?: string }
 
 export type Summary = {
   clients: number

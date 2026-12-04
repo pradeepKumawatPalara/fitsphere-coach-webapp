@@ -6,7 +6,7 @@ import { LoadingState } from '@/components/page-states'
 import { AuthLayout } from '@/features/auth/auth-layout'
 import { useAcceptInvitation } from '@/features/app/queries'
 import { ApiRequestError } from '@/lib/api'
-import { INVITE_MESSAGES, forgetInviteToken, rememberInviteToken } from './pending-invite'
+import { INVITE_MESSAGES, forgetInviteToken, rememberInviteToken, joinedText } from './pending-invite'
 
 // Where the link in an invitation email lands, for someone who is signed in. (Signed out, the route
 // remembers the link and sends them to log in or create an account first.)
@@ -25,7 +25,7 @@ export function AcceptInvitePage({ token }: { token?: string | undefined }) {
       try {
         const joined = await accept.mutateAsync({ token })
         forgetInviteToken()
-        toast.success(`You joined ${joined.team.name}`)
+        toast.success(joinedText(joined.team))
         await navigate({ to: '/dashboard' })
       } catch (error) {
         if (error instanceof ApiRequestError && error.code === 'ACCOUNT_SETUP_REQUIRED') {

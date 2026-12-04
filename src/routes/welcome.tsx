@@ -7,6 +7,7 @@ export const Route = createFileRoute('/welcome')({
   beforeLoad: async ({ context }) => {
     await requireSession(context)
     const me = await loadMe(context)
+    if (me.admin) throw redirect({ to: '/gyms' })
     if (me.team) throw redirect({ to: '/dashboard' })
   },
   component: WelcomePage,

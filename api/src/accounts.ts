@@ -2,7 +2,8 @@ import type { Db } from './db.ts'
 
 export type Role = 'head_coach' | 'coach'
 
-export type Account = { id: string; email: string; onboardedAt: Date | null }
+/** isAdmin: a FitSphere platform admin (CW-ADR-052). An admin belongs to no gym. */
+export type Account = { id: string; email: string; onboardedAt: Date | null; isAdmin: boolean }
 
 export type Membership = { gymId: string; gymName: string; role: Role; status: 'invited' | 'active' }
 
@@ -11,10 +12,10 @@ export type Membership = { gymId: string; gymName: string; role: Role; status: '
 
 export async function findAccount(db: Db, subject: string): Promise<Account | null> {
   const rows = await db.run((q) =>
-    q.query<{ id: string; email: string; onboarded_at: Date | null }>('select * from coach.find_account($1)', [subject]),
+    q.query<{ id: string; email: string; onboarded_at: Date | null; is_admin: boolean }>('select * from coach.find_account($1)', [subject]),
   )
   const row = rows.rows[0]
-  return row ? { id: row.id, email: row.email, onboardedAt: row.onboarded_at } : null
+  return row ? { id: row.id, email: row.email, onboardedAt: row.onboarded_at, isAdmin: row.is_admin } : null
 }
 
 export async function findMemberships(db: Db, userId: string): Promise<Membership[]> {

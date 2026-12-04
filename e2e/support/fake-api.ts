@@ -1,6 +1,8 @@
 import type { Page, Request, Route } from '@playwright/test'
 
 import type {
+  AdminGym,
+  AdminGymDetail,
   CalendarActivity,
   CalendarItem,
   ClientCalendar,
@@ -233,7 +235,20 @@ export type FakeOptions = {
   role?: 'head_coach' | 'coach'
   /** This many more active clients ("Bulk 01" ...), to fill more than a screen and test scrolling. */
   extra?: number
+  /** The FitSphere admin (CW-ADR-052): no team, only the Gyms page. */
+  admin?: boolean
 }
+
+const adminCounts = (gyms: AdminGym[]) => ({
+  all: gyms.length,
+  active: gyms.filter((g) => g.status === 'active').length,
+  pending: gyms.filter((g) => g.status === 'pending').length,
+  expired: gyms.filter((g) => g.status === 'expired').length,
+  none: gyms.filter((g) => g.status === 'none').length,
+  coaches: gyms.reduce((n, g) => n + g.coaches, 0),
+  clients: gyms.reduce((n, g) => n + g.clients, 0),
+  onboardedLast30Days: gyms.length,
+})
 
 export class FakeApi {
   /** Every call as "METHOD /path?query", in order. */
@@ -256,9 +271,27 @@ export class FakeApi {
   /** The gym's touchpoint goal and week start (D09.3 S2). */
   gym: GymSettings = { touchpointWeeklyGoal: 1, weekResetDay: 1 }
   readonly role: 'head_coach' | 'coach'
+  readonly admin: boolean
+  /** The admin's gyms (Gyms page). */
+  adminGyms: AdminGym[] = [
+    {
+      id: 'g1',
+      name: 'Iron Gym',
+      createdAt: '2026-11-02T06:00:00Z',
+      status: 'active',
+      area: 'Andheri West',
+      city: 'Mumbai',
+      coaches: 2,
+      clients: 41,
+      openInvites: 0,
+      headCoach: { userId: 'u1', name: 'Rahul Mehra', email: 'head@example.test' },
+      invite: null,
+    },
+  ]
 
   constructor(options: FakeOptions = {}) {
     this.role = options.role ?? 'head_coach'
+    this.admin = options.admin ?? false
     this.clients = SPECS.map((s, i) => this.build(s, `c${i + 1}`))
     for (let i = 1; i <= (options.extra ?? 0); i++) {
       this.clients.push(
@@ -841,16 +874,108 @@ export class FakeApi {
   }
 
 
+  /** The admin's Gyms page (CW-ADR-052): the list with a status filter and search, one gym's summary, onboarding. */
+  private adminAnswer(method: string, path: string, url: URL, body: Record<string, unknown>): { status?: number; json: unknown } | null {
+    if (!this.admin) return { status: 403, json: { error: { code: 'FORBIDDEN', message: 'x' } } }
+    const base = '/v1/coach/admin/gyms'
+    if (method === 'GET' && path === base) {
+      const status = url.searchParams.get('status') ?? 'all'
+      const q = (url.searchParams.get('q') ?? '').toLowerCase()
+      const shown = this.adminGyms.filter(
+        (g) => (status === 'all' || g.status === status) && (!q || `${g.name} ${g.city ?? ''}`.toLowerCase().includes(q)),
+      )
+      return { json: { gyms: shown, total: shown.length, counts: adminCounts(this.adminGyms) } }
+    }
+    if (method === 'GET' && path === `${base}/name-check`)
+      return { json: { taken: this.adminGyms.some((g) => g.name === url.searchParams.get('name')) } }
+    if (method === 'POST' && path === base) {
+      const gym = body.gym as { name: string; area: string; city: string }
+      const head = body.headCoach as { firstName: string; lastName: string; email: string } | undefined
+      const id = `g${this.adminGyms.length + 1}`
+      const invite = head
+        ? { id: `i-${id}`, name: `${head.firstName} ${head.lastName}`, email: head.email, sentAt: '2026-11-27T05:00:00Z', expiresAt: '2026-12-04T05:00:00Z' }
+        : null
+      this.adminGyms.unshift({
+        id,
+        name: gym.name,
+        createdAt: '2026-11-27T05:00:00Z',
+        status: head ? 'pending' : 'none',
+        area: gym.area,
+        city: gym.city,
+        coaches: 0,
+        clients: 0,
+        openInvites: head ? 1 : 0,
+        headCoach: null,
+        invite,
+      })
+      if (!invite) return { status: 201, json: { gym: { id, name: gym.name } } }
+      const invitation: Invitation = {
+        id: invite.id,
+        email: invite.email,
+        invitedName: invite.name,
+        role: 'head_coach',
+        status: 'pending',
+        sentAt: invite.sentAt,
+        expiresAt: invite.expiresAt,
+        resendCount: 0,
+      }
+      return { status: 201, json: { gym: { id, name: gym.name }, invitation, delivery: 'link', inviteLink: `http://localhost/accept-invite?token=e2e-${id}` } }
+    }
+    const one = /^\/v1\/coach\/admin\/gyms\/([^/]+)$/.exec(path)
+    const found = one ? this.adminGyms.find((g) => g.id === one[1]) : undefined
+    if (method === 'GET' && found) {
+      const detail: AdminGymDetail = {
+        gym: {
+          ...found,
+          timezone: 'Asia/Kolkata',
+          phone: '+91 98200 11223',
+          email: null,
+          addressLine: null,
+          state: 'Maharashtra',
+          pinCode: '400053',
+          gstin: null,
+          headCoach: found.headCoach ? { ...found.headCoach, phone: null, since: found.createdAt, clients: 20 } : null,
+        },
+        coaches: found.headCoach
+          ? [
+              { userId: found.headCoach.userId, name: found.headCoach.name, email: found.headCoach.email, role: 'head_coach', clients: 20 },
+              { userId: 'u2', name: 'Neha Kapoor', email: 'neha@example.test', role: 'coach', clients: 21 },
+            ]
+          : [],
+        invitations: found.invite
+          ? [
+              {
+                id: found.invite.id,
+                email: found.invite.email,
+                invitedName: found.invite.name,
+                role: 'head_coach',
+                status: 'pending',
+                sentAt: found.invite.sentAt,
+                expiresAt: found.invite.expiresAt,
+                resendCount: 0,
+              },
+            ]
+          : [],
+      }
+      return { json: detail }
+    }
+    return null
+  }
+
   private answer(
     method: string,
     path: string,
     url: URL,
     body: Record<string, unknown>,
   ): { status?: number; json: unknown } | null {
-    const me: Me = {
-      user: { id: 'u1', email: 'head@example.test', onboardedAt: '2026-10-01T00:00:00Z' },
-      team: { id: 'g1', name: 'Iron Gym', role: this.role },
-    }
+    const me: Me = this.admin
+      ? { user: { id: 'a1', email: 'admin@fitsphere.test', onboardedAt: '2026-10-01T00:00:00Z' }, team: null, admin: true }
+      : {
+          user: { id: 'u1', email: 'head@example.test', onboardedAt: '2026-10-01T00:00:00Z' },
+          team: { id: 'g1', name: 'Iron Gym', role: this.role },
+          admin: false,
+        }
+    if (path.startsWith('/v1/coach/admin/gyms')) return this.adminAnswer(method, path, url, body)
     if (path === '/v1/coach/exercises' && method === 'GET') return { json: this.exerciseSearch(url) }
     // the gym's touchpoint goal (D09.3 S2): any member reads it, the head coach changes it
     if (path === '/v1/coach/gym-settings') {

@@ -1,6 +1,7 @@
 // A shared test setup: the coach API on an in-memory Postgres (PGlite) with the real migrations, a
 // made-up signing key, and fakes for email and storage. It connects as the restricted role
 // coach_api, so row level security applies exactly as in production.
+import { randomUUID } from 'node:crypto'
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { PGlite } from '@electric-sql/pglite'
@@ -89,6 +90,7 @@ export async function createHarness(options: { email?: EmailSender | null; stora
       .sign(pair.privateKey)
 
   const headers = (token?: string) => (token ? { authorization: `Bearer ${token}` } : {})
+  let adminSeed: Promise<{ userId: string; token: string }> | undefined
 
   return {
     app,
@@ -98,13 +100,43 @@ export async function createHarness(options: { email?: EmailSender | null; stora
     async seedUser(subject: string, email: string) {
       return only((await pglite.query<{ id: string }>('insert into app.users (auth_subject, email) values ($1, $2) returning id', [subject, email])).rows).id
     },
-    /** A person with an account and a team they head. Returns their token and ids. */
+    /** The FitSphere platform admin (CW-ADR-052), made once per harness. Returns their token and id. */
+    async seedAdmin() {
+      if (!adminSeed) {
+        adminSeed = (async () => {
+          const userId = await this.seedUser('s-platform-admin', 'admin@fitsphere.test')
+          await pglite.query("insert into coach.platform_admins (email, note) values ('admin@fitsphere.test', 'test admin')")
+          return { userId, token: await tokenFor('s-platform-admin') }
+        })()
+      }
+      return adminSeed
+    },
+    /**
+     * A person with an account and a gym they head, made the only way a gym is made now (CW-ADR-052):
+     * the admin onboards the gym and invites them, and they accept. Returns their token and ids.
+     */
     async seedHeadCoach(subject: string, email: string, gymName = 'Iron Gym') {
+      const admin = await this.seedAdmin()
       const userId = await this.seedUser(subject, email)
       const token = await tokenFor(subject)
-      const res = await app.inject({ method: 'POST', url: '/v1/coach/team', payload: { name: gymName }, headers: headers(token) })
-      const gymId = res.json<{ team: { id: string } }>().team.id
-      return { userId, token, gymId }
+      const onboarded = await app.inject({
+        method: 'POST',
+        url: '/v1/coach/admin/gyms',
+        payload: {
+          requestKey: randomUUID(),
+          gym: { name: gymName, phone: '+91 98200 11223', area: 'Andheri West', city: 'Mumbai', state: 'Maharashtra', pinCode: '400053' },
+          headCoach: { firstName: 'Head', lastName: 'Coach', email },
+        },
+        headers: headers(admin.token),
+      })
+      if (onboarded.statusCode !== 201) throw new Error(`onboarding failed: ${onboarded.statusCode} ${onboarded.body}`)
+      const { gym, inviteLink } = onboarded.json<{ gym: { id: string }; inviteLink: string }>()
+      const inviteToken = new URL(inviteLink).searchParams.get('token')
+      const accepted = await app.inject({ method: 'POST', url: '/v1/coach/invitations/accept', payload: { token: inviteToken }, headers: headers(token) })
+      if (accepted.statusCode !== 200) throw new Error(`accept failed: ${accepted.statusCode} ${accepted.body}`)
+      // The invitation's placeholder name is not the person's own: leave them with no name set, as before.
+      await pglite.query('delete from coach.member_profiles where user_id = $1', [userId])
+      return { userId, token, gymId: gym.id }
     },
     count: async (sql: string, params: unknown[] = []) => only((await pglite.query<{ n: number }>(sql, params)).rows).n,
     get: (url: string, token?: string) => app.inject({ method: 'GET', url, headers: headers(token) }),

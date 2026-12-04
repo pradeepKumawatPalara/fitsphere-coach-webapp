@@ -178,10 +178,17 @@ describe('accepting an invitation', () => {
     expect((await h.get('/v1/coach/invitations/mine', token)).json<{ invitations: unknown[] }>().invitations).toHaveLength(0)
   })
 
-  it('keeps someone who already has a team from joining another', async () => {
+  it('refuses at once to invite someone who already has a team (CW-ADR-052, AC-6)', async () => {
     await h.seedHeadCoach('s-other-head', 'otherhead@example.test', 'Other Gym')
-    const { linkToken } = await inviteAndGetToken('otherhead@example.test')
-    const res = await h.post('/v1/coach/invitations/accept', { token: linkToken }, await h.tokenFor('s-other-head'))
+    const res = await invite(h, head.token, 'otherhead@example.test')
+    expect(res.statusCode).toBe(409)
+    expect(h.errorCode(res)).toBe('MEMBER_OF_ANOTHER_GYM')
+  })
+
+  it('keeps someone who joined another team after being invited from joining this one too', async () => {
+    const { linkToken } = await inviteAndGetToken('joined.elsewhere@example.test')
+    await h.seedHeadCoach('s-elsewhere', 'joined.elsewhere@example.test', 'Late Gym')
+    const res = await h.post('/v1/coach/invitations/accept', { token: linkToken }, await h.tokenFor('s-elsewhere'))
     expect(h.errorCode(res)).toBe('ALREADY_IN_TEAM')
   })
 

@@ -8,6 +8,7 @@ type Comment = { id: string; body: string; visibility: string; mine: boolean; au
 type Conversation = {
   comments: Comment[]
   reactions: Array<{ reaction: string; count: number; mine: boolean }>
+  exerciseReactions: Array<{ exerciseId: string; reactions: Array<{ reaction: string; count: number; mine: boolean }> }>
 }
 
 describe('calendar conversation', () => {
@@ -93,6 +94,33 @@ describe('calendar conversation', () => {
     expect(off.json<Conversation>().reactions.find((r) => r.reaction === 'fire')).toMatchObject({ count: 1, mine: false })
     expect(await audits('reaction.add')).toBe(2)
     expect((await h.post(`${url()}/reactions`, { reaction: 'nope' }, neha.token)).statusCode).toBe(400)
+  })
+
+  it('reacts to one exercise, keeps it apart from the workout reactions, and refuses an exercise of another workout', async () => {
+    const mk = async (activity: string) =>
+      (
+        await h.pglite.query<{ id: string }>(
+          "insert into coach.workout_exercises (gym_id, activity_id, position, exercise_code, exercise_name, label) values ($1, $2, 0, 'x', 'Bench', 'A') returning id::text as id",
+          [head.gymId, activity],
+        )
+      ).rows[0]?.id as string
+    const mine = await mk(workout)
+    const other = await mk(rest)
+    const before = (await read()).reactions.find((r) => r.reaction === 'love')?.count
+    const on = await h.post(`${url()}/reactions`, { reaction: 'love', exerciseId: mine }, neha.token)
+    expect(on.statusCode).toBe(200)
+    const body = on.json<Conversation>()
+    expect(body.exerciseReactions).toHaveLength(1)
+    expect(body.exerciseReactions[0]?.exerciseId).toBe(mine)
+    expect(body.exerciseReactions[0]?.reactions.find((r) => r.reaction === 'love')).toMatchObject({ count: 1, mine: true })
+    // the workout's own reactions did not move
+    expect(body.reactions.find((r) => r.reaction === 'love')?.count).toBe(before)
+    // the same call again takes it off, and the exercise drops out of the list
+    const off = await h.post(`${url()}/reactions`, { reaction: 'love', exerciseId: mine }, neha.token)
+    expect(off.json<Conversation>().exerciseReactions).toEqual([])
+    // an exercise that belongs to another workout is not found, and a bad id is refused
+    expect((await h.post(`${url()}/reactions`, { reaction: 'love', exerciseId: other }, neha.token)).statusCode).toBe(404)
+    expect((await h.post(`${url()}/reactions`, { reaction: 'love', exerciseId: 'nope' }, neha.token)).statusCode).toBe(400)
   })
 
   it('lets the author or the head coach delete a comment, and nobody else', async () => {

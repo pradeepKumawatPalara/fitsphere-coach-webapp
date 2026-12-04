@@ -585,7 +585,8 @@ function ItemCard({ item, readOnly, unit, selected, onSelect, onEdit, onMove, on
     disabled: readOnly,
   })
   const name = item.type === 'rest' ? 'Rest day' : (item.workout?.name ?? 'Workout')
-  const tool = 'size-7 text-muted-foreground hover:text-foreground'
+  // size-7 at most; the five buttons shrink together when the column is narrow (zoomed browser, small tablet) so none sticks out of the card.
+  const tool = 'size-7 min-w-0 shrink text-muted-foreground hover:text-foreground'
   return (
     <article
       ref={setNodeRef}
@@ -636,7 +637,7 @@ function ItemCard({ item, readOnly, unit, selected, onSelect, onEdit, onMove, on
         <div
           role="toolbar"
           aria-label={`Actions for ${name}`}
-          className="flex items-center gap-0.5 border-t border-border pt-1 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
+          className="flex min-w-0 items-center gap-0.5 border-t border-border pt-1 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
         >
           <Button
             variant="ghost"
@@ -674,7 +675,7 @@ function ItemCard({ item, readOnly, unit, selected, onSelect, onEdit, onMove, on
           >
             <Trash2 aria-hidden="true" className="size-3.5" />
           </Button>
-          <label className="ml-auto flex size-7 cursor-pointer items-center justify-center">
+          <label className="ml-auto flex size-7 min-w-0 shrink cursor-pointer items-center justify-center">
             <input
               type="checkbox"
               checked={selected}

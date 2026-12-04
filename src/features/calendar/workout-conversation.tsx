@@ -1,14 +1,7 @@
 import {
-  Dumbbell,
-  Flame,
-  Heart,
-  PartyPopper,
   SendHorizontal,
   Smile,
-  ThumbsDown,
-  ThumbsUp,
   Trash2,
-  type LucideIcon,
 } from 'lucide-react'
 import { useId, useState } from 'react'
 
@@ -24,6 +17,7 @@ import { Textarea } from '@/components/ui/textarea'
 import type { ConversationComment, ConversationReaction, ReactionKind } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { initials, whenText } from './conversation-format'
+import { REACTIONS } from './reaction-kinds'
 import { useConversation, useConversationActions } from './conversation-queries'
 
 // The conversation of the workout drawer (task D07.2, board "02c"): reactions to the workout, the thread of comments
@@ -32,30 +26,24 @@ import { useConversation, useConversationActions } from './conversation-queries'
 // decision, 2 Dec 2026): a reaction tied to one exercise would vanish when a published workout's exercise rows are
 // rewritten on Publish. The client's phone shows the thread through the client repo's read path, not through this app.
 
-const REACTIONS: Array<{ kind: ReactionKind; label: string; Icon: LucideIcon }> = [
-  { kind: 'thumbs_up', label: 'Thumbs up', Icon: ThumbsUp },
-  { kind: 'thumbs_down', label: 'Thumbs down', Icon: ThumbsDown },
-  { kind: 'strong', label: 'Strong', Icon: Dumbbell },
-  { kind: 'fire', label: 'On fire', Icon: Flame },
-  { kind: 'love', label: 'Love', Icon: Heart },
-  { kind: 'celebrate', label: 'Celebrate', Icon: PartyPopper },
-]
 const EMOJIS = ['👍', '💪', '🔥', '🎉', '❤️', '👏', '🙌', '😊', '🏋️', '✅', '👀', '🙏'] as const
 const MAX = 2000
 
-function ReactionBar({
+export function ReactionBar({
   reactions,
   busy,
   onReact,
+  groupLabel = 'React to this workout',
 }: {
   reactions: ConversationReaction[]
   busy: boolean
   onReact: (kind: ReactionKind) => void
+  groupLabel?: string
 }) {
   return (
     <div
       role="toolbar"
-      aria-label="React to this workout"
+      aria-label={groupLabel}
       className="flex items-center gap-0.5 rounded-full border border-border bg-card px-1.5 py-[0.1875rem] shadow-[0_8px_20px_rgba(0,0,0,0.18)]"
     >
       {REACTIONS.map(({ kind, label, Icon }) => {
@@ -256,7 +244,7 @@ export function WorkoutConversation({
             <ReactionBar
               reactions={thread.data.reactions}
               busy={react.isPending}
-              onReact={(kind) => react.mutate(kind)}
+              onReact={(kind) => react.mutate({ reaction: kind })}
             />
           ) : null}
         </div>

@@ -641,7 +641,13 @@ export type ConversationComment = {
   author: { userId: string; name: string | null; fromClient: boolean } | null
   mine: boolean
 }
-export type Conversation = { comments: ConversationComment[]; reactions: ConversationReaction[] }
+export type ExerciseReactions = { exerciseId: string; reactions: ConversationReaction[] }
+export type Conversation = {
+  comments: ConversationComment[]
+  reactions: ConversationReaction[]
+  /** Reactions on single exercises (under the client's comment), only for exercises that have any. */
+  exerciseReactions: ExerciseReactions[]
+}
 
 /** One item on a program day (GET /v1/coach/programs/:id/days): a workout or a rest day. */
 export type ProgramDayItem = {

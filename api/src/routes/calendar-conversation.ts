@@ -14,8 +14,9 @@ import { accessibleClient, audit } from './client-access.ts'
 // audited as `activity.note.add`, which the counter ignores. Removing is audited under names the counter ignores
 // too. No audit row holds the text of a comment.
 //
-// Reactions are on the whole workout only (owner's decision, 2 Dec 2026): a published workout's exercise rows are
-// rewritten on every Publish, so a reaction tied to one exercise row would vanish. Not here yet: files, video and
+// Reactions are on the whole workout or on one exercise (the board's reaction bar under each client comment). An
+// exercise reaction hangs on workout_exercises.id, which Publish now keeps when the coach edits (CW-ADR-051 point 4),
+// so it survives a republish; if the coach removes the exercise, its reactions go with it. Not here yet: files, video and
 // voice on a comment (they wait for media upload, CW-ADR-013), and showing the conversation in the client's phone
 // (the client repo's read path).
 
@@ -25,7 +26,7 @@ const commentSchema = z.strictObject({
   body: z.string().trim().min(1).max(2000),
   visibility: z.enum(['client', 'private']),
 })
-const reactionSchema = z.strictObject({ reaction: z.enum(REACTIONS) })
+const reactionSchema = z.strictObject({ reaction: z.enum(REACTIONS), exerciseId: uuid.optional() })
 
 type CommentRow = {
   id: string
@@ -84,16 +85,18 @@ export function registerCalendarConversationRoutes(app: FastifyInstance, deps: D
     )
   }
 
-  async function reactionsOf(q: Queryable, item: string, me: string, client: string) {
-    const rows = (
-      await q.query<{ reaction: string; author: string; name: string | null }>(
-        `select r.reaction, r.author_user_id::text as author, t.display_name as name
+  type ReactionRow = { reaction: string; author: string; name: string | null; exercise: string | null }
+  const readReactions = async (q: Queryable, item: string) =>
+    (
+      await q.query<ReactionRow>(
+        `select r.reaction, r.author_user_id::text as author, t.display_name as name, r.workout_exercise_id::text as exercise
            from coach.activity_reactions r left join coach.team_members() t on t.user_id = r.author_user_id
-          where r.activity_id = $1 and r.workout_exercise_id is null order by r.created_at, r.id`,
+          where r.activity_id = $1 order by r.created_at, r.id`,
         [item],
       )
     ).rows
-    return REACTIONS.map((reaction) => {
+  const summary = (rows: ReactionRow[], me: string, client: string) =>
+    REACTIONS.map((reaction) => {
       const mine = rows.filter((r) => r.reaction === reaction)
       return {
         reaction,
@@ -103,6 +106,18 @@ export function registerCalendarConversationRoutes(app: FastifyInstance, deps: D
         names: mine.filter((r) => r.author !== client && r.name).map((r) => r.name as string),
       }
     })
+
+  /** The whole-workout reactions (all six) and, for each exercise that has any, its own six. */
+  async function reactionsOf(q: Queryable, item: string, me: string, client: string) {
+    const rows = await readReactions(q, item)
+    const ids = [...new Set(rows.flatMap((r) => (r.exercise ? [r.exercise] : [])))]
+    return {
+      reactions: summary(rows.filter((r) => r.exercise === null), me, client),
+      exerciseReactions: ids.map((exerciseId) => ({
+        exerciseId,
+        reactions: summary(rows.filter((r) => r.exercise === exerciseId), me, client),
+      })),
+    }
   }
 
   app.get<{ Params: Params }>('/v1/coach/clients/:clientId/calendar/:id/conversation', member, async (request) =>
@@ -112,7 +127,7 @@ export function registerCalendarConversationRoutes(app: FastifyInstance, deps: D
       ).rows
       return {
         comments: comments.map((r) => commentView(r, c.me, c.client)),
-        reactions: await reactionsOf(q, c.item, c.me, c.client),
+        ...(await reactionsOf(q, c.item, c.me, c.client)),
       }
     }),
   )
@@ -165,21 +180,27 @@ export function registerCalendarConversationRoutes(app: FastifyInstance, deps: D
   app.post<{ Params: Params }>('/v1/coach/clients/:clientId/calendar/:id/conversation/reactions', member, async (request) => {
     const parsed = reactionSchema.safeParse(request.body)
     if (!parsed.success) throw new ApiError('VALIDATION_FAILED')
+    const { reaction, exerciseId } = parsed.data
     return onWorkout(request, true, async (q, c) => {
+      if (exerciseId) {
+        const own = await q.query('select 1 from coach.workout_exercises where id = $1 and activity_id = $2', [exerciseId, c.item])
+        if (own.rows.length === 0) throw new ApiError('NOT_FOUND')
+      }
       const removed = await q.query(
-        'delete from coach.activity_reactions where activity_id = $1 and workout_exercise_id is null and author_user_id = $2 and reaction = $3 returning id',
-        [c.item, c.me, parsed.data.reaction],
+        `delete from coach.activity_reactions where activity_id = $1 and workout_exercise_id is not distinct from $4::uuid
+           and author_user_id = $2 and reaction = $3 returning id`,
+        [c.item, c.me, reaction, exerciseId ?? null],
       )
       if (removed.rows.length === 0) {
         await q.query(
-          'insert into coach.activity_reactions (gym_id, activity_id, author_user_id, reaction) values ($1, $2, $3, $4)',
-          [c.gymId, c.item, c.me, parsed.data.reaction],
+          'insert into coach.activity_reactions (gym_id, activity_id, workout_exercise_id, author_user_id, reaction) values ($1, $2, $3, $4, $5)',
+          [c.gymId, c.item, exerciseId ?? null, c.me, reaction],
         )
         await audit(q, c.gymId, c.me, 'reaction.add', c.client, {})
       } else {
         await audit(q, c.gymId, c.me, 'activity.reaction.remove', c.client, {})
       }
-      return { reactions: await reactionsOf(q, c.item, c.me, c.client) }
+      return reactionsOf(q, c.item, c.me, c.client)
     })
   })
 }

@@ -1,11 +1,15 @@
 import { Link } from '@tanstack/react-router'
-import { ChevronLeft, Flame } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { ChevronLeft, Flame, MessageCircle } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { toast } from 'sonner'
 
 import { EmptyState, ErrorState } from '@/components/page-states'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { UserAvatar } from '@/components/user-avatar'
+import { useSettings } from '@/features/app/queries'
+import { dayIn } from '@/features/calendar/calendar-weeks'
+import { ProgramStartDialog } from '@/features/calendar/program-start-dialog'
 import { ApiRequestError } from '@/lib/api'
 import { ClientPill } from './client-pill'
 import { SHOWN_CLIENT_TABS } from './client-page-tabs'
@@ -14,7 +18,7 @@ import { toCardData } from './client-mapper'
 
 // The client page (task D05.2, board "ClientCalendar2"): a black header with who the client is and how they are
 // doing, the section tabs, and the section itself below. Only what the API knows is shown (CW-ADR-035): there is
-// no Message button (chat is not in the MVP) and no phone, birth date or health detail.
+// a Message button that does nothing yet (chat is not in the MVP) and no phone, birth date or health detail.
 
 const since = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })
 
@@ -22,6 +26,8 @@ const tabClass = 'mb-[-1px] border-b-[3px] px-3.5 py-2.5 text-sm focus-visible:r
 
 export function ClientPage({ clientId, children }: { clientId: string; children: ReactNode }) {
   const query = useClient(clientId)
+  const settings = useSettings()
+  const [assigning, setAssigning] = useState(false)
 
   if (query.isPending) {
     return (
@@ -82,7 +88,30 @@ export function ClientPage({ clientId, children }: { clientId: string; children:
             ))}
           </div>
         </div>
+        {/* Board "ClientCalendar2": Message is only a button for now (chat is not in the MVP, CW-D-19); it says so. */}
+        <Button
+          className="h-10 rounded-xl bg-brand-panel-accent px-4 font-extrabold text-brand-panel hover:bg-brand-panel-accent/90"
+          onClick={() => toast('Messages are coming soon.')}
+        >
+          <MessageCircle aria-hidden="true" /> Message
+        </Button>
+        {/* Board "ClientCalendar2": the header's Assign program opens the same dialog as Program in a day's add menu,
+            starting today (in the gym's time zone). */}
+        <Button
+          variant="outline"
+          className="h-10 rounded-xl border-[1.5px] border-brand-panel-muted bg-transparent px-4 font-extrabold text-brand-panel-foreground hover:bg-brand-panel-row hover:text-brand-panel-foreground"
+          onClick={() => setAssigning(true)}
+        >
+          Assign program
+        </Button>
       </section>
+      {assigning ? (
+        <ProgramStartDialog
+          clientId={clientId}
+          day={dayIn(new Date(), settings.data?.timeZone ?? 'Asia/Kolkata')}
+          onClose={() => setAssigning(false)}
+        />
+      ) : null}
 
       <nav aria-label="Client sections" className="flex flex-wrap gap-1 border-b border-border">
         {SHOWN_CLIENT_TABS.map((tab) =>

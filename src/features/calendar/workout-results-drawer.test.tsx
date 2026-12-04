@@ -77,7 +77,7 @@ const comment = (over: Partial<ConversationComment> & { id: string }): Conversat
   mine: false,
   ...over,
 })
-const EMPTY: Conversation = { comments: [], reactions: reactionsOf() }
+const EMPTY: Conversation = { comments: [], reactions: reactionsOf(), exerciseReactions: [] }
 
 function serve(activities: CalendarActivity[], results: WorkoutResults, conversation: Conversation = EMPTY) {
   const calendar: ClientCalendar = {
@@ -316,6 +316,7 @@ describe('workout conversation', () => {
   it('shows the thread: the coach, the client and a private note marked as coaches only', async () => {
     serve([UPPER], LOGGED, {
       reactions: reactionsOf(),
+      exerciseReactions: [],
       comments: [
         comment({ id: 'c1', mine: true }),
         comment({
@@ -408,13 +409,18 @@ describe('workout conversation', () => {
   })
 
   it('gives a reaction and shows it pressed with its count', async () => {
-    serve([UPPER], LOGGED, { comments: [], reactions: reactionsOf({ fire: { count: 1, names: ['Arjun'] } }) })
+    serve([UPPER], LOGGED, {
+      comments: [],
+      reactions: reactionsOf({ fire: { count: 1, names: ['Arjun'] } }),
+      exerciseReactions: [],
+    })
     let sent: unknown
     server.use(
       http.post(`${ITEMS_URL}/a3/conversation/reactions`, async ({ request }) => {
         sent = await request.json()
         return HttpResponse.json({
           reactions: reactionsOf({ thumbs_up: { count: 1, mine: true }, fire: { count: 1, names: ['Arjun'] } }),
+          exerciseReactions: [],
         })
       }),
     )
@@ -426,8 +432,50 @@ describe('workout conversation', () => {
     expect(await within(bar).findByRole('button', { name: 'Thumbs up, 1' })).toHaveAttribute('aria-pressed', 'true')
   })
 
+  it('lets the coach react to the client comment on an exercise, and shows who reacted', async () => {
+    serve(
+      [UPPER],
+      {
+        logged: null,
+        progress: {
+          done: true,
+          savedAt: '2026-11-27T12:00:00.000Z',
+          timerSeconds: null,
+          exercises: [
+            { id: 'x1', label: 'A', name: 'Bench press', mark: 'complete', comment: 'Last set was a grind' },
+            { id: 'x2', label: 'B', name: 'Bent-over row', mark: 'complete', comment: null },
+          ],
+        },
+      },
+      { comments: [], reactions: reactionsOf(), exerciseReactions: [{ exerciseId: 'x1', reactions: reactionsOf({ love: { count: 1, names: ['Neha'] } }) }] },
+    )
+    let sent: unknown
+    server.use(
+      http.post(`${ITEMS_URL}/a3/conversation/reactions`, async ({ request }) => {
+        sent = await request.json()
+        return HttpResponse.json({
+          reactions: reactionsOf(),
+          exerciseReactions: [
+            { exerciseId: 'x1', reactions: reactionsOf({ love: { count: 1, names: ['Neha'] }, fire: { count: 1, mine: true, names: ['Me'] } }) },
+          ],
+        })
+      }),
+    )
+    await openCalendar()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Open Upper A' }))
+    const drawer = await screen.findByRole('dialog', { name: 'Upper A' })
+    const bar = await within(drawer).findByRole('toolbar', { name: 'React to Bench press' })
+    // the reaction already given shows under the comment, with who gave it
+    expect(await within(drawer).findByRole('list', { name: 'Reactions' })).toHaveTextContent('Neha')
+    // an exercise with no client comment has no bar
+    expect(within(drawer).queryByRole('toolbar', { name: 'React to Bent-over row' })).not.toBeInTheDocument()
+    await userEvent.setup().click(within(bar).getByRole('button', { name: 'On fire' }))
+    await waitFor(() => expect(sent).toEqual({ reaction: 'fire', exerciseId: 'x1' }))
+    expect(await within(bar).findByRole('button', { name: 'On fire, 1' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
   it('deletes my own comment', async () => {
-    serve([UPPER], LOGGED, { comments: [comment({ id: 'c1', mine: true })], reactions: reactionsOf() })
+    serve([UPPER], LOGGED, { comments: [comment({ id: 'c1', mine: true })], reactions: reactionsOf(), exerciseReactions: [] })
     let deleted = false
     server.use(
       http.delete(`${ITEMS_URL}/a3/conversation/comments/c1`, () => {

@@ -44,7 +44,7 @@ const LIBRARY: NavItem[] = [
 // The aria-current variants win over the base colours whatever the order of the generated CSS: without them the
 // active item showed light grey text on orange (contrast 1.96, WCAG 1.4.3).
 const linkClass =
-  'group flex h-11 items-center gap-3 rounded-[0.875rem] px-3 text-sm font-bold text-sidebar-muted hover:bg-white/10 aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-accent-foreground aria-[current=page]:hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none'
+  'group flex h-11 [@media(max-height:75rem)]:h-9 items-center gap-3 rounded-[0.875rem] px-3 text-sm font-bold text-sidebar-muted hover:bg-white/10 aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-accent-foreground aria-[current=page]:hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none'
 const activeLinkClass = 'bg-sidebar-accent text-sidebar-accent-foreground hover:bg-sidebar-accent'
 
 function NavLink({ item, summary, onNavigate, small }: { item: NavItem; summary: Summary | undefined; onNavigate?: () => void; small?: boolean }) {
@@ -54,7 +54,7 @@ function NavLink({ item, summary, onNavigate, small }: { item: NavItem; summary:
     <Link
       to={item.to}
       onClick={onNavigate}
-      className={cn(linkClass, small && 'h-[2.375rem] text-[0.8125rem] font-semibold')}
+      className={cn(linkClass, small && 'h-[2.375rem] [@media(max-height:75rem)]:h-8 text-[0.8125rem] font-semibold')}
       activeProps={{ className: activeLinkClass, 'aria-current': 'page' }}
     >
       <Icon aria-hidden="true" className={small ? 'size-4 shrink-0' : 'size-[1.1875rem] shrink-0'} />
@@ -91,7 +91,7 @@ function SidebarContent({ onNavigate, onOpenNotifications }: { onNavigate?: () =
   }
 
   return (
-    <div className="flex h-full flex-col gap-4 p-3">
+    <div className="flex h-full flex-col gap-4 p-3 [@media(max-height:75rem)]:gap-2.5">
       <div className="flex items-center gap-2 px-2 pt-2 text-[1.3125rem] font-extrabold tracking-tight text-white">
         FitSphere
         <span className="rounded-[0.4375rem] bg-sidebar-accent px-[0.4375rem] py-1 text-[0.625rem] font-extrabold tracking-[1.4px] text-sidebar-accent-foreground">COACH</span>
@@ -136,7 +136,7 @@ function SidebarContent({ onNavigate, onOpenNotifications }: { onNavigate?: () =
             params={{ clientId }}
             search={{ plan: 'plans' }}
             onClick={onNavigate}
-            className={cn(linkClass, 'h-[2.375rem] text-[0.8125rem] font-semibold')}
+            className={cn(linkClass, 'h-[2.375rem] [@media(max-height:75rem)]:h-8 text-[0.8125rem] font-semibold')}
           >
             <ClipboardPlus aria-hidden="true" className="size-4 shrink-0" />
             <span className="flex-1">Add plan</span>
@@ -168,7 +168,7 @@ function SidebarContent({ onNavigate, onOpenNotifications }: { onNavigate?: () =
           <DropdownMenuTrigger asChild>
             <button
               type="button"
-              className="flex h-[3.25rem] w-full items-center gap-3 rounded-[0.875rem] px-3 text-left hover:bg-white/10 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+              className="flex h-[3.25rem] [@media(max-height:75rem)]:h-11 w-full items-center gap-3 rounded-[0.875rem] px-3 text-left hover:bg-white/10 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
             >
               <UserAvatar name={personName} photoUrl={settings.data?.photoUrl} className="size-8" tone="orange" />
               <span className="min-w-0 flex-1 leading-4">
@@ -222,7 +222,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       </a>
 
       <aside aria-label="Sidebar" className="hidden w-[14.75rem] shrink-0 bg-sidebar text-sidebar-foreground md:block">
-        <div className="sticky top-0 h-screen overflow-y-auto">
+        {/* The sidebar is as tall as the window and never shows a scrollbar: on a short window the spacing tightens (same design), and if it still does not fit the wheel can reach the rest. */}
+        <div className="sticky top-0 h-screen overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <SidebarContent onOpenNotifications={() => setNotificationsOpen(true)} />
         </div>
       </aside>

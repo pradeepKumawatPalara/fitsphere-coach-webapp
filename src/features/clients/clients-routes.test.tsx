@@ -19,14 +19,14 @@ describe('clients routes', () => {
     expect(screen.getByRole('region', { name: 'Client summary' })).toBeInTheDocument()
   })
 
-  it('shows the calendar inside the client page at /clients/<id>/calendar, with a way back', async () => {
+  it('shows the calendar inside the client page at /clients/<id>/calendar', async () => {
     mockMe(headCoach)
     serveClient()
     emptyCalendar()
     const { container } = renderApp(`/clients/${CLIENT_ID}/calendar`, signedIn())
     expect(await screen.findByRole('heading', { name: 'Aisha Khan' })).toBeInTheDocument()
     expect(await screen.findByRole('region', { name: 'Week of 23 – 29 Nov' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'All clients' })).toHaveAttribute('href', '/clients')
+    expect(screen.queryByRole('link', { name: 'All clients' })).not.toBeInTheDocument()
     expect(await axe(container)).toHaveNoViolations()
   })
 

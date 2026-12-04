@@ -64,9 +64,6 @@ export function ClientPage({ clientId, children }: { clientId: string; children:
   return (
     <div className="flex flex-col gap-4">
       <section aria-label="Client" className="flex flex-wrap items-center gap-[1.125rem] rounded-3xl border-[1.5px] border-client-panel-line bg-client-panel px-[1.375rem] py-5 text-brand-panel-foreground">
-        <div className="w-full">
-          <BackLink onPanel />
-        </div>
         <UserAvatar name={card.name} tone={card.tone} className="size-16 text-xl" />
         <div className="min-w-[13.75rem] flex-1">
           <h1 className="text-[1.75rem] font-extrabold tracking-tight">{card.name}</h1>
@@ -168,9 +165,9 @@ export function ClientPage({ clientId, children }: { clientId: string; children:
   )
 }
 
-function BackLink({ onPanel = false }: { onPanel?: boolean }) {
+function BackLink() {
   return (
-    <Link to="/clients" className={onPanel ? 'inline-flex items-center gap-1 text-[0.8125rem] font-bold text-brand-panel-accent hover:underline' : 'inline-flex items-center gap-1 text-sm font-bold text-accent-text hover:underline'}>
+    <Link to="/clients" className="inline-flex items-center gap-1 text-sm font-bold text-accent-text hover:underline">
       <ChevronLeft aria-hidden="true" className="size-4" strokeWidth={2.4} />
       All clients
     </Link>

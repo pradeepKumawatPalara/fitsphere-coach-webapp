@@ -177,6 +177,87 @@ describe('Needs attention alerts', () => {
     expect(res.statusCode).toBe(400)
   })
 
+  it('takes a date range on the alerts and the feed, and refuses a half, reversed or over-long one (CW-ADR-054)', async () => {
+    const week = '?from=2026-11-23&to=2026-11-29'
+    for (const bad of ['?from=2026-11-23', '?to=2026-11-29', '?from=2026-11-29&to=2026-11-23', '?from=2025-01-01&to=2026-11-29', '?from=nope&to=2026-11-29']) {
+      expect((await h.get(`/v1/coach/dashboard/alerts${bad}`, head.token)).statusCode, bad).toBe(400)
+      expect((await h.get(`/v1/coach/dashboard/feed${bad}`, head.token)).statusCode, bad).toBe(400)
+    }
+    const res = await h.get(`/v1/coach/dashboard/alerts${week}`, head.token)
+    expect(res.statusCode).toBe(200)
+    expect(Object.keys(res.json<{ counts: Record<string, number> }>().counts).sort()).toEqual([...ALERT_KEYS].sort())
+    expect((await h.get(`/v1/coach/dashboard/feed${week}`, head.token)).statusCode).toBe(200)
+  })
+
+  it('judges a range that is already over as it stood when it ended', async () => {
+    // 9 to 15 Nov: nobody had a workout planned or missed a meal, and nobody had weighed in by then
+    const p = await page(head.token, '?limit=50&from=2026-11-09&to=2026-11-15')
+    expect(p.counts).toEqual({ ...Object.fromEntries(ALERT_KEYS.map((k) => [k, 0])), no_weigh_in: 6 })
+  })
+
+  it('turns the cards into follow-up tasks for the chosen dates, and lets one be marked done (CW-ADR-054)', async () => {
+    type T = { id: string; kind: string; text: string; dueDate: string; client: unknown }
+    const week = '&from=2026-11-23&to=2026-11-29'
+    const followUps = async (token: string, status = 'todo', range = week) =>
+      (await h.get(`/v1/coach/dashboard/tasks?status=${status}${range}`, token)).json<{ tasks: T[] }>().tasks.filter((t) => t.kind === 'follow_up')
+    // Fri 27 Nov 2026: Aisha missed and left a workout unmarked this week; Dev has not weighed in.
+    const expected = [
+      ['follow_up:missed_workouts_in_row:2026-11-23:2026-11-29', 'Follow up: 1 client missed workouts in a row', '2026-11-29', null],
+      ['follow_up:training_due:2026-11-23:2026-11-29', 'Follow up: 1 client has workouts not logged', '2026-11-29', null],
+      ['follow_up:no_weigh_in:2026-11-23:2026-11-29', 'Follow up: 1 client has not weighed in', '2026-11-29', null],
+    ]
+    expect((await followUps(head.token)).map((t) => [t.id, t.text, t.dueDate, t.client])).toEqual(expected)
+    // with no dates the tasks are this week's, the same
+    expect((await h.get('/v1/coach/dashboard/tasks?status=todo', head.token)).json<{ tasks: T[] }>().tasks.filter((t) => t.kind === 'follow_up').map((t) => t.id)).toEqual(expected.map((e) => e[0]))
+    // a coach sees tasks about their own clients only: Arjun's clients have none of these three problems
+    expect(await followUps(arjun.token)).toEqual([])
+    expect((await followUps(neha.token)).length).toBe(3)
+    // another range, another set: the days before anyone had weighed in
+    expect((await followUps(head.token, 'todo', '&from=2026-11-09&to=2026-11-15')).map((t) => t.text)).toEqual(['Follow up: 6 clients have not weighed in'])
+
+    const id = 'follow_up:no_weigh_in:2026-11-23:2026-11-29'
+    expect((await h.post('/v1/coach/dashboard/tasks/status', { ids: [id], done: true }, head.token)).statusCode).toBe(200)
+    expect((await followUps(head.token)).map((t) => t.id)).not.toContain(id)
+    expect((await h.get('/v1/coach/dashboard/tasks?status=done', head.token)).json<{ tasks: T[] }>().tasks.map((t) => t.id)).toEqual([id])
+    // a task that does not apply to its dates (no workouts were planned then) cannot be marked done
+    expect((await h.post('/v1/coach/dashboard/tasks/status', { ids: ['follow_up:training_due:2026-11-02:2026-11-08'], done: true }, head.token)).statusCode).toBe(404)
+    expect((await h.post('/v1/coach/dashboard/tasks/status', { ids: [id], done: false }, head.token)).statusCode).toBe(200)
+    expect((await followUps(head.token)).map((t) => t.id)).toContain(id)
+  })
+
+  it('lists, over the chosen dates, the clients the coaches have not touched often enough (CW-ADR-054)', async () => {
+    type Tp = { total: number; goal: number; required: number; clients: Array<{ name: string | null; touchpoints: number; lastContactAt: string | null }> }
+    const touch = (key: string, at: string) =>
+      h.pglite.query("insert into coach.audit_log (gym_id, actor_user_id, action, entity, entity_id, at) values ($1, $2, 'comment.add', 'client', $3, $4)", [head.gymId, neha.userId, id[key], at])
+    const get = async (query: string, token = head.token) => {
+      const res = await h.get(`/v1/coach/dashboard/touchpoints${query}`, token)
+      expect(res.statusCode, query).toBe(200)
+      return res.json<Tp>()
+    }
+    // Neha touches Rohan on Wed 25 Nov (this week) and Aisha on Mon 2 Nov (this month, not this week)
+    await touch('rohan', '2026-11-25T05:00:00Z')
+    await touch('aisha', '2026-11-02T05:00:00Z')
+
+    // this week (no dates asked, then the same dates written out): goal 1 a week, so 1 is asked; everyone but Rohan is short
+    const week = await get('')
+    expect(week).toMatchObject({ goal: 1, required: 1, total: 5 })
+    expect(week.clients.map((c) => c.name)).not.toContain('Rohan Das')
+    expect(await get('?from=2026-11-23&to=2026-11-29')).toEqual(week)
+    // 1 to 30 Nov is 5 weeks: 5 touchpoints are asked, so even Rohan and Aisha (one each) are short
+    const month = await get('?from=2026-11-01&to=2026-11-30&limit=50')
+    expect(month).toMatchObject({ goal: 1, required: 5, total: 6 })
+    expect(month.clients.find((c) => c.name === 'Rohan Das')?.touchpoints).toBe(1)
+    // the fewest touchpoints come first: Rohan and Aisha (1 each) are last
+    expect(month.clients.slice(-2).map((c) => c.touchpoints)).toEqual([1, 1])
+    // a goal of 0 asks nothing of anybody
+    await h.pglite.query('update coach.gym_settings set touchpoint_weekly_goal = 0 where gym_id = $1', [head.gymId])
+    expect((await get('?from=2026-11-01&to=2026-11-30')).total).toBe(0)
+    await h.pglite.query('update coach.gym_settings set touchpoint_weekly_goal = 1 where gym_id = $1', [head.gymId])
+    // a coach sees their own clients only, and a bad range is refused
+    expect((await get('', arjun.token)).clients.map((c) => c.name).sort()).toEqual(['Kabir Shah', 'Meera Iyer', 'Sana Ali'])
+    expect((await h.get('/v1/coach/dashboard/touchpoints?from=2026-11-29&to=2026-11-23', head.token)).statusCode).toBe(400)
+  })
+
   describe('snooze', () => {
     it("hides a client's alerts from the person who snoozed them, until 00:00 of the day in the gym's zone", async () => {
       const res = await h.post(`/v1/coach/clients/${id.dev}/snooze`, { until: '2026-11-28' }, neha.token)

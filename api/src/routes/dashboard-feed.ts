@@ -2,8 +2,11 @@ import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import type { Deps } from '../app.ts'
 import type { Queryable } from '../db.ts'
+import { addDays } from '../compliance/dates.ts'
+import { dayStartInstant } from '../compliance/period.ts'
 import { ApiError } from '../errors.ts'
 import { CLIENT_FROM } from './clients.ts'
+import { rangeFields, rangeOf } from './date-range.ts'
 
 // The Dashboard's Live feed (task D09.3 slice S3, spec docs/specs/D09.3-dashboard-tasks-feed-touchpoints.md 5.3 and
 // 7.2): what clients did in the client app in the last 7 days, newest first. Read only: nothing here writes anything.
@@ -37,6 +40,8 @@ const querySchema = z.object({
   coaches: commaList.pipe(z.array(z.uuid()).max(50)).optional(),
   cursor: z.string().max(300).optional(),
   limit: z.coerce.number().int().min(1).max(50).default(10),
+  /** The Dashboard's date range (CW-ADR-054), both days or neither. Left out: the last 7 days. */
+  ...rangeFields,
 })
 
 /** The last item of a page: its time and its key ("meal:<client>:<id>" or "workout:<calendar id>"). */
@@ -126,12 +131,19 @@ export function registerDashboardFeedRoutes(app: FastifyInstance, deps: Deps) {
     const query = querySchema.safeParse(request.query)
     if (!query.success) throw new ApiError('VALIDATION_FAILED')
     const { type, q, coaches, cursor, limit } = query.data
+    const range = rangeOf(query.data)
     const after = cursor ? decode(cursor) : null
     const onlyMine = membership.role === 'head_coach' ? null : account.id
     const like = q ? `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null
-    const since = new Date(clock().getTime() - FEED_WINDOW_DAYS * 86_400_000)
-
     const result = await deps.db.run(async (tx) => {
+      // the last 7 days, or the chosen dates: from the start of the first day to the end of the last, in the gym's zone
+      let since = new Date(clock().getTime() - FEED_WINDOW_DAYS * 86_400_000)
+      let until = new Date(clock().getTime() + 86_400_000)
+      if (range) {
+        const zone = (await tx.query<{ zone: string | null }>('select timezone as zone from coach.gyms where id = coach.current_gym_id()')).rows[0]?.zone ?? 'Asia/Kolkata'
+        since = dayStartInstant(range.start, zone)
+        until = dayStartInstant(addDays(range.end, 1), zone)
+      }
       // the same client scope and search as Needs attention (dashboard.ts)
       const rows = await tx.query<FeedRow>(
         `with scope as (
@@ -151,7 +163,7 @@ export function registerDashboardFeedRoutes(app: FastifyInstance, deps: Deps) {
                   null::text as activity_id, null::text as title, null::float8 as duration_seconds
              from coach_read.meals m
              join scope s on s.client_user_id = m.client_user_id and s.nutrition_enabled
-            where $4::text in ('all', 'meal') and m.recorded_at >= $5
+            where $4::text in ('all', 'meal') and m.recorded_at >= $5 and m.recorded_at < $9
          ),
          -- the pairing of calendar-results.ts: the n-th calendar workout of a client's day with the n-th logged one
          planned as (
@@ -177,13 +189,13 @@ export function registerDashboardFeedRoutes(app: FastifyInstance, deps: Deps) {
              from planned p
              join logged l on l.client_user_id = p.client_user_id and l.day = p.day and l.n = p.n
              join scope s on s.client_user_id = p.client_user_id
-            where p.status = 'done' and p.published_at is not null and l.recorded_at >= $5
+            where p.status = 'done' and p.published_at is not null and l.recorded_at >= $5 and l.recorded_at < $9
          )
          select * from (select * from meals union all select * from workouts) f
           where ($6::timestamptz is null or (f.at, f.key) < ($6::timestamptz, $7::text))
           order by f.at desc, f.key desc
           limit $8`,
-        [onlyMine, like, coaches && coaches.length > 0 ? coaches : null, type, since, after?.at ?? null, after?.key ?? null, limit + 1],
+        [onlyMine, like, coaches && coaches.length > 0 ? coaches : null, type, since, after?.at ?? null, after?.key ?? null, limit + 1, until],
       )
       const page = rows.rows.slice(0, limit)
       const meals = page.filter((r) => r.kind === 'meal')

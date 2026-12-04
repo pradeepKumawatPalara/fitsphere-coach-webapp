@@ -51,6 +51,7 @@ function useRefreshTouchpointsOnConversation() {
         if (!event.query.queryHash.startsWith('["calendar-conversation"') || event.query.state.dataUpdateCount < 2) return
         void queryClient.invalidateQueries({ queryKey: ['client-overview'] })
         void queryClient.invalidateQueries({ queryKey: ['clients'] })
+        void queryClient.invalidateQueries({ queryKey: ['dashboard-touchpoints'] })
       }),
     [queryClient],
   )
@@ -69,7 +70,7 @@ export function LiveFeedCard({ scope, timeZone }: { scope: DashboardScope; timeZ
   const [talking, setTalking] = useState<FeedWorkout | null>(null)
 
   return (
-    <section aria-labelledby="live-feed-heading" className="rounded-[1.375rem] border border-border bg-card p-5">
+    <section aria-labelledby="live-feed-heading" className="flex flex-col rounded-[1.375rem] border border-border bg-card p-5">
       <div className="flex flex-wrap items-center gap-2">
         <h2 id="live-feed-heading" className="flex-1 text-lg font-extrabold">
           Live feed
@@ -87,7 +88,7 @@ export function LiveFeedCard({ scope, timeZone }: { scope: DashboardScope; timeZ
           ))}
         </select>
       </div>
-      <div className="mt-3.5">
+      <div className="mt-3.5 flex min-h-0 flex-1 flex-col">
         {feed.isPending ? (
           <LoadingState label="Loading the live feed" />
         ) : feed.isError ? (
@@ -103,8 +104,8 @@ export function LiveFeedCard({ scope, timeZone }: { scope: DashboardScope; timeZ
             <p className="mt-0.5 text-[0.8125rem] text-muted-foreground">{EMPTY[type]}</p>
           </div>
         ) : (
-          // with items: a fixed height on every screen, scrolling inside and loading more at the bottom (5.6)
-          <div ref={scroller} className="h-[24rem] overflow-x-hidden overflow-y-auto pr-1">
+          // with items: a height that fits the rows up to a maximum, then scrolling inside and loading more at the bottom (5.6)
+          <div ref={scroller} className="min-h-0 max-h-[24rem] flex-1 overflow-x-hidden overflow-y-auto pr-1">
             <ul aria-label="Recent activity">
               {items.map((item) => (
                 <FeedRow

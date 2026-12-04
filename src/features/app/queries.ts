@@ -15,6 +15,7 @@ import type {
   CoachInvitedClient,
   CoachList,
   DashboardAlertsPage,
+  TouchpointClientsPage,
   Invitation,
   InviteResult,
   MyInvitation,
@@ -469,6 +470,24 @@ export function useClientOverview(coaches: string[] = []) {
   })
 }
 
+/** The Dashboard's Touchpoints list over its dates, page by page. `coaches` is the "Showing" switcher. */
+export function useTouchpointClients(coaches: string[], range: { from: string; to: string }, pageSize = 10) {
+  const api = useApi()
+  return useInfiniteQuery({
+    queryKey: ['dashboard-touchpoints', coaches, range.from, range.to, pageSize] as const,
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) => {
+      const qs = new URLSearchParams({ limit: String(pageSize), offset: String(pageParam), from: range.from, to: range.to })
+      if (coaches.length > 0) qs.set('coaches', coaches.join(','))
+      return api.get<TouchpointClientsPage>(`/v1/coach/dashboard/touchpoints?${qs.toString()}`)
+    },
+    getNextPageParam: (last, all) => {
+      const loaded = all.reduce((sum, page) => sum + page.clients.length, 0)
+      return loaded < last.total && last.clients.length > 0 ? loaded : undefined
+    },
+  })
+}
+
 export type DashboardAlertsParams = {
   search: string
   coaches: string[]
@@ -477,6 +496,8 @@ export type DashboardAlertsParams = {
   sort: 'urgent' | 'name' | 'newest'
   /** true: the clients the caller has snoozed. */
   snoozed?: boolean
+  /** The Dashboard's dates, both included; left out, the rules as they stand now. */
+  range?: { from: string; to: string }
 }
 
 /** Needs attention on the Dashboard (D09.2), page by page. */
@@ -485,7 +506,7 @@ export function useDashboardAlerts(params: DashboardAlertsParams, pageSize = 6) 
   const search = params.search.trim()
   const snoozed = params.snoozed ?? false
   return useInfiniteQuery({
-    queryKey: ['dashboard-alerts', search, params.coaches, params.alerts, params.sort, snoozed, pageSize] as const,
+    queryKey: ['dashboard-alerts', search, params.coaches, params.alerts, params.sort, snoozed, params.range?.from ?? null, params.range?.to ?? null, pageSize] as const,
     initialPageParam: 0,
     queryFn: ({ pageParam }) => {
       const qs = new URLSearchParams({ limit: String(pageSize), offset: String(pageParam), sort: params.sort })
@@ -493,6 +514,10 @@ export function useDashboardAlerts(params: DashboardAlertsParams, pageSize = 6) 
       if (params.coaches.length > 0) qs.set('coaches', params.coaches.join(','))
       if (params.alerts.length > 0) qs.set('alerts', params.alerts.join(','))
       if (snoozed) qs.set('snoozed', 'true')
+      if (params.range) {
+        qs.set('from', params.range.from)
+        qs.set('to', params.range.to)
+      }
       return api.get<DashboardAlertsPage>(`/v1/coach/dashboard/alerts?${qs.toString()}`)
     },
     getNextPageParam: (last, all) => {

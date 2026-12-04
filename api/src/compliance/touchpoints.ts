@@ -21,11 +21,20 @@ export function touchpoints(
   goal: number,
   timeZone: string,
 ): { thisWeek: number; goal: number; met: boolean | null } {
-  const start = weekStart(asOf, weekResetDay)
+  const count = touchpointsBetween(events, weekStart(asOf, weekResetDay), asOf, timeZone)
+  const met = goal === 0 ? null : count >= goal
+  return { thisWeek: count, goal, met }
+}
+
+/**
+ * The same count over any days, `start` to `end` both included, as the Dashboard's date range needs it (CW-ADR-054):
+ * the 10-minute window groups actions the same way; only the days that count differ.
+ */
+export function touchpointsBetween(events: readonly TouchEvent[], start: Day, end: Day, timeZone: string): number {
   const groups = new Map<string, number[]>()
   for (const e of events) {
     const day = toDay(e.at, timeZone)
-    if (day < start || day > asOf) continue
+    if (day < start || day > end) continue
     const key = `${e.actorId}\u0000${e.clientId}`
     groups.set(key, [...(groups.get(key) ?? []), new Date(e.at).getTime()])
   }
@@ -42,5 +51,5 @@ export function touchpoints(
       }
     }
   }
-  return { thisWeek: count, goal, met: goal === 0 ? null : count >= goal }
+  return count
 }

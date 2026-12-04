@@ -65,6 +65,8 @@ Related docs: `CLAUDE.md` (rules for Claude Code), `docs/FITSPHERE_COACH_WEBAPP.
 | [CW-D-51](adr/CW-ADR-051-client-workout-progress-read.md) | A client's coach-workout progress is read from the client app's `app.coach_workout_progress` through a read-only `coach_read` view (migration 0029); a finished workout shows Done by the client app's rule; the results endpoint returns marks and comments; exercise ids stay the same when a coach re-publishes | 🟡 Proposed | Dec 2026 |
 | [CW-D-52](adr/CW-ADR-052-workout-thread-client-replies.md) | A client can reply to a coach's comment: one flat thread per workout, three owner-only functions the client app calls (migration 0031), messages streamed live on the private channel, a reply is not a touchpoint | 🟡 Proposed | Dec 2026 |
 | [CW-D-53](adr/CW-ADR-053-coach-live-thread-stream.md) | The coach web app receives thread messages live through our API as server-sent events (never Supabase from the browser), with catch-up by message id | 🟡 Proposed | Dec 2026 |
+| [CW-D-54](adr/CW-ADR-054-dashboard-period-filter.md) | The whole Dashboard follows a start and an end date (opens on the current week, up to 366 days): the cards, Needs attention, Live feed and My Task follow them; follow-up tasks are made from the cards; Touchpoints stays weekly; search lives in Needs attention | 🟡 Proposed | Dec 2026 |
+| [CW-D-55](adr/CW-ADR-055-web-hosting-firebase.md) | The web app is hosted on Firebase Hosting instead of Hostinger; the API stays on Cloud Run and the data on Supabase. Supersedes the web half of CW-D-07 once Accepted | 🟡 Proposed | Dec 2026 |
 
 ---
 
@@ -744,6 +746,28 @@ Google Cloud budget alerts are set up from day one.
 **Rejected:** the browser joining Realtime directly (breaks rule 1); polling only (replies take seconds).
 
 **To confirm:** the owner's name and approval date; Cloud Run request time limit, instances and cost; whether the client list and dashboard also stream.
+
+## CW-D-54 · The whole Dashboard follows a start and an end date
+**Status:** 🟡 Proposed (see [CW-ADR-054](adr/CW-ADR-054-dashboard-period-filter.md))
+
+**Context:** the Dashboard showed how clients stand right now; the owner first asked for Today / Week / Month / Year, then (4 Dec 2026) for weekly only.
+
+**Proposal:** the current calendar week in the gym's time zone everywhere on the Dashboard; the existing Needs-attention rules judged inside the week; To-do shows this week's tasks and gets weekly tasks made from the cards.
+
+**Rejected:** a period control; rolling windows; a second, period-only set of metrics.
+
+**To confirm:** the owner's name and approval date; whether Touchpoints should follow the dates (with a goal that scales); whether each follow-up task should list its clients; the time a Year-length range takes on a large gym.
+
+## CW-D-55 · The web app is hosted on Firebase Hosting
+**Status:** 🟡 Proposed (see [CW-ADR-055](adr/CW-ADR-055-web-hosting-firebase.md))
+
+**Context:** CW-D-07 puts the static web app on Hostinger. The API now runs on Cloud Run (Mumbai); the developer said in chat on 4 Dec 2026 that Firebase Hosting is approved.
+
+**Proposal:** serve `dist/` from Firebase Hosting (`firebase.json`: SPA fallback, cache and security headers, CSP for our API, Supabase Auth and R2). The API stays on Cloud Run and the data on Supabase.
+
+**Rejected:** staying on Hostinger; Railway; Firebase Functions or Firestore.
+
+**To confirm:** the owner's name and approval date; the final web address; whether Hostinger is switched off. `CLAUDE.md` "Hosting and deploy" is updated only once this is Accepted.
 
 ---
 ## How to add a decision

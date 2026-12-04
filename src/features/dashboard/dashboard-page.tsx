@@ -1,14 +1,17 @@
 import { useState } from 'react'
 
 import { useCoaches, useSettings } from '@/features/app/queries'
-import { useDebouncedValue } from '@/features/clients/use-debounced-value'
+import { useMe } from '@/features/auth/use-me'
 import { ClientServicesDialog } from '@/features/clients/client-services-dialog'
 import { toCardData } from '@/features/clients/client-mapper'
 import { MoveClientDialog } from '@/features/coaches/coach-dialogs'
 import type { AlertClient, TeamRole } from '@/lib/api'
+import { dayIn } from './alerts'
 import { ALL_COACHES, DashboardHeader } from './dashboard-header'
 import { DashboardTiles } from './dashboard-tiles'
 import { FirstVisitSteps } from './first-visit-steps'
+import { currentWeek, rangeWords, type DateRange } from './needs'
+import { useGymSettings } from './use-gym-settings'
 import { NeedsAttentionCard, type RowActions } from './needs-attention-card'
 import { LiveFeedCard } from './live-feed-card'
 import { TodoCard } from './todo-card'
@@ -29,40 +32,70 @@ export function DashboardPage({ team }: Props) {
   const isHead = team.role === 'head_coach'
   const settings = useSettings()
   const people = useCoaches({ enabled: isHead }).data?.coaches ?? []
-  const [coach, setCoach] = useState(ALL_COACHES)
-  const [search, setSearch] = useState('')
-  const q = useDebouncedValue(search).trim()
+  const meId = useMe().data?.user.id
+  // The "Showing" switcher opens on the signed-in person's own clients (Dashboard owner, 4 Dec 2026); "All coaches"
+  // is one choice away. Until the person picks, it follows who is signed in, and falls back to everyone when they
+  // are not in the team list (a head coach with no coaching role of their own).
+  const [picked, setCoach] = useState<string | null>(null)
+  const coach = picked ?? (meId && people.some((p) => p.userId === meId) ? meId : ALL_COACHES)
   const coaches = isHead && coach !== ALL_COACHES ? [coach] : []
-  const scope = { search: q, coaches }
   const timeZone = settings.data?.timeZone ?? DEFAULT_TIME_ZONE
+  // The dates every part of the page follows (CW-ADR-054). It opens on this gym week; the start and end dates in the
+  // header change it, and until they are touched it follows the clock and the gym's week-start day.
+  const gym = useGymSettings()
+  const week = currentWeek(dayIn(new Date(), timeZone), gym.data?.weekResetDay ?? 1)
+  const [pickedRange, setRange] = useState<DateRange | null>(null)
+  const range = pickedRange ?? week
+  const scope = { coaches, range }
 
   // the row menu's dialogs, reused from the Clients tab
   const [services, setServices] = useState<AlertClient | null>(null)
   const [moving, setMoving] = useState<AlertClient | null>(null)
   const from = moving ? people.find((p) => p.userId === moving.coach?.userId) : undefined
-  const actions: RowActions = { services: setServices, move: isHead && people.length > 0 ? setMoving : undefined }
+  const actions: RowActions = {
+    services: setServices,
+    move: isHead && people.length > 0 ? setMoving : undefined,
+  }
 
   return (
     <div className="flex flex-col gap-[1.375rem]">
-      <DashboardHeader isHead={isHead} coach={coach} onCoachChange={setCoach} search={search} onSearchChange={setSearch} />
+      <DashboardHeader
+        isHead={isHead}
+        coach={coach}
+        onCoachChange={setCoach}
+        range={range}
+        onRangeChange={setRange}
+      />
       {/* D03.3: first-visit steps, head coach only, while the team has no clients (design "01b", F). */}
       {isHead ? <FirstVisitSteps teamName={team.name} /> : null}
-      <DashboardTiles coaches={coaches} people={people} />
-      {/* the narrow column is the design's 22.5rem, and never more than 36 % of the width on smaller screens */}
-      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,min(22.5rem,36%))] items-start gap-[1.375rem]">
-        <div className="flex min-w-0 flex-col gap-4">
+      <DashboardTiles coaches={coaches} range={range} when={rangeWords(range, week)} />
+      {/* the narrow column is the design's 22.5rem, and never more than 36 % of the width on smaller screens.
+          The two columns are always the same height: whatever the data, the last card of the shorter one grows to
+          meet the other, so the bottom edges line up (Dashboard owner, 4 Dec 2026). */}
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,min(22.5rem,36%))] items-stretch gap-[1.375rem]">
+        <div className="flex min-w-0 flex-col gap-4 [&>section:last-child]:flex-1">
           <NeedsAttentionCard scope={scope} timeZone={timeZone} actions={actions} />
-          <TouchpointsCard scope={scope} isHead={isHead} timeZone={timeZone} />
+          <TouchpointsCard scope={scope} isHead={isHead} timeZone={timeZone} when={rangeWords(range, week)} />
         </div>
-        <div className="flex min-w-0 flex-col gap-4">
-          <TodoCard timeZone={timeZone} coaches={coaches} />
+        <div className="flex min-w-0 flex-col gap-4 [&>section:last-child]:flex-1">
+          <TodoCard timeZone={timeZone} coaches={coaches} range={range} />
           <LiveFeedCard scope={scope} timeZone={timeZone} />
         </div>
       </div>
-      <ClientServicesDialog client={services ? toCardData(services) : null} onClose={() => setServices(null)} />
+      <ClientServicesDialog
+        client={services ? toCardData(services) : null}
+        onClose={() => setServices(null)}
+      />
       {from && moving ? (
         <MoveClientDialog
-          client={{ userId: moving.userId, name: moving.name ?? 'this client', goal: moving.goal ?? '', since: '', training30: null, nutrition30: null }}
+          client={{
+            userId: moving.userId,
+            name: moving.name ?? 'this client',
+            goal: moving.goal ?? '',
+            since: '',
+            training30: null,
+            nutrition30: null,
+          }}
           from={from}
           coaches={people}
           onClose={() => setMoving(null)}

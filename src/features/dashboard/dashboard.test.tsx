@@ -1,9 +1,9 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { axe } from 'vitest-axe'
 
-import type { AlertClient, AlertKey, ClientAlert, ClientListItem, ClientOverview, CoachMember, DashboardAlertsPage, GymSettings, RecentWeeks } from '@/lib/api'
+import type { AlertClient, AlertKey, ClientAlert, ClientOverview, CoachMember, DashboardAlertsPage, GymSettings, RecentWeeks, TouchpointClientsPage } from '@/lib/api'
 import { serveCalendarApi } from '@/test/calendar-fixtures'
 import { AISHA, serveClient } from '@/test/client-fixtures'
 import { createFakeAuth } from '@/test/fake-auth'
@@ -67,6 +67,9 @@ function mockDashboard(clients: AlertClient[] = [AISHA_ROW, DEV, MEERA], overvie
   const asked = {
     alerts: [] as URL[],
     overview: [] as URL[],
+    clients: [] as URL[],
+    feed: [] as URL[],
+    tasks: [] as URL[],
     snoozes: [] as Array<{ id: string; until: string }>,
     unsnoozes: [] as string[],
     gymSettings: [] as Array<Partial<GymSettings>>,
@@ -110,13 +113,25 @@ function mockDashboard(clients: AlertClient[] = [AISHA_ROW, DEV, MEERA], overvie
       return HttpResponse.json({ ok: true })
     }),
     // the "Touchpoints for this week" card (D09.3) reads the Clients list
-    http.get(`${API}/v1/coach/clients`, () => {
-      const dev: ClientListItem = { ...DEV, needs: ['no_touchpoint'] }
-      return HttpResponse.json({ total: 1, clients: [dev] })
+    http.get(`${API}/v1/coach/dashboard/touchpoints`, ({ request }) => {
+      asked.clients.push(new URL(request.url))
+      const page: TouchpointClientsPage = {
+        total: 1,
+        goal: gym.touchpointWeeklyGoal,
+        required: gym.touchpointWeeklyGoal,
+        clients: [{ userId: DEV.userId, name: DEV.name, lastContactAt: null, touchpoints: 0 }],
+      }
+      return HttpResponse.json(page)
     }),
-    // Today's to-do and the Live feed (D09.3): empty here; their own tests are in todo-card and live-feed-card
-    http.get(`${API}/v1/coach/dashboard/tasks`, () => HttpResponse.json({ tasks: [], counts: { todo: 0, done: 0 }, total: 0 })),
-    http.get(`${API}/v1/coach/dashboard/feed`, () => HttpResponse.json({ items: [], nextCursor: null })),
+    // This week's to-do and the Live feed (D09.3): empty here; their own tests are in todo-card and live-feed-card
+    http.get(`${API}/v1/coach/dashboard/tasks`, ({ request }) => {
+      asked.tasks.push(new URL(request.url))
+      return HttpResponse.json({ tasks: [], counts: { todo: 0, done: 0 }, total: 0 })
+    }),
+    http.get(`${API}/v1/coach/dashboard/feed`, ({ request }) => {
+      asked.feed.push(new URL(request.url))
+      return HttpResponse.json({ items: [], nextCursor: null })
+    }),
     // the touchpoint goal (D09.3 S2), kept in memory so a save shows on the card
     http.get(`${API}/v1/coach/gym-settings`, () => HttpResponse.json(gym)),
     http.patch(`${API}/v1/coach/gym-settings`, async ({ request }) => {
@@ -132,11 +147,17 @@ function mockDashboard(clients: AlertClient[] = [AISHA_ROW, DEV, MEERA], overvie
 const needsCard = () => screen.getByRole('region', { name: 'Needs attention' })
 const tomorrow = () => addDays(dayIn(new Date(), 'Asia/Kolkata'), 1)
 
+/** The Showing switcher opens on the signed-in person's own clients; most tests want the whole gym. */
+async function showEveryone() {
+  await userEvent.setup().selectOptions(await screen.findByRole('combobox', { name: 'Showing' }), 'all')
+}
+
 describe('header', () => {
   it('greets the person by their saved first name, under the date', async () => {
     mockMe(headCoach, { settings: { displayName: 'Rahul Mehta' } })
     mockDashboard()
     renderApp('/dashboard', signedIn())
+    await showEveryone()
     expect(await screen.findByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening), Rahul$/ })).toBeInTheDocument()
     expect(screen.getByText(/^(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day · \d{1,2} [A-Z][a-z]{2}$/)).toBeInTheDocument()
   })
@@ -152,6 +173,7 @@ describe('header', () => {
     mockMe(headCoach)
     const asked = mockDashboard()
     renderApp('/dashboard', signedIn())
+    await showEveryone()
     const showing = await screen.findByRole('combobox', { name: 'Showing' })
     expect(within(showing).getByRole('option', { name: 'All coaches (3)' })).toBeInTheDocument()
     expect(within(showing).getByRole('option', { name: 'Rahul Mehra (me)' })).toBeInTheDocument()
@@ -161,9 +183,12 @@ describe('header', () => {
     expect(within(needsCard()).getByText('Dev Patel')).toBeInTheDocument()
     expect(within(needsCard()).getByRole('button', { name: 'All 2', pressed: true })).toBeInTheDocument()
     expect(asked.alerts.some((u) => u.searchParams.get('coaches') === 'u2')).toBe(true)
-    expect(asked.overview.some((u) => u.searchParams.get('coaches') === 'u2')).toBe(true)
+    expect(asked.clients.some((u) => u.searchParams.get('coaches') === 'u2')).toBe(true)
     const tiles = screen.getByRole('region', { name: 'Today at a glance' })
-    await waitFor(() => expect(within(tiles).getByText('1 missing workouts · 1 not logged · 1 no food · 1 no weigh-in')).toBeInTheDocument())
+    await waitFor(() => expect(tileValue(tiles, 'Plans ending')).toBe('0'))
+    expect(tileValue(tiles, 'Missed workouts')).toBe('1')
+    expect(tileValue(tiles, 'Workouts not logged')).toBe('1')
+    expect(tileValue(tiles, 'No weigh-in')).toBe('1')
   })
 
   it('gives a coach no coach switcher', async () => {
@@ -178,6 +203,7 @@ describe('header', () => {
     mockMe(headCoach)
     mockDashboard()
     renderApp('/dashboard', signedIn())
+    await showEveryone()
     await within(await screen.findByRole('region', { name: 'Needs attention' })).findByText('Dev Patel')
     await userEvent.setup().type(screen.getByRole('searchbox', { name: 'Search clients' }), 'meera')
     await waitFor(() => expect(within(needsCard()).queryByText('Dev Patel')).not.toBeInTheDocument())
@@ -188,23 +214,99 @@ describe('header', () => {
     mockMe(headCoach)
     mockDashboard()
     renderApp('/dashboard', signedIn())
+    await showEveryone()
     await userEvent.setup().click(await screen.findByRole('button', { name: 'Invite client' }))
     expect(await screen.findByRole('dialog')).toBeInTheDocument()
   })
 })
 
+/** The big number of the card with this label. */
+const tileValue = (tiles: HTMLElement, label: string) => within(within(tiles).getByText(label).closest('div')?.parentElement ?? tiles).getByText(/^\d+$/).textContent
+
 describe('tiles', () => {
-  it('shows who needs the coach today, compliance, touchpoints and clients', async () => {
+  it('shows four cards, each the number of clients behind one Needs-attention rule', async () => {
     mockMe(headCoach, { summary: { clients: 18 } })
     mockDashboard()
     renderApp('/dashboard', signedIn())
+    await showEveryone()
     const tiles = await screen.findByRole('region', { name: 'Today at a glance' })
-    expect(await within(tiles).findByText('1 missing workouts · 1 not logged · 1 no food · 1 no weigh-in · 1 plan ending')).toBeInTheDocument()
-    expect(within(tiles).getByText('3')).toBeInTheDocument()
-    expect(within(tiles).getByText('58%')).toBeInTheDocument()
-    expect(within(tiles).getByText('Training 62% · Nutrition 54% · 30 days')).toBeInTheDocument()
-    expect(within(tiles).getByText('of 14 clients met their weekly goal')).toBeInTheDocument()
-    expect(within(tiles).getByText('18')).toBeInTheDocument()
+    await waitFor(() => expect(tileValue(tiles, 'Plans ending')).toBe('1'))
+    expect(tileValue(tiles, 'Missed workouts')).toBe('1')
+    expect(tileValue(tiles, 'Workouts not logged')).toBe('1')
+    expect(tileValue(tiles, 'No weigh-in')).toBe('1')
+    expect(within(tiles).getByText('clients with a plan ending this week')).toBeInTheDocument()
+  })
+})
+
+describe('the Showing switcher', () => {
+  it("opens on the signed-in person's own clients, and All coaches is one choice away", async () => {
+    mockMe(headCoach)
+    const asked = mockDashboard()
+    renderApp('/dashboard', signedIn())
+    const showing = await screen.findByRole('combobox', { name: 'Showing' })
+    // the signed-in head coach is u1 ("Rahul Mehra (me)"): the cards, Needs attention and the feed ask for u1 only
+    await waitFor(() => expect(showing).toHaveValue('u1'))
+    await waitFor(() => expect(asked.alerts.some((u) => u.searchParams.get('coaches') === 'u1')).toBe(true))
+    await userEvent.setup().selectOptions(showing, 'all')
+    await within(needsCard()).findByText('Meera Iyer')
+  })
+})
+
+describe('the dates (CW-ADR-054)', () => {
+  const days = (a: string, b: string) => (Date.parse(b) - Date.parse(a)) / 86_400_000
+
+  it('opens on this week and sends its dates to the cards, Needs attention, My Task and the live feed', async () => {
+    mockMe(headCoach)
+    const asked = mockDashboard()
+    renderApp('/dashboard', signedIn())
+    const group = await screen.findByRole('group', { name: 'Dates' })
+    const from = within(group).getByLabelText<HTMLInputElement>('Start date')
+    const to = within(group).getByLabelText<HTMLInputElement>('End date')
+    expect(days(from.value, to.value)).toBe(6)
+    await waitFor(() => expect(asked.alerts.length).toBeGreaterThan(0))
+    await waitFor(() => expect(asked.feed.length).toBeGreaterThan(0))
+    await waitFor(() => expect(asked.tasks.length).toBeGreaterThan(0))
+    for (const list of [asked.alerts, asked.feed, asked.tasks]) {
+      expect(list.every((u) => u.searchParams.get('from') === from.value && u.searchParams.get('to') === to.value)).toBe(true)
+    }
+    expect(within(screen.getByRole('region', { name: 'Today at a glance' })).getByText('clients missed workouts in a row this week')).toBeInTheDocument()
+  })
+
+  it('changes every part at once when the dates change, and the cards say so', async () => {
+    mockMe(headCoach)
+    const asked = mockDashboard()
+    renderApp('/dashboard', signedIn())
+    const group = await screen.findByRole('group', { name: 'Dates' })
+    fireEvent.change(within(group).getByLabelText('Start date'), { target: { value: '2026-11-01' } })
+    fireEvent.change(within(group).getByLabelText('End date'), { target: { value: '2026-11-30' } })
+    const asks = (list: URL[]) => list.some((u) => u.searchParams.get('from') === '2026-11-01' && u.searchParams.get('to') === '2026-11-30')
+    await waitFor(() => expect(asks(asked.alerts)).toBe(true))
+    await waitFor(() => expect(asks(asked.feed)).toBe(true))
+    await waitFor(() => expect(asks(asked.tasks)).toBe(true))
+    expect(within(screen.getByRole('region', { name: 'Today at a glance' })).getByText('clients missed workouts in a row in these dates')).toBeInTheDocument()
+  })
+
+  it('never lets the end come before the start: the other date follows', async () => {
+    mockMe(headCoach)
+    mockDashboard()
+    renderApp('/dashboard', signedIn())
+    const group = await screen.findByRole('group', { name: 'Dates' })
+    fireEvent.change(within(group).getByLabelText('Start date'), { target: { value: '2026-11-01' } })
+    fireEvent.change(within(group).getByLabelText('End date'), { target: { value: '2026-11-10' } })
+    fireEvent.change(within(group).getByLabelText('Start date'), { target: { value: '2026-11-20' } })
+    expect(within(group).getByLabelText('End date')).toHaveValue('2026-11-20')
+    // a range longer than the API reads (366 days) pulls the other end in: 2024 is a leap year, so 1 Jan to 31 Dec
+    fireEvent.change(within(group).getByLabelText('Start date'), { target: { value: '2024-01-01' } })
+    expect(within(group).getByLabelText('End date')).toHaveValue('2024-12-31')
+  })
+
+  it('has the search box in Needs attention, not in the header', async () => {
+    mockMe(headCoach)
+    mockDashboard()
+    renderApp('/dashboard', signedIn())
+    const card = await screen.findByRole('region', { name: 'Needs attention' })
+    expect(within(card).getByRole('searchbox', { name: 'Search clients' })).toBeInTheDocument()
+    expect(screen.getAllByRole('searchbox', { name: 'Search clients' })).toHaveLength(1)
   })
 })
 
@@ -213,6 +315,7 @@ describe('needs attention', () => {
     mockMe(headCoach)
     mockDashboard()
     renderApp('/dashboard', signedIn())
+    await showEveryone()
     const card = await screen.findByRole('region', { name: 'Needs attention' })
     const dev = await within(card).findByRole('button', { name: /Dev Patel/ })
     expect(dev).toHaveTextContent('Coach Neha · Fat loss')
@@ -227,6 +330,7 @@ describe('needs attention', () => {
     mockMe(headCoach)
     mockDashboard()
     renderApp('/dashboard', signedIn())
+    await showEveryone()
     const aisha = await within(await screen.findByRole('region', { name: 'Needs attention' })).findByRole('button', { name: /Aisha Khan/ })
     expect(aisha).toHaveAttribute('aria-expanded', 'false')
     await userEvent.setup().click(aisha)
@@ -252,6 +356,7 @@ describe('needs attention', () => {
     mockMe(headCoach)
     mockDashboard()
     renderApp('/dashboard', signedIn())
+    await showEveryone()
     const card = await screen.findByRole('region', { name: 'Needs attention' })
     const message = await within(card).findByRole('button', { name: 'Message Dev: coming soon' })
     expect(message).toHaveAttribute('aria-disabled', 'true')
@@ -266,6 +371,7 @@ describe('needs attention', () => {
     mockMe(headCoach)
     mockDashboard()
     renderApp('/dashboard', signedIn())
+    await showEveryone()
     const card = await screen.findByRole('region', { name: 'Needs attention' })
     expect(await within(card).findByRole('link', { name: 'Open calendar of Dev' })).toHaveAttribute('href', '/clients/c1/calendar')
     expect(within(card).getByRole('link', { name: 'Open calendar of Meera' })).toHaveAttribute('href', '/clients/c2/calendar')
@@ -288,6 +394,7 @@ describe('needs attention', () => {
     mockMe(headCoach)
     const asked = mockDashboard()
     renderApp('/dashboard', signedIn())
+    await showEveryone()
     const user = userEvent.setup()
     const card = await screen.findByRole('region', { name: 'Needs attention' })
     await within(card).findByText('Dev Patel')
@@ -310,6 +417,7 @@ describe('needs attention', () => {
     mockMe(headCoach)
     const asked = mockDashboard()
     renderApp('/dashboard', signedIn())
+    await showEveryone()
     const user = userEvent.setup()
     const card = await screen.findByRole('region', { name: 'Needs attention' })
     await within(card).findByText('Dev Patel')
@@ -341,6 +449,7 @@ describe('needs attention', () => {
     mockMe(headCoach)
     const asked = mockDashboard()
     renderApp('/dashboard', signedIn())
+    await showEveryone()
     const user = userEvent.setup()
     const card = await screen.findByRole('region', { name: 'Needs attention' })
     await within(card).findByText('Dev Patel')
@@ -360,6 +469,7 @@ describe('needs attention', () => {
     mockMe(headCoach)
     mockDashboard()
     renderApp('/dashboard', signedIn())
+    await showEveryone()
     const user = userEvent.setup()
     const card = await screen.findByRole('region', { name: 'Needs attention' })
     await within(card).findByText('Dev Patel')
@@ -377,6 +487,7 @@ describe('needs attention', () => {
     mockMe(headCoach)
     const asked = mockDashboard()
     renderApp('/dashboard', signedIn())
+    await showEveryone()
     const user = userEvent.setup()
     const card = await screen.findByRole('region', { name: 'Needs attention' })
     await within(card).findByText('Dev Patel')
@@ -399,6 +510,7 @@ describe('needs attention', () => {
     mockMe(headCoach)
     mockDashboard()
     renderApp('/dashboard', signedIn())
+    await showEveryone()
     const user = userEvent.setup()
     const card = await screen.findByRole('region', { name: 'Needs attention' })
     await within(card).findByText('Dev Patel')
@@ -432,6 +544,7 @@ describe('needs attention', () => {
     mockMe(headCoach, { summary: { clients: 2 } })
     mockDashboard([])
     renderApp('/dashboard', signedIn())
+    await showEveryone()
     expect(await within(await screen.findByRole('region', { name: 'Needs attention' })).findByText('All caught up')).toBeInTheDocument()
   })
 
@@ -440,6 +553,7 @@ describe('needs attention', () => {
     mockDashboard()
     server.use(http.get(`${API}/v1/coach/dashboard/alerts`, () => HttpResponse.json({ error: { code: 'INTERNAL', message: 'x' } }, { status: 500 })))
     renderApp('/dashboard', signedIn())
+    await showEveryone()
     const card = await screen.findByRole('region', { name: 'Needs attention' })
     expect(await within(card).findByRole('alert')).toHaveTextContent('We could not load these clients')
     expect(within(card).getByRole('button', { name: 'Retry' })).toBeInTheDocument()
@@ -451,6 +565,7 @@ describe('the rest of the page', () => {
     mockMe(headCoach)
     mockDashboard()
     renderApp('/dashboard', signedIn())
+    await showEveryone()
     const card = await screen.findByRole('region', { name: /^Touchpoints for this week · 1$/ })
     expect(within(card).getByText('Dev Patel')).toBeInTheDocument()
     expect(within(card).getByText(/These clients still need a touchpoint this week\./)).toBeInTheDocument()
@@ -462,8 +577,9 @@ describe('the rest of the page', () => {
   it('keeps the title "Touchpoints for this week" when everyone has had one, and says so (Dashboard owner, 3 Dec 2026)', async () => {
     mockMe(headCoach)
     mockDashboard()
-    server.use(http.get(`${API}/v1/coach/clients`, () => HttpResponse.json({ total: 0, clients: [] })))
+    server.use(http.get(`${API}/v1/coach/dashboard/touchpoints`, () => HttpResponse.json({ total: 0, goal: 1, required: 1, clients: [] })))
     renderApp('/dashboard', signedIn())
+    await showEveryone()
     const card = await screen.findByRole('region', { name: 'Touchpoints for this week' })
     expect(await within(card).findByText('Every client has had a touchpoint this week.')).toBeInTheDocument()
     expect(within(card).queryByText(/still need a touchpoint/)).not.toBeInTheDocument()
@@ -473,8 +589,9 @@ describe('the rest of the page', () => {
     mockMe(headCoach)
     mockDashboard()
     renderApp('/dashboard', signedIn())
+    await showEveryone()
     // both cards now load their data first (D09.3), so wait for their empty states
-    expect(await within(await screen.findByRole('region', { name: "Today's to-do" })).findByText('No tasks yet')).toBeInTheDocument()
+    expect(await within(await screen.findByRole('region', { name: "My Task" })).findByText('No tasks yet')).toBeInTheDocument()
     expect(await within(screen.getByRole('region', { name: 'Live feed' })).findByText('No activity yet')).toBeInTheDocument()
   })
 
@@ -482,6 +599,7 @@ describe('the rest of the page', () => {
     mockMe(headCoach)
     const asked = mockDashboard()
     renderApp('/dashboard', signedIn())
+    await showEveryone()
     const user = userEvent.setup()
     const card = await screen.findByRole('region', { name: /^Touchpoints for this week/ })
     expect(await within(card).findByText('Goal: 1 a week per client')).toBeInTheDocument()
@@ -497,14 +615,15 @@ describe('the rest of the page', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(asked.gymSettings).toEqual([{ touchpointWeeklyGoal: 2, weekResetDay: 0 }])
     expect(await within(screen.getByRole('region', { name: /^Touchpoints for this week/ })).findByText('Goal: 2 a week per client')).toBeInTheDocument()
-    // the touchpoints tile is asked for again, so it counts against the new goal
-    await waitFor(() => expect(asked.overview.length).toBeGreaterThan(1))
+    // the touchpoints list is asked for again, so it counts against the new goal
+    await waitFor(() => expect(asked.clients.length).toBeGreaterThan(1))
   })
 
   it('refuses a goal over 50 and sends nothing (AC-DSH-23)', async () => {
     mockMe(headCoach)
     const asked = mockDashboard()
     renderApp('/dashboard', signedIn())
+    await showEveryone()
     const user = userEvent.setup()
     const card = await screen.findByRole('region', { name: /^Touchpoints for this week/ })
     await user.click(await within(card).findByRole('button', { name: 'Touchpoint settings' }))
@@ -515,6 +634,28 @@ describe('the rest of the page', () => {
     expect(await within(dialog).findByText('Enter a whole number from 0 to 50.')).toBeInTheDocument()
     expect(asked.gymSettings).toEqual([])
     expect(await axe(dialog)).toHaveNoViolations()
+  })
+
+  it('follows the dates: asks for them, and says what they ask of each client (CW-ADR-054)', async () => {
+    mockMe(headCoach)
+    const asked = mockDashboard()
+    server.use(
+      http.get(`${API}/v1/coach/dashboard/touchpoints`, ({ request }) => {
+        asked.clients.push(new URL(request.url))
+        const url = new URL(request.url)
+        const weeks = Math.ceil((Date.parse(String(url.searchParams.get('to'))) - Date.parse(String(url.searchParams.get('from')))) / 86_400_000 / 7 + 0.0001)
+        return HttpResponse.json({ total: 1, goal: 1, required: weeks, clients: [{ userId: DEV.userId, name: DEV.name, lastContactAt: null, touchpoints: 0 }] })
+      }),
+    )
+    renderApp('/dashboard', signedIn())
+    await showEveryone()
+    const group = await screen.findByRole('group', { name: 'Dates' })
+    fireEvent.change(within(group).getByLabelText('Start date'), { target: { value: '2026-11-01' } })
+    fireEvent.change(within(group).getByLabelText('End date'), { target: { value: '2026-11-30' } })
+    await waitFor(() => expect(asked.clients.some((u) => u.searchParams.get('from') === '2026-11-01' && u.searchParams.get('to') === '2026-11-30')).toBe(true))
+    const card = await screen.findByRole('region', { name: /^Touchpoints in these dates · 1$/ })
+    expect(within(card).getByText('Goal: 1 a week per client · 5 in these dates')).toBeInTheDocument()
+    expect(within(card).getByText(/These clients still need a touchpoint in these dates\./)).toBeInTheDocument()
   })
 
   it('shows a coach the goal but no way to change it (AC-DSH-24)', async () => {
@@ -531,17 +672,20 @@ describe('the rest of the page', () => {
     mockDashboard()
     const nineDaysAgo = new Date(Date.now() - 9 * 86_400_000).toISOString()
     server.use(
-      http.get(`${API}/v1/coach/clients`, () =>
+      http.get(`${API}/v1/coach/dashboard/touchpoints`, () =>
         HttpResponse.json({
           total: 2,
+          goal: 1,
+          required: 1,
           clients: [
-            { ...DEV, needs: ['no_touchpoint'], lastContactAt: nineDaysAgo },
-            { ...MEERA, needs: ['no_touchpoint'], lastContactAt: null },
+            { userId: DEV.userId, name: DEV.name, lastContactAt: nineDaysAgo, touchpoints: 0 },
+            { userId: MEERA.userId, name: MEERA.name, lastContactAt: null, touchpoints: 0 },
           ],
         }),
       ),
     )
     renderApp('/dashboard', signedIn())
+    await showEveryone()
     const card = await screen.findByRole('region', { name: /^Touchpoints for this week · 2$/ })
     const rows = within(card).getAllByRole('listitem')
     expect(within(rows[0] as HTMLElement).getByText(/Last contact 9 days ago/)).toBeInTheDocument()
@@ -557,18 +701,19 @@ describe('the rest of the page', () => {
   it('lists clients without a touchpoint in a scrolling list that loads more at its bottom (D09.3 5.6)', async () => {
     mockMe(headCoach)
     mockDashboard()
-    const many: ClientListItem[] = Array.from({ length: 12 }, (_, i) => ({ ...DEV, userId: `t${i}`, name: `Client ${i + 1}`, needs: ['no_touchpoint'] }))
+    const many = Array.from({ length: 12 }, (_, i) => ({ userId: `t${i}`, name: `Client ${i + 1}`, lastContactAt: null, touchpoints: 0 }))
     const offsets: string[] = []
     server.use(
-      http.get(`${API}/v1/coach/clients`, ({ request }) => {
+      http.get(`${API}/v1/coach/dashboard/touchpoints`, ({ request }) => {
         const url = new URL(request.url)
         const offset = Number(url.searchParams.get('offset') ?? 0)
         const limit = Number(url.searchParams.get('limit') ?? 10)
         offsets.push(String(offset))
-        return HttpResponse.json({ total: many.length, clients: many.slice(offset, offset + limit) })
+        return HttpResponse.json({ total: many.length, goal: 1, required: 1, clients: many.slice(offset, offset + limit) })
       }),
     )
     renderApp('/dashboard', signedIn())
+    await showEveryone()
     const user = userEvent.setup()
     const card = await screen.findByRole('region', { name: /^Touchpoints for this week · 12$/ })
     const list = await within(card).findByRole('list', { name: 'Clients without a touchpoint this week' })
@@ -587,6 +732,7 @@ describe('first-visit steps (D03.3)', () => {
     mockMe(headCoach, { summary: { clients: 0 } })
     mockDashboard([])
     renderApp('/dashboard', signedIn())
+    await showEveryone()
     const steps = await screen.findByRole('region', { name: "Let's set up Iron Gym" })
     const items = within(steps).getAllByRole('listitem')
     expect(items.map((li) => li.textContent)).toEqual([
@@ -603,6 +749,7 @@ describe('first-visit steps (D03.3)', () => {
     mockMe(headCoach, { summary: { clients: 3 } })
     mockDashboard()
     renderApp('/dashboard', signedIn())
+    await showEveryone()
     await within(await screen.findByRole('region', { name: 'Needs attention' })).findByText('Dev Patel')
     expect(screen.queryByRole('region', { name: /let's set up/i })).not.toBeInTheDocument()
   })
@@ -620,6 +767,7 @@ describe('first-visit steps (D03.3)', () => {
     mockDashboard()
     server.use(http.get(`${API}/v1/coach/summary`, () => HttpResponse.json({ error: { code: 'INTERNAL', message: 'x' } }, { status: 500 })))
     renderApp('/dashboard', signedIn())
+    await showEveryone()
     await within(await screen.findByRole('region', { name: 'Needs attention' })).findByText('Dev Patel')
     expect(screen.queryByRole('region', { name: /let's set up/i })).not.toBeInTheDocument()
   })
@@ -631,6 +779,7 @@ describe('accessibility', () => {
     mockDashboard()
     const { container } = renderApp('/dashboard', signedIn())
     await screen.findByRole('region', { name: "Let's set up Iron Gym" })
+    await showEveryone()
     await within(needsCard()).findByText('Dev Patel')
     expect(await axe(container)).toHaveNoViolations()
     const user = userEvent.setup()

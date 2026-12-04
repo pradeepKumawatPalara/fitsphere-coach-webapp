@@ -24,6 +24,7 @@ export function useUpdateGymSettings() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['client-overview'] }),
         queryClient.invalidateQueries({ queryKey: ['clients'] }),
+        queryClient.invalidateQueries({ queryKey: ['dashboard-touchpoints'] }),
         queryClient.invalidateQueries({ queryKey: ['client-summary'] }),
       ])
     },

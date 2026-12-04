@@ -25,6 +25,8 @@ const REACTIONS = ['thumbs_up', 'thumbs_down', 'strong', 'fire', 'love', 'celebr
 const commentSchema = z.strictObject({
   body: z.string().trim().min(1).max(2000),
   visibility: z.enum(['client', 'private']),
+  // a message may be tagged "about <exercise>" (CW-ADR-052); the thread itself stays one flat list per workout
+  exerciseId: uuid.optional(),
 })
 const reactionSchema = z.strictObject({ reaction: z.enum(REACTIONS), exerciseId: uuid.optional() })
 
@@ -36,6 +38,8 @@ type CommentRow = {
   edited_at: Date | null
   author_user_id: string | null
   author_name: string | null
+  exercise_id: string | null
+  exercise_name: string | null
 }
 
 const commentView = (r: CommentRow, me: string, clientId: string) => ({
@@ -44,6 +48,8 @@ const commentView = (r: CommentRow, me: string, clientId: string) => ({
   visibility: r.visibility,
   createdAt: new Date(r.created_at).toISOString(),
   editedAt: r.edited_at ? new Date(r.edited_at).toISOString() : null,
+  exerciseId: r.exercise_id,
+  exerciseName: r.exercise_name,
   // null when the author has left the team
   author: r.author_user_id
     ? { userId: r.author_user_id, name: r.author_name, fromClient: r.author_user_id === clientId }
@@ -51,8 +57,10 @@ const commentView = (r: CommentRow, me: string, clientId: string) => ({
   mine: r.author_user_id === me,
 })
 
-const COMMENT_SELECT = `select c.id, c.body, c.visibility, c.created_at, c.edited_at, c.author_user_id, t.display_name as author_name
-                          from coach.activity_comments c left join coach.team_members() t on t.user_id = c.author_user_id`
+const COMMENT_SELECT = `select c.id, c.body, c.visibility, c.created_at, c.edited_at, c.author_user_id, t.display_name as author_name,
+                               c.workout_exercise_id::text as exercise_id, we.exercise_name
+                          from coach.activity_comments c left join coach.team_members() t on t.user_id = c.author_user_id
+                          left join coach.workout_exercises we on we.id = c.workout_exercise_id`
 
 export function registerCalendarConversationRoutes(app: FastifyInstance, deps: Deps) {
   const member = { config: { access: 'member' as const } }
@@ -139,9 +147,13 @@ export function registerCalendarConversationRoutes(app: FastifyInstance, deps: D
       const parsed = commentSchema.safeParse(request.body)
       if (!parsed.success) throw new ApiError('VALIDATION_FAILED')
       const comment = await onWorkout(request, true, async (q, c) => {
+        if (parsed.data.exerciseId) {
+          const own = await q.query('select 1 from coach.workout_exercises where id = $1 and activity_id = $2', [parsed.data.exerciseId, c.item])
+          if (own.rows.length === 0) throw new ApiError('NOT_FOUND')
+        }
         const made = await q.query<{ id: string }>(
-          'insert into coach.activity_comments (gym_id, activity_id, author_user_id, body, visibility) values ($1, $2, $3, $4, $5) returning id',
-          [c.gymId, c.item, c.me, parsed.data.body, parsed.data.visibility],
+          'insert into coach.activity_comments (gym_id, activity_id, author_user_id, body, visibility, workout_exercise_id) values ($1, $2, $3, $4, $5, $6) returning id',
+          [c.gymId, c.item, c.me, parsed.data.body, parsed.data.visibility, parsed.data.exerciseId ?? null],
         )
         await audit(q, c.gymId, c.me, parsed.data.visibility === 'client' ? 'comment.add' : 'activity.note.add', c.client, {})
         const row = (await q.query<CommentRow>(`${COMMENT_SELECT} where c.id = $1`, [made.rows[0]?.id])).rows[0]

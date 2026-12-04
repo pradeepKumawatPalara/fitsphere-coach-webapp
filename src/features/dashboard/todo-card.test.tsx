@@ -11,7 +11,7 @@ import { server } from '@/test/server'
 import { addDays, dayIn, shortDate } from './alerts'
 import { dueLine } from './tasks'
 
-// "Today's to-do" (D09.3 slice S1, spec docs/specs/D09.3-dashboard-tasks-feed-touchpoints.md 5.1 and 9).
+// "My Task" (D09.3 slice S1, spec docs/specs/D09.3-dashboard-tasks-feed-touchpoints.md 5.1 and 9).
 const signedIn = () => createFakeAuth({ accessToken: 'token', email: 'person@example.test' })
 const today = () => dayIn(new Date(), 'Asia/Kolkata')
 
@@ -117,11 +117,11 @@ function serveTasks(initial: DashboardTask[] = []) {
   return { sent, failStatus }
 }
 
-const card = () => screen.getByRole('region', { name: "Today's to-do" })
+const card = () => screen.getByRole('region', { name: "My Task" })
 async function openDashboard() {
   mockMe(coach)
   renderApp('/dashboard', signedIn())
-  return screen.findByRole('region', { name: "Today's to-do" })
+  return screen.findByRole('region', { name: "My Task" })
 }
 
 describe('due lines', () => {
@@ -135,7 +135,7 @@ describe('due lines', () => {
   })
 })
 
-describe("Today's to-do", () => {
+describe("My Task", () => {
   it('adds a task with a due date and a client found by name (AC-DSH-01)', async () => {
     const { sent } = serveTasks()
     const user = userEvent.setup()

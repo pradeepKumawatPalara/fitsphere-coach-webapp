@@ -1,0 +1,11 @@
+.env
+.env.*
+!.env.example
+node_modules
+test
+seed
+dev
+scripts
+migrations
+.vitest
+README.md

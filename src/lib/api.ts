@@ -134,6 +134,9 @@ export type InvitedClientItem = {
   tags: []
 }
 export type ClientListRow = ClientListItem | InvitedClientItem
+/** The Dashboard's Touchpoints list over its dates (CW-ADR-054): clients touched fewer than `required` times. */
+export type TouchpointClient = { userId: string; name: string | null; lastContactAt: string | null; touchpoints: number }
+export type TouchpointClientsPage = { total: number; goal: number; required: number; clients: TouchpointClient[] }
 export type ClientListPage = { total: number; clients: ClientListRow[] }
 /** The numbers of the Clients tiles and of the NEEDS filter, over every active client the caller can see. */
 export type ClientOverview = {
@@ -177,13 +180,14 @@ export type DashboardAlertsPage = {
 }
 
 /**
- * One row of the Dashboard's "Today's to-do" (D09.3). `manual`: the caller's own task (only theirs are returned).
- * `program_ending`: an automatic task, worked out by the API (id "program_ending:<training id>"); it can only be
+ * One row of the Dashboard's "This week's to-do" (D09.3). `manual`: the caller's own task (only theirs are returned).
+ * `program_ending` (id "program_ending:<training id>") and `weekly_alert` (id "weekly:<rule>:<week start>", one for a
+ * group of clients, CW-ADR-054): automatic tasks, worked out by the API; each can only be
  * marked done or moved back, never edited or deleted.
  */
 export type DashboardTask = {
   id: string
-  kind: 'manual' | 'program_ending'
+  kind: 'manual' | 'program_ending' | 'weekly_alert'
   text: string
   /** "YYYY-MM-DD", or null when the task has no due date. */
   dueDate: string | null
@@ -644,6 +648,9 @@ export type ConversationComment = {
   visibility: 'client' | 'private'
   createdAt: string
   editedAt: string | null
+  /** The exercise this message is about (the "About <exercise>" tag), or null for the workout as a whole. */
+  exerciseId: string | null
+  exerciseName: string | null
   /** null when the author has left the team. */
   author: { userId: string; name: string | null; fromClient: boolean } | null
   mine: boolean

@@ -1,6 +1,15 @@
 import { useId, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { CalendarDays, Check, ChevronDown, ListFilter, MessageCircle, MoreHorizontal, X } from 'lucide-react'
+import {
+  CalendarDays,
+  Check,
+  ChevronDown,
+  ListFilter,
+  MessageCircle,
+  MoreHorizontal,
+  Search,
+  X,
+} from 'lucide-react'
 
 import { ErrorState, LoadingState } from '@/components/page-states'
 import { Button } from '@/components/ui/button'
@@ -23,6 +32,7 @@ import { FROM_DASHBOARD } from '@/lib/router-history'
 import { cn } from '@/lib/utils'
 import { ALERT_KEYS, ALERT_LABEL, alertPill, dayIn } from './alerts'
 import { AutoLoadMore } from './auto-load-more'
+import { useDebouncedValue } from '@/features/clients/use-debounced-value'
 import { NEEDS_PAGE_SIZE, clientSubline, type DashboardScope } from './needs'
 import { RecentWeeksGrid } from './recent-weeks-grid'
 import { SnoozeMenu, SnoozedNote } from './snooze-menu'
@@ -56,38 +66,74 @@ export function NeedsAttentionCard({ scope, timeZone, actions }: Props) {
   const [open, setOpen] = useState<string | null>(null)
   const today = dayIn(new Date(), timeZone)
 
-  const list = useDashboardAlerts({ search: scope.search, coaches: scope.coaches, alerts: snoozedView ? [] : picked, sort, snoozed: snoozedView }, NEEDS_PAGE_SIZE)
+  // the search box of this card (it moved here from the page header, 4 Dec 2026): it narrows this list only
+  const [search, setSearch] = useState('')
+  const q = useDebouncedValue(search).trim()
+
+  const list = useDashboardAlerts(
+    {
+      search: q,
+      coaches: scope.coaches,
+      alerts: snoozedView ? [] : picked,
+      sort,
+      snoozed: snoozedView,
+      range: scope.range,
+    },
+    NEEDS_PAGE_SIZE,
+  )
   const first = list.data?.pages[0]
   const rows = (list.data?.pages ?? []).flatMap((p) => p.clients)
-  const narrowed = scope.search !== '' || picked.length > 0
+  const narrowed = q !== '' || picked.length > 0
 
-  const toggle = (key: AlertKey) => setPicked((p) => (p.includes(key) ? p.filter((k) => k !== key) : [...p, key]))
+  const toggle = (key: AlertKey) =>
+    setPicked((p) => (p.includes(key) ? p.filter((k) => k !== key) : [...p, key]))
   const scroller = useRef<HTMLDivElement>(null)
 
   return (
-    // A fixed height on every screen; the list scrolls inside and loads more at its bottom (spec D09.3 5.6).
-    <section aria-labelledby="needs-attention-heading" className="flex h-[38rem] flex-col overflow-hidden rounded-[1.375rem] border border-border bg-card">
+    // As tall as its rows up to a maximum (4 Dec 2026: no empty space when there are few); the list scrolls inside and loads more at its bottom (spec D09.3 5.6).
+    <section
+      aria-labelledby="needs-attention-heading"
+      className="flex max-h-[38rem] flex-col overflow-hidden rounded-[1.375rem] border border-border bg-card"
+    >
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-[1.125rem]">
         <div className="flex items-baseline gap-1.5 border-b border-border">
-          <h2 id="needs-attention-heading" className="-mb-px border-b-[3px] border-primary pb-3 text-[1.0625rem] font-extrabold">
+          <h2
+            id="needs-attention-heading"
+            className="-mb-px border-b-[3px] border-primary pb-3 text-[1.0625rem] font-extrabold"
+          >
             Needs attention
           </h2>
-          {first ? <span className="pb-3 text-[0.8125rem] font-extrabold text-accent-text">{first.all}</span> : null}
+          {first ? (
+            <span className="pb-3 text-[0.8125rem] font-extrabold text-accent-text">{first.all}</span>
+          ) : null}
         </div>
-        <label className="flex items-center gap-1 text-[0.8125rem] font-bold text-muted-foreground">
-          Sort:
-          <select
-            value={sort}
-            onChange={(e) => setSort(e.target.value as Sort)}
-            className="rounded-md bg-transparent font-bold text-muted-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-          >
-            {SORTS.map((s) => (
-              <option key={s.value} value={s.value}>
-                {s.label}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="flex h-9 w-[13rem] max-w-full items-center gap-2 rounded-xl border border-border bg-card px-3 text-muted-foreground focus-within:ring-3 focus-within:ring-ring/50">
+            <Search aria-hidden="true" className="size-4 flex-none" />
+            <input
+              type="search"
+              aria-label="Search clients"
+              placeholder="Search clients…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
+            />
+          </label>
+          <label className="flex items-center gap-1 text-[0.8125rem] font-bold text-muted-foreground">
+            Sort:
+            <select
+              value={sort}
+              onChange={(e) => setSort(e.target.value as Sort)}
+              className="rounded-md bg-transparent font-bold text-muted-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+            >
+              {SORTS.map((s) => (
+                <option key={s.value} value={s.value}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
       </div>
 
       {snoozedView ? (
@@ -98,8 +144,17 @@ export function NeedsAttentionCard({ scope, timeZone, actions }: Props) {
           </Button>
         </div>
       ) : (
-        <div role="group" aria-label="Show clients who need" className="flex flex-wrap items-center gap-2 px-5 py-4">
-          <Button variant={picked.length === 0 ? 'action' : 'outline'} className={chip} aria-pressed={picked.length === 0} onClick={() => setPicked([])}>
+        <div
+          role="group"
+          aria-label="Show clients who need"
+          className="flex flex-wrap items-center gap-2 px-5 py-4"
+        >
+          <Button
+            variant={picked.length === 0 ? 'action' : 'outline'}
+            className={chip}
+            aria-pressed={picked.length === 0}
+            onClick={() => setPicked([])}
+          >
             All{first ? ` ${first.all}` : ''}
           </Button>
           {picked.map((k) => (
@@ -116,11 +171,20 @@ export function NeedsAttentionCard({ scope, timeZone, actions }: Props) {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="min-w-72">
-              <DropdownMenuLabel className="text-[0.6875rem] font-extrabold tracking-[0.075rem] text-muted-foreground uppercase">Show clients who…</DropdownMenuLabel>
+              <DropdownMenuLabel className="text-[0.6875rem] font-extrabold tracking-[0.075rem] text-muted-foreground uppercase">
+                Show clients who…
+              </DropdownMenuLabel>
               {ALERT_KEYS.map((k) => (
-                <DropdownMenuCheckboxItem key={k} checked={picked.includes(k)} onCheckedChange={() => toggle(k)} onSelect={(e) => e.preventDefault()}>
+                <DropdownMenuCheckboxItem
+                  key={k}
+                  checked={picked.includes(k)}
+                  onCheckedChange={() => toggle(k)}
+                  onSelect={(e) => e.preventDefault()}
+                >
                   {ALERT_LABEL[k]}
-                  <small className="ml-auto pl-3 text-xs font-bold text-muted-foreground">{first?.counts[k] ?? '—'}</small>
+                  <small className="ml-auto pl-3 text-xs font-bold text-muted-foreground">
+                    {first?.counts[k] ?? '—'}
+                  </small>
                 </DropdownMenuCheckboxItem>
               ))}
               <DropdownMenuSeparator />
@@ -139,41 +203,43 @@ export function NeedsAttentionCard({ scope, timeZone, actions }: Props) {
       )}
 
       <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto">
-      {list.isPending ? (
-        <div className="px-5 pb-5">
-          <LoadingState label="Loading clients who need attention" />
-        </div>
-      ) : list.isError ? (
-        <div className="space-y-3 px-5 pb-5">
-          <ErrorState title="We could not load these clients">Check your connection, then try again.</ErrorState>
-          <Button variant="outline" onClick={() => void list.refetch()}>
-            Retry
-          </Button>
-        </div>
-      ) : rows.length === 0 ? (
-        <CaughtUp state={snoozedView ? 'snoozed' : narrowed ? 'narrowed' : 'clear'} />
-      ) : (
-        <ul className="px-3 pb-1">
-          {rows.map((client) => (
-            <NeedRow
-              key={client.userId}
-              client={client}
-              open={open === client.userId}
-              onToggle={() => setOpen(open === client.userId ? null : client.userId)}
-              today={today}
-              timeZone={timeZone}
-              actions={actions}
-            />
-          ))}
-        </ul>
-      )}
-      <AutoLoadMore
-        rootRef={scroller}
-        hasMore={list.hasNextPage}
-        loading={list.isFetchingNextPage}
-        onMore={() => void list.fetchNextPage()}
-        label="Loading more clients"
-      />
+        {list.isPending ? (
+          <div className="px-5 pb-5">
+            <LoadingState label="Loading clients who need attention" />
+          </div>
+        ) : list.isError ? (
+          <div className="space-y-3 px-5 pb-5">
+            <ErrorState title="We could not load these clients">
+              Check your connection, then try again.
+            </ErrorState>
+            <Button variant="outline" onClick={() => void list.refetch()}>
+              Retry
+            </Button>
+          </div>
+        ) : rows.length === 0 ? (
+          <CaughtUp state={snoozedView ? 'snoozed' : narrowed ? 'narrowed' : 'clear'} />
+        ) : (
+          <ul className="px-3 pb-1">
+            {rows.map((client) => (
+              <NeedRow
+                key={client.userId}
+                client={client}
+                open={open === client.userId}
+                onToggle={() => setOpen(open === client.userId ? null : client.userId)}
+                today={today}
+                timeZone={timeZone}
+                actions={actions}
+              />
+            ))}
+          </ul>
+        )}
+        <AutoLoadMore
+          rootRef={scroller}
+          hasMore={list.hasNextPage}
+          loading={list.isFetchingNextPage}
+          onMore={() => void list.fetchNextPage()}
+          label="Loading more clients"
+        />
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-[1.625rem] py-3.5">
@@ -203,7 +269,10 @@ function CaughtUp({ state }: { state: keyof typeof EMPTY }) {
   const [title, text] = EMPTY[state]
   return (
     <div className="flex items-center gap-3 px-5 pb-4">
-      <span aria-hidden="true" className="flex size-10 flex-none items-center justify-center rounded-full bg-success-soft text-success">
+      <span
+        aria-hidden="true"
+        className="flex size-10 flex-none items-center justify-center rounded-full bg-success-soft text-success"
+      >
         <Check className="size-5" strokeWidth={3} />
       </span>
       <div>
@@ -238,7 +307,11 @@ function NeedRow({
   const who = { id: client.userId, first: firstWord(name) }
   const c = client.compliance
   return (
-    <li className={cn(open ? 'my-1.5 rounded-2xl border-[1.5px] border-primary' : 'shadow-[inset_0_1px_0_var(--border)]')}>
+    <li
+      className={cn(
+        open ? 'my-1.5 rounded-2xl border-[1.5px] border-primary' : 'shadow-[inset_0_1px_0_var(--border)]',
+      )}
+    >
       <div className="flex items-center gap-2 py-1.5 pr-2">
         <button
           type="button"
@@ -250,7 +323,9 @@ function NeedRow({
           <UserAvatar name={name} tone={toneFor(client.userId)} className="size-10 text-sm" />
           <span className="w-[10.625rem] min-w-0">
             <b className="block truncate text-[0.9375rem]">{name}</b>
-            <span className="block truncate text-xs font-semibold text-muted-foreground">{clientSubline(client)}</span>
+            <span className="block truncate text-xs font-semibold text-muted-foreground">
+              {clientSubline(client)}
+            </span>
           </span>
           <span className="flex min-w-[12.5rem] flex-1 flex-wrap gap-1.5">
             {client.alerts.map((a) => (
@@ -262,15 +337,31 @@ function NeedRow({
             nothing yet (chat is not in the MVP) and says "Coming soon" (Dashboard owner, 3 Dec 2026). */}
         <div className="flex items-center gap-0.5">
           <MessageSoon first={who.first} />
-          {client.snoozedUntil ? <SnoozedNote client={who} snoozedUntil={client.snoozedUntil} timeZone={timeZone} /> : <SnoozeMenu client={who} today={today} />}
+          {client.snoozedUntil ? (
+            <SnoozedNote client={who} snoozedUntil={client.snoozedUntil} timeZone={timeZone} />
+          ) : (
+            <SnoozeMenu client={who} today={today} />
+          )}
           <Button asChild variant="ghost" size="icon-sm" className="rounded-xl text-muted-foreground">
-            <Link to="/clients/$clientId/calendar" params={{ clientId: client.userId }} state={FROM_DASHBOARD} aria-label={`Open calendar of ${who.first}`}>
+            <Link
+              to="/clients/$clientId/calendar"
+              params={{ clientId: client.userId }}
+              state={FROM_DASHBOARD}
+              aria-label={`Open calendar of ${who.first}`}
+            >
               <CalendarDays aria-hidden="true" className="size-[1.125rem]" />
             </Link>
           </Button>
           <RowMenu client={client} first={who.first} actions={actions} />
           {/* The same toggle as the row itself, for the mouse; keyboard and screen reader users have the row button. */}
-          <Button variant="ghost" size="icon-sm" tabIndex={-1} aria-hidden="true" className="rounded-xl text-muted-foreground" onClick={onToggle}>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            tabIndex={-1}
+            aria-hidden="true"
+            className="rounded-xl text-muted-foreground"
+            onClick={onToggle}
+          >
             <ChevronDown className={cn('size-[1.125rem] transition-transform', open && 'rotate-180')} />
           </Button>
         </div>
@@ -281,7 +372,9 @@ function NeedRow({
           <dl className="grid grid-cols-[repeat(2,minmax(6.875rem,1fr))] content-start gap-x-5 gap-y-3 rounded-2xl bg-field p-3.5">
             <Stat
               label="This week"
-              value={client.recent ? `${client.recent.thisWeek.done} of ${client.recent.thisWeek.planned}` : '—'}
+              value={
+                client.recent ? `${client.recent.thisWeek.done} of ${client.recent.thisWeek.planned}` : '—'
+              }
               note={client.recent ? 'workouts done' : undefined}
             />
             <Stat
@@ -308,7 +401,14 @@ function MessageSoon({ first }: { first: string }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-disabled="true" aria-label={`Message ${first}: coming soon`} className="cursor-default rounded-xl text-muted-foreground" onClick={(e) => e.preventDefault()}>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-disabled="true"
+          aria-label={`Message ${first}: coming soon`}
+          className="cursor-default rounded-xl text-muted-foreground"
+          onClick={(e) => e.preventDefault()}
+        >
           <MessageCircle aria-hidden="true" className="size-[1.125rem]" />
         </Button>
       </TooltipTrigger>
@@ -322,12 +422,19 @@ function RowMenu({ client, first, actions }: { client: AlertClient; first: strin
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-sm" className="rounded-xl text-muted-foreground" aria-label={`More for ${first}`}>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="rounded-xl text-muted-foreground"
+          aria-label={`More for ${first}`}
+        >
           <MoreHorizontal aria-hidden="true" className="size-[1.125rem]" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-60">
-        <DropdownMenuItem onSelect={() => actions.services(client)}>Manage coaching services</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => actions.services(client)}>
+          Manage coaching services
+        </DropdownMenuItem>
         <DropdownMenuItem asChild>
           <Link to="/clients/$clientId/profile" params={{ clientId: client.userId }} state={FROM_DASHBOARD}>
             Open client profile
@@ -340,7 +447,9 @@ function RowMenu({ client, first, actions }: { client: AlertClient; first: strin
         {actions.move ? (
           <DropdownMenuItem disabled={client.coach === null} onSelect={() => actions.move?.(client)}>
             Move to another coach
-            <small className="ml-auto text-xs font-bold text-muted-foreground">{client.coach === null ? 'No coach yet' : 'Head coach'}</small>
+            <small className="ml-auto text-xs font-bold text-muted-foreground">
+              {client.coach === null ? 'No coach yet' : 'Head coach'}
+            </small>
           </DropdownMenuItem>
         ) : null}
       </DropdownMenuContent>
@@ -351,7 +460,9 @@ function RowMenu({ client, first, actions }: { client: AlertClient; first: strin
 function Stat({ label, value, note }: { label: string; value: string; note?: string | undefined }) {
   return (
     <div>
-      <dt className="text-[0.625rem] font-extrabold tracking-[0.075rem] text-muted-foreground uppercase">{label}</dt>
+      <dt className="text-[0.625rem] font-extrabold tracking-[0.075rem] text-muted-foreground uppercase">
+        {label}
+      </dt>
       <dd className="mt-0.5 text-2xl font-extrabold">{value}</dd>
       {note ? <dd className="text-xs text-muted-foreground">{note}</dd> : null}
     </div>

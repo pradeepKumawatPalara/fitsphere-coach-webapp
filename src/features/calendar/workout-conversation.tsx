@@ -1,5 +1,6 @@
 import {
   SendHorizontal,
+  X,
   Smile,
   Trash2,
 } from 'lucide-react'
@@ -19,6 +20,7 @@ import { cn } from '@/lib/utils'
 import { initials, whenText } from './conversation-format'
 import { REACTIONS } from './reaction-kinds'
 import { useConversation, useConversationActions } from './conversation-queries'
+import { useThreadStream } from './use-thread-stream'
 
 // The conversation of the workout drawer (task D07.2, board "02c"): reactions to the workout, the thread of comments
 // the client sees and private notes only coaches see, and the composer at the foot of the drawer. Files, video and
@@ -78,11 +80,14 @@ function Message({
   clientName,
   onDelete,
   deleting,
+  onReplyAbout,
 }: {
   comment: ConversationComment
   clientName: string
   onDelete: () => void
   deleting: boolean
+  /** Starts a reply tagged with this message's exercise. */
+  onReplyAbout: (exercise: { id: string; name: string }) => void
 }) {
   const fromClient = comment.author?.fromClient ?? false
   const name = fromClient ? clientName : (comment.author?.name ?? 'Former coach')
@@ -124,6 +129,20 @@ function Message({
             </Button>
           ) : null}
         </div>
+        {comment.exerciseId && comment.exerciseName ? (
+          <p className="m-0 mt-1 flex flex-wrap items-center gap-2">
+            <span className="rounded-full bg-card px-2 py-0.5 text-xs font-extrabold text-muted-foreground">About {comment.exerciseName}</span>
+            {fromClient && !privateNote ? (
+              <button
+                type="button"
+                className="text-xs font-bold text-primary hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                onClick={() => onReplyAbout({ id: comment.exerciseId as string, name: comment.exerciseName as string })}
+              >
+                Reply about {comment.exerciseName}
+              </button>
+            ) : null}
+          </p>
+        ) : null}
         <p className="m-0 mt-0.5 text-sm break-words whitespace-pre-wrap">{comment.body}</p>
       </div>
     </li>
@@ -134,10 +153,15 @@ function Composer({
   clientName,
   sending,
   onSend,
+  about,
+  onClearAbout,
 }: {
   clientName: string
   sending: boolean
   onSend: (body: string, visibility: 'client' | 'private') => Promise<boolean>
+  /** The exercise the next message is about, if any. */
+  about: { id: string; name: string } | null
+  onClearAbout: () => void
 }) {
   const [mode, setMode] = useState<'client' | 'private'>('client')
   const [text, setText] = useState('')
@@ -172,6 +196,14 @@ function Composer({
           </button>
         ))}
       </div>
+      {about ? (
+        <div className="mb-2 flex items-center gap-2 text-xs font-bold text-muted-foreground">
+          <span>Replying about {about.name}</span>
+          <Button variant="ghost" size="icon-sm" className="size-6" aria-label="Remove the exercise tag" onClick={onClearAbout}>
+            <X aria-hidden="true" className="size-3.5" />
+          </Button>
+        </div>
+      ) : null}
       <div className="overflow-hidden rounded-2xl border-[1.5px] border-primary bg-card">
         <label id={labelId} htmlFor={`${labelId}-box`} className="sr-only">
           {mode === 'client' ? `Write a comment to ${clientName}` : 'Write a private note'}
@@ -232,6 +264,8 @@ export function WorkoutConversation({
   clientName: string
 }) {
   const thread = useConversation(clientId, id)
+  useThreadStream(clientId, id)
+  const [about, setAbout] = useState<{ id: string; name: string } | null>(null)
   const { send, remove, react } = useConversationActions(clientId, id)
   const comments = thread.data?.comments ?? []
 
@@ -274,6 +308,7 @@ export function WorkoutConversation({
                 clientName={clientName}
                 deleting={remove.isPending}
                 onDelete={() => remove.mutate(c.id)}
+                onReplyAbout={setAbout}
               />
             ))}
           </ul>
@@ -282,9 +317,12 @@ export function WorkoutConversation({
       <Composer
         clientName={clientName}
         sending={send.isPending}
+        about={about}
+        onClearAbout={() => setAbout(null)}
         onSend={async (body, visibility) => {
           try {
-            await send.mutateAsync({ body, visibility })
+            await send.mutateAsync({ body, visibility, ...(about ? { exerciseId: about.id } : {}) })
+            setAbout(null)
             return true
           } catch {
             return false // the toast already says why; the text stays so nothing is lost

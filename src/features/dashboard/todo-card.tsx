@@ -19,9 +19,10 @@ import { dayIn, shortDate } from './alerts'
 import { AutoLoadMore } from './auto-load-more'
 import { TaskDialog } from './task-dialog'
 import { dueLine } from './tasks'
+import type { DateRange } from './needs'
 import { useAddTask, useDeleteTask, useSetTaskStatus, useTasks, type TaskStatus } from './use-tasks'
 
-// "Today's to-do" (design Main2, board "01b" D; spec docs/specs/D09.3-dashboard-tasks-feed-touchpoints.md 5.1).
+// "This week's to-do" (design Main2, board "01b" D; spec docs/specs/D09.3-dashboard-tasks-feed-touchpoints.md 5.1).
 // Ticking a row selects it; "Mark as done" then moves every selected task to Done (and "Move back to To do"
 // the other way). Each manual task belongs to the person who added it. Automatic tasks ("Program ending soon", spec
 // 5.2) come first, carry an "Automatic" pill and a link to the client's calendar, and have no Edit or Delete; the
@@ -29,12 +30,12 @@ import { useAddTask, useDeleteTask, useSetTaskStatus, useTasks, type TaskStatus 
 
 const UNDO_MS = 10_000
 
-export function TodoCard({ timeZone, coaches = [] }: { timeZone: string; coaches?: string[] }) {
+export function TodoCard({ timeZone, coaches = [], range }: { timeZone: string; coaches?: string[]; range: DateRange }) {
   const [tab, setTab] = useState<TaskStatus>('todo')
   const [selected, setSelected] = useState<string[]>([])
   const [editing, setEditing] = useState<DashboardTask | null | undefined>(undefined)
-  const todo = useTasks('todo', coaches)
-  const done = useTasks('done', coaches)
+  const todo = useTasks('todo', coaches, range)
+  const done = useTasks('done', coaches, range)
   const list = tab === 'todo' ? todo : done
   const setStatus = useSetTaskStatus()
   const remove = useDeleteTask()
@@ -95,7 +96,7 @@ export function TodoCard({ timeZone, coaches = [] }: { timeZone: string; coaches
     <section aria-labelledby="todo-heading" className="rounded-[1.375rem] border border-border bg-card p-5">
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <h2 id="todo-heading" className="text-lg font-extrabold">
-          Today&apos;s to-do
+          My Task
         </h2>
         <Button
           variant="action"
@@ -170,17 +171,17 @@ export function TodoCard({ timeZone, coaches = [] }: { timeZone: string; coaches
         ) : rows.length === 0 ? (
           <div className="rounded-2xl bg-field p-4">
             <p className="text-sm font-bold">
-              {tab === 'todo' ? 'No tasks yet' : 'Nothing done in the last 7 days'}
+              {tab === 'todo' ? 'No tasks yet' : 'Nothing done in these dates'}
             </p>
             <p className="mt-0.5 text-[0.8125rem] text-muted-foreground">
               {tab === 'todo'
-                ? 'Your tasks for today will be listed here.'
-                : 'Tasks you mark as done stay here for 7 days.'}
+                ? 'Your tasks for these dates will be listed here.'
+                : 'Tasks you mark as done in these dates are listed here.'}
             </p>
           </div>
         ) : (
-          // with tasks: a fixed height on every screen, scrolling inside and loading more at the bottom (5.6)
-          <div ref={scroller} className="h-[20rem] overflow-y-auto pr-1">
+          // with tasks: a height that fits the rows up to a maximum, then scrolling inside and loading more at the bottom (5.6)
+          <div ref={scroller} className="max-h-[20rem] overflow-y-auto pr-1">
             <ul aria-label={tab === 'todo' ? 'Tasks to do' : 'Tasks done'}>
               {rows.map((task) => (
                 <TaskRow

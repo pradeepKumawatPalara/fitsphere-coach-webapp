@@ -123,6 +123,19 @@ describe('Dashboard manual tasks', () => {
     expect(texts(await list(p.token))).toEqual(['overdue', 'today', 'friday', 'no date'])
   })
 
+  it("lists only this week's work in To do: due by the week's last day, overdue and undated included (CW-ADR-054)", async () => {
+    // the clock is Wed 2 Dec 2026; the gym week runs Mon 30 Nov to Sun 6 Dec
+    const p = await addCoach('t-week', 'week@example.test')
+    await seed(p, 'last week', '2026-11-25')
+    await seed(p, 'sunday', '2026-12-06')
+    await seed(p, 'next monday', '2026-12-07')
+    await seed(p, 'next month', '2027-01-15')
+    await seed(p, 'no date', null)
+    const page = await list(p.token)
+    expect(texts(page)).toEqual(['last week', 'sunday', 'no date'])
+    expect(page.counts.todo).toBe(3)
+  })
+
   it('marks several tasks done at once, and moves them back (AC-DSH-04)', async () => {
     const p = await addCoach('t-status', 'status@example.test')
     const a = await add(p.token, { text: 'a' })

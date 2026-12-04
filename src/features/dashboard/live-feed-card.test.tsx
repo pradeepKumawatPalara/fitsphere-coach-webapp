@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { fireEvent, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { axe } from 'vitest-axe'
@@ -43,7 +43,7 @@ const workout = (over: Partial<FeedWorkout> & { id: string }): FeedWorkout => ({
 
 /** The rest of the Dashboard, empty, and the feed answering from `pages` by cursor. Returns the feed requests. */
 function serveFeed(pages: FeedItem[][]) {
-  const asked = Object.assign([] as URL[], { reactions: [] as Array<{ path: string; reaction: ReactionKind }>, overviews: 0 })
+  const asked = Object.assign([] as URL[], { reactions: [] as Array<{ path: string; reaction: ReactionKind }>, clientLists: 0 })
   const given = new Set<ReactionKind>()
   const reactionsNow = (): ConversationReaction[] =>
     (['thumbs_up', 'thumbs_down', 'strong', 'fire', 'love', 'celebrate'] as const).map((reaction) => ({
@@ -54,13 +54,12 @@ function serveFeed(pages: FeedItem[][]) {
       names: given.has(reaction) ? ['Rahul Mehra'] : [],
     }))
   server.use(
-    http.get(`${API}/v1/coach/clients/overview`, () => {
-      asked.overviews += 1
-      return HttpResponse.json({ compliance: { both: null, training: null, nutrition: null }, touchpoints: { met: 0, of: 0 }, needs: {} })
-    }),
     http.get(`${API}/v1/coach/coaches`, () => HttpResponse.json({ coaches: [] })),
     http.get(`${API}/v1/coach/dashboard/alerts`, () => HttpResponse.json({ total: 0, all: 0, snoozed: 0, counts: {}, clients: [] })),
-    http.get(`${API}/v1/coach/clients`, () => HttpResponse.json({ total: 0, clients: [] })),
+    http.get(`${API}/v1/coach/dashboard/touchpoints`, () => {
+      asked.clientLists += 1
+      return HttpResponse.json({ total: 0, goal: 1, required: 1, clients: [] })
+    }),
     http.get(`${API}/v1/coach/dashboard/tasks`, () => HttpResponse.json({ tasks: [], counts: { todo: 0, done: 0 }, total: 0 })),
     http.get(`${API}/v1/coach/gym-settings`, () => HttpResponse.json({ touchpointWeeklyGoal: 1, weekResetDay: 1 })),
     http.get(`${API}/v1/coach/dashboard/feed`, ({ request }) => {
@@ -168,12 +167,12 @@ describe('the Live feed', () => {
     expect(within(panel).getByText(/Rohan Sharma ·/)).toBeInTheDocument()
     const bar = await within(panel).findByRole('toolbar', { name: 'React to this workout' })
     for (const label of ['Thumbs up', 'Thumbs down', 'Strong', 'On fire', 'Love', 'Celebrate']) expect(within(bar).getByRole('button', { name: label })).toBeInTheDocument()
-    const overviewsBefore = sent.overviews
+    const listsBefore = sent.clientLists
     await user.click(within(bar).getByRole('button', { name: 'Thumbs up' }))
     expect(await within(bar).findByRole('button', { name: 'Thumbs up, 1' })).toBeInTheDocument()
     expect(sent.reactions).toEqual([{ path: '/v1/coach/clients/c-rohan/calendar/a1/conversation/reactions', reaction: 'thumbs_up' }])
-    // a reaction is a touchpoint: the Dashboard asks for its touchpoint numbers again, no reload needed
-    await vi.waitFor(() => expect(sent.overviews).toBeGreaterThan(overviewsBefore))
+    // a reaction is a touchpoint: the Dashboard asks for its touchpoints list again, no reload needed
+    await vi.waitFor(() => expect(sent.clientLists).toBeGreaterThan(listsBefore))
     // and the conversation's composer, for a comment the client sees or a private note
     expect(within(panel).getByText(/No comments yet/)).toBeInTheDocument()
     expect(await axe(panel)).toHaveNoViolations()
@@ -198,14 +197,14 @@ describe('the Live feed', () => {
     await vi.waitFor(() => expect(asked.at(-1)?.searchParams.get('type')).toBe('meal'))
   })
 
-  it('follows the header search, and says when there is nothing (AC-DSH-15)', async () => {
+  it('follows the dates picked in the header, and says when there is nothing (AC-DSH-15)', async () => {
     const asked = serveFeed([[]])
     mockMe(headCoach)
     renderApp('/dashboard', signedIn())
-    const user = userEvent.setup()
     expect(await within(await screen.findByRole('region', { name: 'Live feed' })).findByText('No activity yet')).toBeInTheDocument()
-    await user.type(screen.getByRole('searchbox', { name: 'Search clients' }), 'meera')
-    await vi.waitFor(() => expect(asked.some((u) => u.searchParams.get('q') === 'meera')).toBe(true))
+    fireEvent.change(screen.getByLabelText('Start date'), { target: { value: '2026-11-01' } })
+    fireEvent.change(screen.getByLabelText('End date'), { target: { value: '2026-11-30' } })
+    await vi.waitFor(() => expect(asked.some((u) => u.searchParams.get('from') === '2026-11-01' && u.searchParams.get('to') === '2026-11-30')).toBe(true))
   })
 
   it('loads the next page from the cursor (AC-DSH-16)', async () => {

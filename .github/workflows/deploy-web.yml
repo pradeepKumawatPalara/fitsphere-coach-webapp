@@ -1,0 +1,52 @@
+name: Deploy web app (Firebase Hosting)
+
+# Runs when something other than api/ or docs changes on main.
+# Quality gate first (typecheck, lint, tests); the deploy only runs if all pass.
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'api/**'
+      - 'docs/**'
+      - '**/*.md'
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-web
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run test
+
+      # VITE_ values are public settings baked into the build (repository Variables, not secrets).
+      - name: Build
+        run: npx vite build
+        env:
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+
+      - name: Deploy to Firebase Hosting
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          # Created in GitHub for us by `firebase init hosting:github`.
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_FITSPHERE_API }}
+          projectId: fitsphere-api
+          channelId: live

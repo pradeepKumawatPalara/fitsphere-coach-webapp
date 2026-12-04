@@ -44,7 +44,7 @@ export function useConversationActions(clientId: string, id: string) {
   const refreshCalendar = () => qc.invalidateQueries({ queryKey: ['calendar', clientId] })
 
   const send = useMutation({
-    mutationFn: (input: { body: string; visibility: 'client' | 'private' }) =>
+    mutationFn: (input: { body: string; visibility: 'client' | 'private'; exerciseId?: string }) =>
       api.post<{ comment: ConversationComment }>(`${base}/comments`, input),
     onSuccess: async () => {
       await Promise.all([refreshThread(), refreshCalendar()])

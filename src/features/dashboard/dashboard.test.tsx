@@ -45,7 +45,7 @@ const RECENT: RecentWeeks = {
   })),
   thisWeek: { done: 1, planned: 4 },
 }
-const AISHA_ROW = { ...client('c0', 'Aisha Khan', [a('missed_workouts_in_row'), a('training_due', 1)]), recent: RECENT }
+const AISHA_ROW = { ...client('c0', 'Aisha Khan', [a('missed_workouts_in_row'), a('training_due', 1), a('nutrition_under_50', 40)]), recent: RECENT }
 const DEV = client('c1', 'Dev Patel', [a('no_food_logged'), a('no_weigh_in', 9)])
 const MEERA = client('c2', 'Meera Iyer', [a('plan_ends_soon', 3, '2026-11-30')], 'u3', 'Arjun Rao')
 const OVERVIEW: ClientOverview = {
@@ -187,7 +187,7 @@ describe('header', () => {
     const tiles = screen.getByRole('region', { name: 'Today at a glance' })
     await waitFor(() => expect(tileValue(tiles, 'Plans ending')).toBe('0'))
     expect(tileValue(tiles, 'Missed workouts')).toBe('1')
-    expect(tileValue(tiles, 'Workouts not logged')).toBe('1')
+    expect(tileValue(tiles, 'Low nutrition')).toBe('1')
     expect(tileValue(tiles, 'No weigh-in')).toBe('1')
   })
 
@@ -232,7 +232,7 @@ describe('tiles', () => {
     const tiles = await screen.findByRole('region', { name: 'Today at a glance' })
     await waitFor(() => expect(tileValue(tiles, 'Plans ending')).toBe('1'))
     expect(tileValue(tiles, 'Missed workouts')).toBe('1')
-    expect(tileValue(tiles, 'Workouts not logged')).toBe('1')
+    expect(tileValue(tiles, 'Low nutrition')).toBe('1')
     expect(tileValue(tiles, 'No weigh-in')).toBe('1')
     expect(within(tiles).getByText('clients with a plan ending this week')).toBeInTheDocument()
   })

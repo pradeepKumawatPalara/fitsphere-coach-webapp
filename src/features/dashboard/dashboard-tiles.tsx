@@ -1,4 +1,4 @@
-import { CalendarClock, ClipboardX, Scale, TriangleAlert } from 'lucide-react'
+import { CalendarClock, Scale, TriangleAlert, Utensils } from 'lucide-react'
 
 import { StatTile } from '@/components/stat-tile'
 import { useDashboardAlerts } from '@/features/app/queries'
@@ -10,7 +10,8 @@ const note = 'text-xs font-bold text-muted-foreground'
 /** One card per alert rule: the number is always clients, so every card reads the same way. */
 const CARDS: ReadonlyArray<{ key: AlertKey; label: string; note: (when: string) => string; tone: string; dot: string; icon: typeof Scale }> = [
   { key: 'missed_workouts_in_row', label: 'Missed workouts', note: (w) => `clients missed workouts in a row ${w}`, tone: 'bg-tile-blue', dot: 'bg-dot-blue', icon: TriangleAlert },
-  { key: 'training_due', label: 'Workouts not logged', note: (w) => `clients have workouts not logged ${w}`, tone: 'bg-tile-green', dot: 'bg-metric-touchpoints', icon: ClipboardX },
+  // training is already covered by the first card, so the second looks at the other half of the job: food
+  { key: 'nutrition_under_50', label: 'Low nutrition', note: (w) => `clients are under half of their nutrition targets ${w}`, tone: 'bg-tile-green', dot: 'bg-metric-touchpoints', icon: Utensils },
   { key: 'no_weigh_in', label: 'No weigh-in', note: (w) => `clients haven't weighed in ${w}`, tone: 'bg-tile-purple', dot: 'bg-metric-checkins', icon: Scale },
   { key: 'plan_ends_soon', label: 'Plans ending', note: (w) => `clients with a plan ending ${w}`, tone: 'bg-tile-blue', dot: 'bg-dot-blue', icon: CalendarClock },
 ]

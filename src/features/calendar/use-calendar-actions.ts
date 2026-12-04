@@ -9,6 +9,7 @@ import {
   type CalendarActivity,
   type CalendarItem,
   type ClientCalendar,
+  type WorkoutPhotoLinks,
   type WorkoutResults,
 } from '@/lib/api'
 import type {
@@ -261,6 +262,7 @@ export function useCalendarActionsState(clientId: string, results: ResultsContro
       closeResults: () => setResults.current(null),
       readItem: async (id) => (await call.current.get<ItemResponse>(`${base}/${id}`)).item,
       readResults: (id) => call.current.get<WorkoutResults>(`${base}/${id}/results`),
+      readPhoto: (id, mediaId) => call.current.get<WorkoutPhotoLinks>(`${base}/${id}/photos/${mediaId}`),
       workoutDrawer,
       openWorkout: setWorkoutDrawer,
       closeWorkout: () => setWorkoutDrawer(null),

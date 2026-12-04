@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import type { Deps } from '../app.ts'
 import { ApiError } from '../errors.ts'
+import { loadProgress } from '../workouts/progress.ts'
 import { accessibleClient } from './client-access.ts'
 
 // GET /v1/coach/clients/:clientId/calendar/:id/results (task D07.1, read only): what the client logged for one
@@ -89,14 +90,19 @@ export function registerCalendarResultsRoutes(app: FastifyInstance, deps: Deps) 
               [client.data, same[index]?.day],
             )
           ).rows
+          // What the client did with this coach workout on the phone: marks, comments, timer. Matched on the workout's
+          // own id and day (migration 0029), so it is exact; `logged` above still matches by day for a workout the
+          // client logged on their own.
+          const found = same[index]
+          const progress = found ? await loadProgress(q, { ...found, type: 'workout' }) : null
           const row = rows[index]
-          if (!row) return { logged: null }
+          if (!row) return { logged: null, progress }
           const logged: Logged = {
             recordedAt: new Date(row.recorded_at).toISOString(),
             durationSeconds: whole(row.timer_counted_seconds),
             exercises: readLogged(row.exercises),
           }
-          return { logged }
+          return { logged, progress }
         },
         membership.gymId,
         account.id,

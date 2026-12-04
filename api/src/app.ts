@@ -35,6 +35,7 @@ import { registerDashboardFeedRoutes } from './routes/dashboard-feed.ts'
 import { registerProgramRoutes } from './routes/programs.ts'
 import { registerExerciseRoutes } from './routes/exercises.ts'
 import { registerCalendarRoutes } from './routes/calendar.ts'
+import { registerCalendarPhotoRoutes } from './routes/calendar-photos.ts'
 import { registerCalendarResultsRoutes } from './routes/calendar-results.ts'
 import { registerCalendarConversationRoutes } from './routes/calendar-conversation.ts'
 import { registerExerciseHistoryRoutes } from './routes/exercise-history.ts'
@@ -184,6 +185,7 @@ export async function buildApp(deps: Deps): Promise<FastifyInstance> {
   registerExerciseRoutes(app, deps)
   registerCalendarRoutes(app, deps)
   registerCalendarResultsRoutes(app, deps)
+  registerCalendarPhotoRoutes(app, deps)
   registerCalendarConversationRoutes(app, deps)
   registerExerciseHistoryRoutes(app, deps)
   registerClientPlanRoutes(app, deps)

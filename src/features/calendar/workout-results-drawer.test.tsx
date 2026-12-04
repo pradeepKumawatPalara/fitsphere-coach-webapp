@@ -137,6 +137,66 @@ describe('workout results drawer', () => {
     expect(within(drawer).getByText('Face pull')).toBeInTheDocument()
   })
 
+  it('shows what the client marked on the phone: a mark and a comment per exercise, and the timer\'s minutes', async () => {
+    serve([UPPER], {
+      logged: null,
+      progress: {
+        done: true,
+        savedAt: '2026-11-27T12:00:00.000Z',
+        timerSeconds: 1800,
+        exercises: [
+          { id: 'x1', label: 'A', name: 'Bench press', mark: 'complete', comment: 'Felt strong' },
+          { id: 'x2', label: 'B', name: 'Bent-over row', mark: 'skipped', comment: null },
+        ],
+      },
+    })
+    await openCalendar()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Open Upper A' }))
+    const drawer = await screen.findByRole('dialog', { name: 'Upper A' })
+    expect(await within(drawer).findByText(/Done · 30 min/)).toBeInTheDocument()
+    expect(within(drawer).getByText('Complete')).toBeInTheDocument()
+    expect(within(drawer).getByText('Skipped')).toBeInTheDocument()
+    expect(within(drawer).getByText('Felt strong')).toBeInTheDocument()
+    // it was marked on the phone, so it is not "not logged yet"
+    expect(within(drawer).queryByText(/has not logged this workout yet/)).not.toBeInTheDocument()
+  })
+
+  it('shows the photos the client attached as thumbnails that open the full photo, and says when one is not available', async () => {
+    const GOOD = '11111111-1111-4111-8111-111111111111'
+    const GONE = '22222222-2222-4222-8222-222222222222'
+    serve([UPPER], {
+      logged: null,
+      progress: {
+        done: true,
+        savedAt: '2026-11-27T12:00:00.000Z',
+        timerSeconds: null,
+        exercises: [{ id: 'x1', label: 'A', name: 'Bench press', mark: 'complete', comment: null, photoIds: [GOOD, GONE] }],
+      },
+    })
+    server.use(
+      http.get(`${ITEMS_URL}/a3/photos/${GOOD}`, () =>
+        HttpResponse.json({
+          photoUrl: 'https://storage.test/photo.jpg?sig=1',
+          thumbnailUrl: 'https://storage.test/thumb.jpg?sig=1',
+          expiresAt: '2026-11-27T12:05:00.000Z',
+        }),
+      ),
+      http.get(`${ITEMS_URL}/a3/photos/${GONE}`, () => HttpResponse.json({ error: { code: 'NOT_FOUND' } }, { status: 404 })),
+    )
+    await openCalendar()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Open Upper A' }))
+    const drawer = await screen.findByRole('dialog', { name: 'Upper A' })
+    const open = await within(drawer).findByRole('link', { name: /Open Photo 1 from .*Bench press/ })
+    expect(open).toHaveAttribute('href', 'https://storage.test/photo.jpg?sig=1')
+    expect(open).toHaveAttribute('target', '_blank')
+    expect(open).toHaveAttribute('rel', expect.stringContaining('noopener'))
+    expect(within(drawer).getByRole('img', { name: /Photo 1 from .*Bench press/ })).toHaveAttribute(
+      'src',
+      'https://storage.test/thumb.jpg?sig=1',
+    )
+    expect(await within(drawer).findByText('Photo not available')).toBeInTheDocument()
+  })
+
   it('says so when the client has not logged the workout, and shows the plan', async () => {
     serve([{ ...UPPER, status: 'planned' }], { logged: null })
     await openCalendar()

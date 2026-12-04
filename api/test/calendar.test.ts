@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { letterExercises } from '../src/workouts/content.ts'
+import { letterExercises, matchExerciseIds } from '../src/workouts/content.ts'
 import { createHarness, type Harness } from './harness.ts'
 import { seedLibrary } from './library-fixture.ts'
 
@@ -61,6 +61,29 @@ describe('letters', () => {
     ])
     expect(out.map((e) => e.label)).toEqual(['A1', 'A2', 'B', 'A', 'C'])
     expect(out.map((e) => e.supersetWithNext)).toEqual([true, false, false, false, false])
+  })
+})
+
+describe('matchExerciseIds', () => {
+  const old = (id: string, code: string | null, custom: string | null = null) => ({
+    id,
+    exercise_code: code,
+    custom_exercise_id: custom,
+  })
+  const next = (code: string | null, customId: string | null = null) => ({ exercise: { code, customId } })
+  it('keeps the id of the same exercise, in order, and gives new ones to the rest', () => {
+    let n = 0
+    const fresh = () => `new-${++n}`
+    expect(
+      matchExerciseIds(
+        [old('a', 'bench'), old('b', 'row'), old('c', 'row'), old('d', null, 'mine')],
+        [next('row'), next(null, 'mine'), next('row'), next('row'), next('bench'), next('squat')],
+        fresh,
+      ),
+    ).toEqual(['b', 'd', 'c', 'new-1', 'a', 'new-2'])
+  })
+  it('matches nothing for a workout with no exercises yet', () => {
+    expect(matchExerciseIds([], [next('row')], () => 'x')).toEqual(['x'])
   })
 })
 
@@ -355,6 +378,59 @@ describe('calendar workouts', () => {
     expect(await version(aisha)).toBe(v0 + 2)
     expect((await visible(aisha)).rows.map((r) => r.title)).toEqual(['Upper A v3'])
     expect((await visibleExercises(item.id)).rows).toEqual([{ label: 'A', exercise_name: 'Plank' }])
+  })
+
+  it('an exercise keeps its id when the coach edits and publishes again (the client\'s marks hang on it)', async () => {
+    const item = await create(aisha, { day: '2026-12-16', type: 'workout', content: UPPER })
+    await h.post(`${base(aisha)}/${item.id}/publish`, {}, neha.token)
+    const idsByCode = async () =>
+      new Map(
+        (
+          await h.pglite.query<{ id: string; exercise_code: string }>(
+            'select id, exercise_code from coach.workout_exercises where activity_id = $1 order by position',
+            [item.id],
+          )
+        ).rows.map((r) => [r.exercise_code, r.id]),
+      )
+    const before = await idsByCode()
+
+    // reorder, change a set, drop Plank, add a second Dumbbell Row
+    const [bench, row, , bike] = UPPER.exercises
+    const edited = {
+      ...UPPER,
+      exercises: [
+        { ...row, sets: [set(12, 20)] },
+        { ...bench, supersetWithNext: false },
+        { ...row, sets: [set(8, 16)] },
+        bike,
+      ],
+    }
+    expect((await put(aisha, item.id, edited)).statusCode).toBe(200)
+    expect((await h.post(`${base(aisha)}/${item.id}/publish`, {}, neha.token)).statusCode).toBe(200)
+    const after = await h.pglite.query<{ id: string; exercise_code: string; position: number }>(
+      'select id, exercise_code, position from coach.workout_exercises where activity_id = $1 order by position',
+      [item.id],
+    )
+    expect(after.rows.map((r) => r.exercise_code)).toEqual([
+      'dumbbell-row',
+      'dumbbell-bench-press',
+      'dumbbell-row',
+      'easy-bike',
+    ])
+    // kept: the first Row, the Bench Press and the Bike keep their ids, whatever their new place
+    expect(after.rows[0]?.id).toBe(before.get('dumbbell-row'))
+    expect(after.rows[1]?.id).toBe(before.get('dumbbell-bench-press'))
+    expect(after.rows[3]?.id).toBe(before.get('easy-bike'))
+    // new: the second Row is a new exercise; the removed Plank is gone
+    expect(after.rows[2]?.id).not.toBe(before.get('dumbbell-row'))
+    expect(after.rows.map((r) => r.id)).not.toContain(before.get('plank'))
+    // the sets were rewritten, with no leftovers
+    const sets = await h.pglite.query<{ reps: number }>(
+      'select s.reps from coach.exercise_sets s join coach.workout_exercises e on e.id = s.workout_exercise_id where e.activity_id = $1 and e.id = $2',
+      [item.id, before.get('dumbbell-row')],
+    )
+    expect(sets.rows.map((r) => r.reps)).toEqual([12])
+    expect((await visibleExercises(item.id)).rows).toHaveLength(4)
   })
 
   it('a never-published draft cannot be discarded; publishing twice changes nothing', async () => {

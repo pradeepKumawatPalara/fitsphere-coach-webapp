@@ -199,6 +199,15 @@ describe('gym isolation for the API role', () => {
     expect(rows).toEqual([{ client_user_id: clientA, water_ml: 2500 }])
   })
 
+  it('reads a client\'s coach-workout progress through a view, only for the gym\'s clients', async () => {
+    const workoutId = '11111111-1111-1111-1111-111111111111'
+    await db.query("insert into app.coach_workout_progress (user_id, day, workout_id, logs) values ($1, '2026-12-01', $3, '{\"e1\":{\"mark\":\"complete\",\"comment\":\"\",\"files\":[]}}'), ($2, '2026-12-01', $3, '{}')", [clientA, clientB, workoutId])
+    const rows = await asGym(gymA, 'select client_user_id, workout_id, logs from coach_read.coach_workout_progress')
+    expect(rows).toEqual([{ client_user_id: clientA, workout_id: workoutId, logs: { e1: { mark: 'complete', comment: '', files: [] } } }])
+    await failsWith(asGym(gymA, 'select * from app.coach_workout_progress'), /permission denied/)
+    expect(await asGym('', 'select * from coach_read.coach_workout_progress')).toHaveLength(0)
+  })
+
   it('cannot read app tables directly', async () => {
     await failsWith(asGym(gymA, 'select * from app.workouts'), /permission denied/)
   })

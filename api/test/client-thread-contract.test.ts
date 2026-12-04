@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { PGlite } from '@electric-sql/pglite'
 import { createHarness, only, type Harness } from './harness.ts'
 
 // CW-D-52, migration 0031: the client's side of a workout's thread. This is the contract the FitSphere client app is
@@ -365,6 +367,56 @@ describe('client thread (migration 0031)', () => {
         await expect(h.pglite.query('select * from coach.client_conversation_versions')).rejects.toThrow(/permission denied/)
       } finally {
         await q('reset role')
+      }
+    })
+  })
+  describe('the stub for the client repo CI (client-thread-stub.sql)', () => {
+    const STUB_CLIENT = '6b6f0a3e-0000-4000-8000-000000000001'
+    const STUB_WORKOUT = '00000000-0000-4000-8000-000000000001'
+    const STUB_EXERCISE = '00000000-0000-4000-8000-000000000011'
+    const keys = (o: object) => Object.keys(o).sort()
+
+    it('runs alone, can post, read, catch up and retry, and has the same keys as the real answers', async () => {
+      const stub = new PGlite()
+      try {
+        await stub.exec(readFileSync(new URL('./client-thread-stub.sql', import.meta.url), 'utf8'))
+        const sq = async <R,>(sql: string, params: unknown[] = []) => (await stub.query<R>(sql, params)).rows
+        const stubRead = async (after: string | null = null, workoutId = STUB_WORKOUT) =>
+          only(await sq<{ t: Thread }>('select coach.client_conversation_v1($1, $2, $3) as t', [STUB_CLIENT, workoutId, after])).t
+        const stubPost = async (body: string, exercise: string | null = null, mid: string | null = null) =>
+          only(await sq<{ p: Posted }>('select coach.client_post_comment_v1($1, $2, $3, $4, $5) as p', [STUB_CLIENT, STUB_WORKOUT, body, exercise, mid])).p
+
+        const first = await stubRead()
+        expect(first).toMatchObject({ contract: 1, canPost: true, coach: { name: 'Asha' } })
+        expect(first.messages.map((m) => m.from)).toEqual(['coach', 'coach'])
+
+        const made = await stubPost('Can I go up to 65 kg?', STUB_EXERCISE, uuid(501))
+        expect(made.message).toMatchObject({ from: 'me', authorName: null, exerciseId: STUB_EXERCISE, clientMessageId: uuid(501) })
+        expect((await stubPost('Can I go up to 65 kg?', STUB_EXERCISE, uuid(501))).message.id).toBe(made.message.id)
+        const lastCoach = first.messages[1] as Message
+        expect((await stubRead(lastCoach.id)).messages.map((m) => m.id)).toEqual([made.message.id])
+        expect(Number((await stubRead()).version)).toBeGreaterThan(Number(first.version))
+
+        expect(await stubRead(null, uuid(9))).toMatchObject({ version: '0', canPost: false, messages: [] })
+        await expect(stub.query('select coach.client_post_comment_v1($1, $2, $3)', [STUB_CLIENT, uuid(9), 'hi'])).rejects.toThrow(/NOT_FOUND/)
+        for (const code of ['VALIDATION_FAILED', 'NOT_LINKED', 'ARCHIVED', 'TRAINING_OFF', 'RATE_LIMITED']) {
+          await expect(stubPost(`stub:${code}`)).rejects.toThrow(new RegExp(`^${code}$`))
+        }
+
+        // the same keys as the real answers
+        const real = await read()
+        const realPosted = await post('For the key check', { mid: uuid(502) })
+        const sample = await stubRead()
+        expect(keys(sample)).toEqual(keys(real))
+        expect(keys(sample.messages[0] as Message)).toEqual(keys(real.messages[0] as Message))
+        expect(keys(sample.messages[sample.messages.length - 1] as Message)).toEqual(keys(realPosted.message))
+        expect(keys(sample.reactions)).toEqual(keys(real.reactions))
+        expect(keys(sample.reactions.workout[0] as Reaction)).toEqual(keys(real.reactions.workout[0] as Reaction))
+        expect(keys(made)).toEqual(keys(realPosted))
+        expect(sample.reactions.workout.map((r) => r.reaction)).toEqual(real.reactions.workout.map((r) => r.reaction))
+        expect(await sq<{ v: string }>('select coach.client_conversation_version_v1($1) as v', [STUB_CLIENT])).toEqual([{ v: (await stubRead()).version }])
+      } finally {
+        await stub.close()
       }
     })
   })

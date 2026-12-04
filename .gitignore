@@ -36,3 +36,6 @@ Thumbs.db
 # Generated tool caches
 .tanstack/
 api/.vitest/
+
+# Firebase CLI cache
+.firebase/

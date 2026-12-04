@@ -4,6 +4,7 @@ import { CircleCheck, LoaderCircle, Plus, Search } from 'lucide-react'
 import { EmptyState, ErrorState } from '@/components/page-states'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useDebouncedValue } from '@/features/clients/use-debounced-value'
 import { useLoadMoreOnScroll } from '@/features/clients/use-load-more-on-scroll'
 import { useMe } from '@/features/auth/use-me'
@@ -26,6 +27,8 @@ import {
 // Board "04 Â· Programs Â· program cards": header, search ("/" focuses it), All / Standard / Live with counts, level,
 // the card grid with load more on scroll, and the legend. The filters live in the URL
 // (the route passes them in), so a refresh or a shared link keeps them.
+// FitSphere templates were taken out by the owner (2 Dec 2026, spec D08 "no templates, no copying"); the board's
+// "Show FitSphere templates" switch stays visible as a "coming soon" placeholder that does nothing (3 Dec 2026).
 
 type Props = {
   filters: ProgramFilters
@@ -135,8 +138,8 @@ export function ProgramsPage({ filters, onFilters, onOpen }: Props) {
 
       <p className="text-xs leading-[1.125rem] text-muted-foreground">
         STANDARD: days, not dates; each client starts at Day 1 on their own start date. LIVE: calendar dates;
-        everyone does the same workout on the same day. Exercises, warm-ups and conditioning are under Library
-        in the side menu.
+        everyone does the same workout on the same day. FitSphere templates (coming soon) will open as a copy you
+        can edit. Exercises, warm-ups, conditioning and forms are under Library in the side menu.
       </p>
 
       <ProgramFormDialog
@@ -150,11 +153,11 @@ export function ProgramsPage({ filters, onFilters, onOpen }: Props) {
   )
 }
 
-/** "Build once, give to many clients. 8 by Iron Gym." */
+/** "Build once, give to many clients. 8 by Iron Gym. Ready-made by FitSphere: coming soon." */
 function headerLine(gymName: string, counts: ProgramCounts | undefined): string {
   const lead = 'Build once, give to many clients.'
   if (!counts) return lead
-  return `${lead} ${counts.all} by ${gymName}.`
+  return `${lead} ${counts.all} by ${gymName}. Ready-made by FitSphere: coming soon.`
 }
 
 function Toolbar({
@@ -242,7 +245,38 @@ function Toolbar({
         <option value="intermediate">Intermediate</option>
         <option value="advanced">Advanced</option>
       </select>
+      <TemplatesSoon />
     </div>
+  )
+}
+
+/**
+ * The board's "Show FitSphere templates" switch. Templates are not in the MVP (owner, 2 Dec 2026), so it is shown
+ * ticked but does nothing, and says "coming soon" on hover and focus. aria-disabled, not disabled, so it can still
+ * be focused for its tip.
+ */
+function TemplatesSoon() {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <label className="ml-auto flex cursor-default items-center gap-2 text-[0.8125rem] font-bold">
+          <input
+            type="checkbox"
+            checked
+            aria-disabled="true"
+            aria-describedby="templates-soon"
+            // controlled and never changed: React puts the tick back after a click (preventDefault would fight it)
+            onChange={() => undefined}
+            className="size-[1.125rem] cursor-default accent-primary"
+          />
+          Show FitSphere templates
+          <span id="templates-soon" className="sr-only">
+            , coming soon
+          </span>
+        </label>
+      </TooltipTrigger>
+      <TooltipContent>FitSphere templates are coming soon</TooltipContent>
+    </Tooltip>
   )
 }
 

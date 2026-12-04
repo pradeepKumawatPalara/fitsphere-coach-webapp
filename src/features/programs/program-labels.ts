@@ -35,11 +35,13 @@ export function activeLabel(n: number): string {
   return n === 0 ? 'No one yet' : `${n} active`
 }
 
-// The card tops take one of the board's four pale tints, picked from the id so a card keeps its colour.
-const TINTS = ['bg-accent', 'bg-tile-green', 'bg-tile-purple', 'bg-tile-blue'] as const
-export function tintFor(id: string): (typeof TINTS)[number] {
+// The card tops take one of the board's pale tints (orange, blue, green, pink, cyan), picked from the id so a card
+// keeps its colour. A Live program is always purple, as on board "04 · Programs".
+const TINTS = ['bg-accent', 'bg-tile-blue', 'bg-tile-green', 'bg-av-pink', 'bg-av-cyan'] as const
+export function tintFor(p: Pick<ProgramCard, 'id' | 'type'>): (typeof TINTS)[number] | 'bg-tile-purple' {
+  if (p.type === 'live') return 'bg-tile-purple'
   let sum = 0
-  for (const ch of id) sum = (sum + ch.charCodeAt(0)) % 997
+  for (const ch of p.id) sum = (sum + ch.charCodeAt(0)) % 997
   return TINTS[sum % TINTS.length] ?? 'bg-accent'
 }
 

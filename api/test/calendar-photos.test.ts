@@ -37,10 +37,10 @@ describe('clientPhotoKeys', () => {
 describe('calendar photos', () => {
   const signed: string[] = []
   const storage: ObjectStorage = {
-    signPut: async () => 'https://storage.test/put',
-    signGet: async (key) => {
+    signPut: () => Promise.resolve('https://storage.test/put'),
+    signGet: (key) => {
       signed.push(key)
-      return `https://storage.test/${key}?sig=x`
+      return Promise.resolve(`https://storage.test/${key}?sig=x`)
     },
   }
   let h: Harness

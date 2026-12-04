@@ -71,7 +71,14 @@ export type CoachInvitedClient = {
   expiresAt: string
 }
 
-export type CoachClient = { userId: string; name: string | null; goal: string | null; since: string }
+/** `training30` / `nutrition30`: the client's own 30-day percentages; null = nothing to measure yet (not 0). */
+export type CoachClient = { userId: string; name: string | null; goal: string | null; since: string; training30: number | null; nutrition30: number | null }
+
+/** GET /v1/coach/coaches/overview (head coach). Per coach, the average of their active clients' 30-day figures (CQ-30, option 1). */
+export type CoachesOverview = {
+  coaches: Record<string, { clients: number; training: number | null; nutrition: number | null }>
+  compliance: { both: number | null; training: number | null; nutrition: number | null }
+}
 /** A client who could be given to a coach; `currentCoachUserId` is null when nobody has them yet. */
 export type AssignableClient = {
   userId: string

@@ -41,9 +41,11 @@ const aisha: CoachClient = {
   name: 'Aisha Khan',
   goal: 'Lose 5 kg',
   since: '2026-10-01T00:00:00Z',
+  training30: 80,
+  nutrition30: 60,
 }
-const rohan: CoachClient = { userId: 'c2', name: 'Rohan Das', goal: null, since: '2026-10-02T00:00:00Z' }
-const meera: CoachClient = { userId: 'c3', name: 'Meera Iyer', goal: null, since: '2026-10-03T00:00:00Z' }
+const rohan: CoachClient = { userId: 'c2', name: 'Rohan Das', goal: null, since: '2026-10-02T00:00:00Z', training30: null, nutrition30: null }
+const meera: CoachClient = { userId: 'c3', name: 'Meera Iyer', goal: null, since: '2026-10-03T00:00:00Z', training30: null, nutrition30: null }
 const byCoach: Record<string, CoachClient[]> = { u2: [aisha, rohan], u3: [meera], u1: [] }
 const days = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString()
 const pooja: CoachInvitedClient = { invitationId: 'i1', name: 'Pooja Verma', email: 'pooja@example.test', status: 'pending', sentAt: days(-2), expiresAt: days(5) }
@@ -62,6 +64,9 @@ async function openSplit(coachUserId = 'u2', service = auth()) {
   server.use(
     http.get(`${API}/v1/coach/coaches`, () => HttpResponse.json({ coaches: [head, neha, arjun] })),
     http.get(`${API}/v1/coach/invitations`, () => HttpResponse.json({ invitations: [] })),
+    http.get(`${API}/v1/coach/coaches/overview`, () =>
+      HttpResponse.json({ coaches: { u2: { clients: 2, training: 80, nutrition: 60 }, u3: { clients: 1, training: null, nutrition: null } }, compliance: { both: 70, training: 80, nutrition: 60 } }),
+    ),
     http.get(`${API}/v1/coach/coaches/:userId/invited-clients`, ({ params, request }) => {
       const q = new URL(request.url).searchParams.get('q')?.toLowerCase() ?? ''
       const rows = (invitedBy[String(params.userId)] ?? []).filter((c) => `${c.name ?? ''} ${c.email}`.toLowerCase().includes(q))
@@ -102,6 +107,19 @@ describe('the invited clients under a coach', () => {
     // they are not clients: the list of clients and its count are unchanged
     expect(within(await screen.findByRole('list', { name: 'Clients' })).queryByText('Pooja Verma')).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Clients · 2' })).toBeInTheDocument()
+  })
+
+  it("shows the coach's average and each client's own 30-day numbers, and a dash for a client with none (CQ-30)", async () => {
+    await openSplit()
+    const list = await screen.findByRole('list', { name: 'Clients' })
+    // Aisha has 80 / 60; Rohan has nothing to measure yet, so a dash and no invented 0
+    const rows = within(list).getAllByRole('listitem')
+    expect(within(rows[0] as HTMLElement).getByText('80%')).toBeInTheDocument()
+    expect(within(rows[0] as HTMLElement).getByText('60%')).toBeInTheDocument()
+    expect(within(rows[1] as HTMLElement).getAllByLabelText('No data yet')).toHaveLength(2)
+    // the coach's own cards show the average of their clients; touchpoints and check-ins are still undecided
+    await waitFor(() => expect(screen.getAllByText('80%').length).toBeGreaterThan(1))
+    expect(screen.getAllByLabelText('Not available yet').length).toBeGreaterThanOrEqual(2)
   })
 
   it('shows nothing for a coach with no invited clients', async () => {
@@ -210,6 +228,8 @@ describe('click a coach to see their clients', () => {
       name: `Client ${String(i + 1).padStart(2, '0')}`,
       goal: null,
       since: '2026-10-01T00:00:00Z',
+      training30: null,
+      nutrition30: null,
     }))
     mockMe(headCoach)
     server.use(

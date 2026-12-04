@@ -32,6 +32,7 @@ import {
 import {
   useCancelInvitation,
   useCoachClients,
+  useCoachesOverview,
   useCoachInvitedClients,
   useCoaches,
   useInvitations,
@@ -41,12 +42,14 @@ import { useMe } from '@/features/auth/use-me'
 import {
   ApiRequestError,
   type CoachClient,
+  type CoachesOverview,
   type CoachMember,
   type Invitation,
   type InviteResult,
 } from '@/lib/api'
 import { toneFor } from '@/lib/avatar-tone'
 import { cn } from '@/lib/utils'
+import { AdherenceBar } from '@/features/clients/client-pill'
 import { AddCoachDialog } from './add-coach-dialog'
 import { AssignClientDialog, DeactivateCoachDialog, MakeHeadDialog, MoveClientDialog } from './coach-dialogs'
 import { coachName } from './coach-utils'
@@ -54,8 +57,9 @@ import { InviteLinkNotice } from './invite-link-notice'
 
 // Design: board "03 · Coaches | 2 · Coaches as a list (name, tags, ›); click a coach to split 2:8 with
 // their clients". Percentages, "need attention" and check-in numbers wait for the adherence formula
-// (CQ-30), so they show a dash and an empty bar instead of an invented number. Message and Assign
-// client are in the design but not built yet (chat is outside the MVP), so they are shown disabled.
+// (CQ-30). Training and Nutrition are decided (option 1): a coach's number is the plain average of their active
+// clients' 30-day figures, only clients that have one. Touchpoints and check-ins are not decided, so they still show
+// a dash and an empty bar instead of an invented number. Message and Assign client are in the design but not built yet (chat is outside the MVP), so they are shown disabled.
 
 const inviteKey = (id: string) => `invite:${id}`
 const daysAgo = (iso: string) => Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000))
@@ -95,12 +99,23 @@ function Tag({ kind, children }: { kind: 'co' | 'none'; children: ReactNode }) {
   )
 }
 
-/** A percentage with its bar. The number is not decided yet, so the bar stays empty. */
-function Pct({ label }: { label?: string }) {
+/**
+ * A percentage with its bar. `value` null = nothing to measure yet; left out = the number is not decided yet
+ * (touchpoints). Either way a dash and an empty bar, never an invented number.
+ */
+function Pct({ value }: { value?: number | null }) {
+  if (value === undefined || value === null) {
+    return (
+      <span className="flex flex-col gap-[0.3125rem] text-[0.8125rem] font-extrabold">
+        <span aria-label={value === null ? 'No data yet' : 'Not available yet'}>—</span>
+        <AdherenceBar percent={null} />
+      </span>
+    )
+  }
   return (
     <span className="flex flex-col gap-[0.3125rem] text-[0.8125rem] font-extrabold">
-      <span aria-label="Not available yet">{label ?? '—'}</span>
-      <span aria-hidden="true" className="block h-2 overflow-hidden rounded bg-track" />
+      <span>{value}%</span>
+      <AdherenceBar percent={value} />
     </span>
   )
 }
@@ -142,9 +157,12 @@ type Row = {
   tone: AvatarTone
   clients: number | null
   note: string | null
+  /** Average of the coach's clients' 30-day figures; null = none to average (or not loaded yet). */
+  training: number | null
+  nutrition: number | null
 }
 
-function toRows(people: CoachMember[], invitations: Invitation[], youId: string | undefined): Row[] {
+function toRows(people: CoachMember[], invitations: Invitation[], youId: string | undefined, overview: CoachesOverview | undefined): Row[] {
   const members = people.map<Row>((p) => ({
     key: p.userId,
     name: p.userId === youId ? `${coachName(p)} (you)` : coachName(p),
@@ -153,6 +171,8 @@ function toRows(people: CoachMember[], invitations: Invitation[], youId: string 
     tone: p.role === 'head_coach' ? 'orange' : toneFor(p.userId),
     clients: p.clientCount,
     note: null,
+    training: overview?.coaches[p.userId]?.training ?? null,
+    nutrition: overview?.coaches[p.userId]?.nutrition ?? null,
   }))
   const invited = invitations.map<Row>((i) => ({
     key: inviteKey(i.id),
@@ -162,6 +182,8 @@ function toRows(people: CoachMember[], invitations: Invitation[], youId: string 
     tone: 'plain',
     clients: null,
     note: sentText(i),
+    training: null,
+    nutrition: null,
   }))
   return [...members, ...invited]
 }
@@ -178,6 +200,8 @@ function toDeactivatedRows(people: CoachMember[]): Row[] {
     tone: 'plain',
     clients: null,
     note: p.deactivatedAt ? `Deactivated ${dayMonth(p.deactivatedAt)}` : null,
+    training: null,
+    nutrition: null,
   }))
 }
 
@@ -224,8 +248,8 @@ function FullList({ rows, onSelect, readOnly = false }: { rows: Row[]; onSelect:
                     ) : null}
                     {row.note ? <Tag kind="none">{row.note}</Tag> : null}
                   </span>
-                  <Pct />
-                  <Pct />
+                  <Pct value={null} />
+                  <Pct value={null} />
                   <Pct />
                   <span />
                   </div>
@@ -260,8 +284,8 @@ function FullList({ rows, onSelect, readOnly = false }: { rows: Row[]; onSelect:
                     ) : null}
                     {row.note ? <Tag kind="none">{row.note}</Tag> : null}
                   </span>
-                  <Pct />
-                  <Pct />
+                  <Pct value={row.kind === 'invited' || row.kind === 'expired' ? null : row.training} />
+                  <Pct value={row.kind === 'invited' || row.kind === 'expired' ? null : row.nutrition} />
                   <Pct />
                   <span className="flex justify-end text-muted-foreground">
                     <ChevronRight aria-hidden="true" className="size-5" strokeWidth={2.4} />
@@ -363,16 +387,17 @@ function FoldedList({
 
 const RING = 145 // 2 * pi * 23, as in the design
 
-function MetricCards() {
+function MetricCards({ training, nutrition }: { training: number | null; nutrition: number | null }) {
+  // Touchpoints and check-ins wait for their own formula, so their rings stay empty.
   const items = [
-    ['Training', 'last 30 days', 'stroke-metric-training'],
-    ['Nutrition', 'last 30 days', 'stroke-metric-nutrition'],
-    ['Touchpoints', 'this week', 'stroke-metric-touchpoints'],
-    ['Check-ins', 'reviewed', 'stroke-metric-checkins'],
+    ['Training', 'last 30 days', 'stroke-metric-training', training],
+    ['Nutrition', 'last 30 days', 'stroke-metric-nutrition', nutrition],
+    ['Touchpoints', 'this week', 'stroke-metric-touchpoints', undefined],
+    ['Check-ins', 'reviewed', 'stroke-metric-checkins', undefined],
   ] as const
   return (
     <div className="grid flex-none grid-cols-4 gap-3">
-      {items.map(([label, period, stroke]) => (
+      {items.map(([label, period, stroke, value]) => (
         <div
           key={label}
           className="flex items-center gap-3 rounded-2xl border border-border bg-background p-3"
@@ -388,15 +413,15 @@ function MetricCards() {
                 className={stroke}
                 strokeWidth="7"
                 strokeLinecap="round"
-                strokeDasharray={`0 ${RING}`}
+                strokeDasharray={`${typeof value === 'number' ? Math.round((RING * value) / 100) : 0} ${RING}`}
                 transform="rotate(-90 29 29)"
               />
             </svg>
             <b
-              aria-label="Not available yet"
+              aria-label={value === undefined ? 'Not available yet' : value === null ? 'No data yet' : undefined}
               className="absolute inset-0 flex items-center justify-center text-xs"
             >
-              —
+              {typeof value === 'number' ? `${value}%` : '—'}
             </b>
           </span>
           <span>
@@ -596,8 +621,8 @@ function ClientsTable({ coach, onMove }: { coach: CoachMember; onMove: (client: 
                         —
                       </span>
                     </span>
-                    <Pct />
-                    <Pct />
+                    <Pct value={client.training30} />
+                    <Pct value={client.nutrition30} />
                     <span className="flex justify-end">
                       <Button
                         variant="outline"
@@ -636,6 +661,7 @@ export function CoachesPage({
   const left = useCoaches({ status: 'deactivated', enabled: showing === 'deactivated' })
   const invitations = useInvitations()
   const me = useMe()
+  const overview = useCoachesOverview()
   const resend = useResendInvitation()
   const cancel = useCancelInvitation()
   const [adding, setAdding] = useState(false)
@@ -668,7 +694,7 @@ export function CoachesPage({
   const people = coaches.data.coaches
   const pending = invitations.data.invitations
   const waiting = pending.filter((i) => i.status === 'pending').length
-  const rows = toRows(people, pending, me.data?.user.id)
+  const rows = toRows(people, pending, me.data?.user.id, overview.data)
   const clientTotal = people.reduce((sum, p) => sum + p.clientCount, 0)
   const selectedCoach = people.find((p) => p.userId === selected)
   const selectedInvite = pending.find((i) => inviteKey(i.id) === selected)
@@ -736,7 +762,7 @@ export function CoachesPage({
           dot="bg-dot-blue"
           icon={ChartColumn}
           label="Compliance"
-          value="—"
+          value={overview.data?.compliance.both == null ? '—' : `${overview.data.compliance.both}%`}
           note="Training + nutrition · 30 days"
         />
         <Tile
@@ -897,7 +923,7 @@ export function CoachesPage({
 
             {selectedCoach ? (
               <>
-                <MetricCards />
+                <MetricCards training={overview.data?.coaches[selectedCoach.userId]?.training ?? null} nutrition={overview.data?.coaches[selectedCoach.userId]?.nutrition ?? null} />
                 <ClientsTable key={selectedCoach.userId} coach={selectedCoach} onMove={setMoving} />
               </>
             ) : selectedInvite ? (

@@ -62,7 +62,7 @@ export function DashboardPage({ team }: Props) {
       <ClientServicesDialog client={services ? toCardData(services) : null} onClose={() => setServices(null)} />
       {from && moving ? (
         <MoveClientDialog
-          client={{ userId: moving.userId, name: moving.name ?? 'this client', goal: moving.goal ?? '', since: '' }}
+          client={{ userId: moving.userId, name: moving.name ?? 'this client', goal: moving.goal ?? '', since: '', training30: null, nutrition30: null }}
           from={from}
           coaches={people}
           onClose={() => setMoving(null)}

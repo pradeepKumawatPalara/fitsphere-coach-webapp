@@ -11,6 +11,7 @@ import type {
   ClientServices,
   ClientTag,
   CoachClient,
+  CoachesOverview,
   CoachInvitedClient,
   CoachList,
   DashboardAlertsPage,
@@ -92,6 +93,17 @@ export function useCoaches({ enabled = true, status = 'active' }: { enabled?: bo
     // the deactivated list sits under the same prefix, so invalidating the team refreshes both
     queryKey: status === 'active' ? keys.coaches : [...keys.coaches, status],
     queryFn: () => api.get<CoachList>(status === 'active' ? '/v1/coach/coaches' : `/v1/coach/coaches?status=${status}`),
+    enabled,
+  })
+}
+
+/** The Coaches page numbers: each coach's average Training and Nutrition over 30 days. Head coach only. */
+export function useCoachesOverview({ enabled = true }: { enabled?: boolean } = {}) {
+  const api = useApi()
+  return useQuery({
+    // under the team prefix, so a move, assign or deactivate refreshes the averages too
+    queryKey: [...keys.coaches, 'overview'] as const,
+    queryFn: () => api.get<CoachesOverview>('/v1/coach/coaches/overview'),
     enabled,
   })
 }
